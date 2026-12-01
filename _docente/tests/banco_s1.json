@@ -1,0 +1,233 @@
+{
+ "titulo": "Test Semana 1 · Ingeniería y automatización de datos",
+ "preguntas": [
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "¿Cuál es la diferencia esencial entre <code>GROUP BY</code> y una función ventana?",
+   "opciones": [
+    "La ventana solo funciona con columnas de fecha u hora",
+    "<code>GROUP BY</code> no admite funciones de agregación como <code>sum</code>",
+    "<code>GROUP BY</code> deja una fila por grupo; la ventana conserva todas",
+    "La ventana ordena la tabla de forma permanente en el disco duro"
+   ],
+   "correcta": 2,
+   "retro": "Idea clave 1: una ventana calcula sin colapsar filas."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "En <code>sum(total) OVER (PARTITION BY ciudad ORDER BY fecha)</code>, ¿qué hace <code>PARTITION BY ciudad</code>?",
+   "opciones": [
+    "Hace que el cálculo vuelva a empezar en cada ciudad",
+    "Elimina las ciudades repetidas antes de sumar los totales",
+    "Crea una carpeta por ciudad en el disco",
+    "Ordena el resultado final de la consulta por ciudad"
+   ],
+   "correcta": 0,
+   "retro": "La partición define los grupos dentro de los cuales se calcula la ventana. No guarda nada en disco ni ordena el resultado."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Una tabla tiene las ventas mensuales de Loja: enero 50, febrero 80, marzo 60. ¿Qué devuelve <code>lag(ventas) OVER (ORDER BY mes)</code> en la fila de marzo?",
+   "opciones": [
+    "60",
+    "50",
+    "NULL",
+    "80"
+   ],
+   "correcta": 3,
+   "retro": "<code>lag</code> trae el valor de la fila anterior según el orden: la de febrero, 80."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Con los mismos datos (enero 50, febrero 80, marzo 60), ¿qué devuelve en marzo <code>sum(ventas) OVER (ORDER BY mes ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)</code>?",
+   "opciones": [
+    "60",
+    "190",
+    "140",
+    "130"
+   ],
+   "correcta": 1,
+   "retro": "El marco va desde el inicio hasta la fila actual: 50 + 80 + 60 = 190."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Hay 4 regiones y quieres los 2 vendedores con más ventas de <strong>cada</strong> región. ¿Qué construcción lo resuelve?",
+   "opciones": [
+    "<code>ORDER BY ventas DESC LIMIT 2</code> sobre toda la tabla de ventas, sin agrupar",
+    "<code>row_number() OVER (PARTITION BY region …)</code> en una CTE y filtrar afuera",
+    "<code>GROUP BY region</code> con <code>max(ventas)</code> y después un <code>LIMIT 2</code>",
+    "<code>WHERE row_number() &lt;= 2</code> directamente en la consulta principal"
+   ],
+   "correcta": 1,
+   "retro": "<code>LIMIT 2</code> devuelve dos filas en total; <code>max</code> devuelve una por región y sin el vendedor; el <code>WHERE</code> se evalúa antes que las ventanas."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "¿Qué describe mejor a una CTE (<code>WITH nombre AS (…)</code>)?",
+   "opciones": [
+    "Una tabla que queda guardada en la base de datos para otras consultas",
+    "Un índice que acelera la consulta sobre la tabla original",
+    "Una copia de seguridad de la tabla antes de modificarla",
+    "Un resultado intermedio con nombre que dura lo que dura la consulta"
+   ],
+   "correcta": 3,
+   "retro": "Idea clave 2: una consulta por pasos con nombre."
+  },
+  {
+   "tipo": "tf",
+   "puntos": 2,
+   "enunciado": "Reescribir una consulta con CTE en lugar de subconsultas anidadas garantiza que se ejecute más rápido.",
+   "correcta": false,
+   "retro": "Falso. La ventaja segura es de lectura y mantenimiento. Un motor moderno suele producir un plan parecido; la velocidad hay que medirla."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Una consulta usa 4 de las 60 columnas de una tabla de 500 millones de filas. ¿Por qué suele ser mucho más rápida sobre Parquet que sobre CSV?",
+   "opciones": [
+    "Porque Parquet guarda por columnas y solo se leen las 4 necesarias",
+    "Porque Parquet guarda menos filas que el CSV al comprimir los datos",
+    "Porque el formato CSV no admite filtros sobre las columnas",
+    "Porque Parquet crea índices automáticamente sobre todas las columnas"
+   ],
+   "correcta": 0,
+   "retro": "Idea clave 3: optimizar es leer menos. En CSV hay que recorrer las 60 columnas de cada fila."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "En el plan de ejecución, la caja de lectura muestra <code>Projections: canal, total</code> y <code>Filters: fecha &gt;= 2025-12-01</code>. ¿Qué indica?",
+   "opciones": [
+    "Que se leyó la tabla completa y el filtro se aplicó al final del plan",
+    "Que la consulta falló al leer la columna de fecha",
+    "Que se leyeron solo esas columnas y se filtró al leer",
+    "Que el resultado final quedó ordenado por canal y por total"
+   ],
+   "correcta": 2,
+   "retro": "Proyección de columnas y filtro empujado a la lectura: las dos señales de que el motor leyó menos."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Tienes tres años de pedidos y casi todas las consultas filtran por mes. ¿Qué columna conviene usar para particionar los archivos?",
+   "opciones": [
+    "El mes de la fecha",
+    "<code>pedido_id</code>",
+    "<code>total</code>",
+    "<code>cliente_id</code>"
+   ],
+   "correcta": 0,
+   "retro": "Se particiona por columnas con pocos valores distintos que aparecen en los filtros. Un identificador produciría millones de archivos diminutos."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "¿En qué se diferencian ETL y ELT?",
+   "opciones": [
+    "En el lenguaje de programación que usa cada una para transformar",
+    "En que ELT carga los datos crudos y nunca los transforma",
+    "En que ETL solo sirve para archivos CSV y ELT para bases de datos",
+    "En dónde se transforma: antes de cargar o dentro del destino"
+   ],
+   "correcta": 3,
+   "retro": "Idea clave 4. El resultado puede ser el mismo; cambia dónde se trabaja y qué se conserva."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Una organización maneja historias clínicas y no puede permitir que los datos identificables lleguen sin anonimizar al almacén analítico. ¿Qué enfoque encaja mejor y por qué?",
+   "opciones": [
+    "ELT, porque es el enfoque más moderno y lo usa la industria",
+    "ETL, porque hay que anonimizar antes de cargar",
+    "ELT, porque el crudo siempre debe guardarse en el destino",
+    "Ninguno: los datos sensibles no se pueden analizar"
+   ],
+   "correcta": 1,
+   "retro": "Cuando el dato crudo no debe llegar al destino, se transforma antes de cargar. Elegir depende de las restricciones, no de la moda."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Entran 20 000 filas a un pipeline. Se detectan 500 filas repetidas y se rechazan 300 por distintos motivos. La tabla limpia tiene 19 100 filas. ¿Qué concluyes?",
+   "opciones": [
+    "La cuenta cierra: todas las filas están explicadas",
+    "Sobran 100 filas que el pipeline duplicó",
+    "Faltan 100 filas por explicar: se pierden datos",
+    "No se puede saber sin abrir los datos uno por uno"
+   ],
+   "correcta": 2,
+   "retro": "20 000 − 500 − 300 = 19 200. Hay 100 filas que desaparecieron sin explicación."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Un pedido tiene un <code>producto_id</code> que no aparece en la tabla <code>productos</code>. ¿Qué familia de chequeo de calidad lo detecta?",
+   "opciones": [
+    "Unicidad de la clave",
+    "Completitud de los campos",
+    "Validez del formato",
+    "Integridad referencial"
+   ],
+   "correcta": 3,
+   "retro": "La clave existe, pero no apunta a ninguna fila de la otra tabla."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "¿Cuál de estas cargas es idempotente?",
+   "opciones": [
+    "Insertar por clave y actualizar si la clave ya existe",
+    "<code>INSERT INTO ventas SELECT * FROM limpio</code>",
+    "Añadir las filas al final de un archivo CSV cada noche",
+    "Sumar el total del día al valor acumulado que ya estaba guardado"
+   ],
+   "correcta": 0,
+   "retro": "Idea clave 5. Las otras tres dejan un resultado distinto cada vez que se repiten."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Un pipeline con carga por <code>INSERT</code> simple falló después de cargar la mitad de las filas, y el orquestador lo reintentó con éxito. ¿Cómo queda la tabla?",
+   "opciones": [
+    "Correcta: el reintento completa lo que faltaba",
+    "Vacía",
+    "Con la primera mitad de las filas duplicada",
+    "Con la mitad de las filas"
+   ],
+   "correcta": 2,
+   "retro": "El reintento vuelve a insertar todo. Por eso reintentar solo es seguro si la tarea es idempotente."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "En un DAG, <code>validar</code> depende de <code>extraer</code>, y <code>cargar</code> depende de <code>validar</code>. Si <code>validar</code> falla definitivamente, ¿qué ocurre?",
+   "opciones": [
+    "<code>cargar</code> se ejecuta con los datos sin validar",
+    "<code>cargar</code> se omite",
+    "<code>extraer</code> se deshace",
+    "El DAG vuelve a empezar indefinidamente"
+   ],
+   "correcta": 1,
+   "retro": "Regla 3 de todo orquestador: lo que depende de una tarea fallida no corre."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "La fuente renombró una columna sin avisar y la tarea de validación falla las tres veces con el mismo mensaje. ¿Cuál es la mejor lectura?",
+   "opciones": [
+    "Fallo permanente: detenerse, avisar y dejar intacta la tabla final",
+    "Hay que aumentar el número de reintentos hasta que pase",
+    "Hay que desactivar la validación para que el pipeline termine",
+    "Es un fallo pasajero de la red y se resolverá solo en la próxima corrida"
+   ],
+   "correcta": 0,
+   "retro": "Los reintentos sirven para fallos pasajeros. Un error que se repite idéntico no se arregla repitiendo."
+  }
+ ]
+}

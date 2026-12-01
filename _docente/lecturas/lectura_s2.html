@@ -1,0 +1,74 @@
+<p class="author">Autor: Andrés Ordóñez-Bolaños</p>
+<p class="kicker">Ingeniería y Arquitectura de Datos Modernas · Lectura de tendencia · Semana 2</p>
+<h1>¿Lago, almacén o lakehouse?</h1>
+<p class="lead">La disputa por los formatos abiertos de tabla parece haber terminado en empate. La competencia se mudó un piso más arriba: al catálogo.</p>
+<table class="meta">
+<tr><td class="k">Valor</td><td>10 puntos (lectura y encuesta)</td><td class="k">Qué se hace</td><td>Leer y responder la encuesta de tendencia en Canvas</td></tr>
+<tr><td class="k">Tiempo</td><td>Unos 20 minutos</td><td class="k">Cierre</td><td>El indicado en la tarea de Canvas</td></tr>
+</table>
+
+<h2>Por qué importa esta semana</h2>
+<p>Esta semana guardaron los mismos pedidos de tres maneras: como archivos Parquet en carpetas, como una tabla Delta con transacciones y viaje en el tiempo, y como un modelo estrella. Al hacerlo tocaron la pregunta que más dinero mueve hoy en la industria de datos: <strong>¿dónde viven los datos analíticos y quién controla el acceso a ellos?</strong></p>
+
+<h2>Contexto: dos mundos y un puente</h2>
+<p>El <strong>almacén de datos</strong> (<em>data warehouse</em>) impone el esquema al escribir: todo entra ordenado, tipado y listo para SQL. Es confiable y rápido, y también costoso y cerrado: los datos quedan en el formato interno del proveedor. El <strong>lago de datos</strong> (<em>data lake</em>) hace lo contrario: archivos baratos en formatos abiertos, con el esquema impuesto al leer. Es flexible, y sin disciplina se convierte en un pantano donde nadie sabe qué archivo es el bueno.</p>
+<p>En 2021, un grupo de Databricks y de las universidades de Berkeley y Stanford propuso un nombre para el puente: <strong>lakehouse</strong>. La idea era construir las garantías de un almacén sobre archivos de acceso directo en formatos abiertos como Parquet, para atacar problemas que la arquitectura de dos niveles arrastraba: datos desactualizados, poca confiabilidad, costo total y dependencia del proveedor (Armbrust et al., 2021).</p>
+<p>La pieza que lo hace posible es el <strong>formato de tabla</strong>: una capa de metadatos que dice qué archivos componen la tabla en cada momento. Eso es lo que convierte una carpeta de archivos Parquet en algo con transacciones, evolución de esquema y versiones. Lo usaron esta semana con Delta Lake; los otros dos nombres importantes son Apache Iceberg y Apache Hudi.</p>
+
+<h2>La tendencia: del formato al catálogo</h2>
+<p>Durante años se habló de una «guerra de formatos». Un hecho la resume: en junio de 2024 Databricks, creadora de Delta Lake, anunció la compra de Tabular, la empresa de los creadores originales de Apache Iceberg, con el objetivo declarado de acercar ambos formatos hasta un estándar único de interoperabilidad (Databricks, 2024). El comunicado no publica el precio.</p>
+<p>Desde entonces, los formatos se parecen cada vez más y los proveedores se leen entre sí:</p>
+<ul>
+<li><strong>Iceberg sigue creciendo.</strong> El proyecto publicó las versiones 1.11.0 en mayo y 1.12.0 en septiembre de 2026, que ya incluyen las bases de la versión 4 de la especificación (Apache Software Foundation, 2026b). Esa versión 4 todavía no está publicada; un análisis de julio recomienda adoptar la versión 3 mientras tanto (Martin, 2026).</li>
+<li><strong>Delta adopta el modelo de catálogo.</strong> Delta Lake 4.1 trae soporte de producción para tablas administradas por el catálogo y puede delegar la planificación al catálogo mediante el protocolo REST de Iceberg (Hu &amp; Haines, 2026). En mayo, Databricks anunció la disponibilidad general de esa función y lo dijo sin rodeos: tanto Delta como Iceberg están ahora orientados al catálogo (Mathew et al., 2026).</li>
+<li><strong>Los rivales se leen entre sí.</strong> Desde enero de 2026, Snowflake y Microsoft Fabric pueden consultar tablas Iceberg en ambas direcciones (Snowflake, 2026).</li>
+<li><strong>El catálogo abierto ya es un proyecto mayor de edad.</strong> En marzo de 2026 Apache Polaris, un catálogo que implementa la API REST de Iceberg, se graduó como proyecto de primer nivel de la Apache Software Foundation, con integraciones para Spark, Flink y Trino, entre otros (Apache Software Foundation, 2026a).</li>
+<li><strong>Y aparece una idea distinta.</strong> DuckLake 1.0, de abril de 2026, guarda los metadatos de la tabla en una base de datos SQL común en lugar de en archivos (DuckDB, 2026).</li>
+</ul>
+<div class="box"><div class="lbl">La idea en una frase</div><p>Si todos leen los mismos archivos, lo que diferencia a un proveedor ya no es el formato: es quién decide cuál es la versión vigente de la tabla y quién tiene permiso de leerla. Eso lo decide el <strong>catálogo</strong>.</p></div>
+
+<h2>Qué dicen los datos</h2>
+<p>La encuesta independiente de Joe Reis sobre el estado de la ingeniería de datos, con 1 101 respuestas completas, encontró que el 43,8&nbsp;% usa almacenes de datos en la nube como arquitectura principal y el 26,8&nbsp;% usa lakehouse (Reis, 2026). El almacén clásico sigue siendo mayoría.</p>
+<p><strong>El dato regional.</strong> En esa misma encuesta, América Latina aparece como la región con mayor adopción de lakehouse: 40&nbsp;%. Hay que leerlo con cuidado, porque la encuesta no detalla cuántas respuestas vienen de cada región, y no encontramos un caso latinoamericano documentado y verificable para acompañarlo. Una hipótesis razonable, que les toca a ustedes discutir: quien construye su plataforma hoy, sin un almacén heredado de hace quince años, empieza directamente por la arquitectura nueva.</p>
+
+<h2>Tensiones y debates</h2>
+<p><strong>¿La dependencia se mudó al catálogo?</strong> Un artículo de lakeFS sostiene que un formato de tabla abierto sin catálogos abiertos e intercambiables es abierto solo de nombre, y señala que las tablas externas vistas desde un catálogo ajeno suelen ser de solo lectura (Katz, 2026). Conviene saber quién habla: lakeFS compite con el producto que critica. Databricks, por su parte, presenta su función de catálogo como un estándar abierto. No encontramos una auditoría independiente de interoperabilidad.</p>
+<p><strong>Gobierno neutral o estrategia comercial.</strong> Polaris está en una fundación neutral, y nació dentro de Snowflake. Los formatos son de código abierto, y sus principales contribuyentes son empresas que compiten entre sí.</p>
+<p><strong>Convergencia o más fragmentación.</strong> Delta adopta piezas de Iceberg mientras DuckLake propone otro diseño y la versión 4 de Iceberg sigue en construcción. Elegir hoy implica aceptar que una parte cambiará.</p>
+
+<h2>Entonces, ¿cuál?</h2>
+<p>Para la mayoría de los proyectos de este curso, la pregunta correcta no es cuál gana. Es qué necesitan: si todos los consumidores usan SQL y el volumen es moderado, un almacén resuelve. Si hay archivos variados, ciencia de datos y necesidad de no depender de un proveedor, un lakehouse sobre un formato abierto tiene sentido. En ambos casos, lo que no se puede dejar para después es lo que modelaron esta semana: la granularidad, las capas y la clave de cada tabla.</p>
+
+<h2>Conexión con su proyecto de titulación</h2>
+<ol>
+<li>¿Quiénes van a consumir los datos de su proyecto: un tablero, analistas con SQL, un modelo? ¿Todos necesitan lo mismo?</li>
+<li>Si mañana tuvieran que cambiar de proveedor, ¿qué parte de sus datos podrían llevarse sin convertir nada?</li>
+<li>¿Qué característica les sirvió de verdad esta semana: transacciones, viaje en el tiempo o evolución de esquema? ¿Para qué?</li>
+<li>¿Quién decide hoy cuál es «la versión buena» de cada tabla de su proyecto?</li>
+</ol>
+
+<h2>Para profundizar</h2>
+<p>El artículo original del lakehouse (Armbrust et al., 2021) es breve y se entiende completo con lo visto en clase. El análisis de Martin (2026) explica por dentro cómo guarda sus metadatos un formato de tabla.</p>
+
+<h2>Referencias</h2>
+<div class="bib">
+<p>Apache Software Foundation. (2026a, 5 de marzo). <em>The Apache Software Foundation graduates two open source projects from Incubator</em>. https://news.apache.org/foundation/entry/the-apache-software-foundation-graduates-two-open-source-projects-from-incubator</p>
+<p>Apache Software Foundation. (2026b). <em>Releases</em>. Apache Iceberg. https://iceberg.apache.org/releases/</p>
+<p>Armbrust, M., Ghodsi, A., Xin, R., &amp; Zaharia, M. (2021). Lakehouse: A new generation of open platforms that unify data warehousing and advanced analytics. <em>11th Conference on Innovative Data Systems Research (CIDR '21)</em>. https://vldb.org/cidrdb/2021/lakehouse-a-new-generation-of-open-platforms-that-unify-data-warehousing-and-advanced-analytics.html</p>
+<p>Databricks. (2024, 4 de junio). <em>Databricks agrees to acquire Tabular, the company founded by the original creators of Apache Iceberg</em> [Comunicado de prensa]. https://www.databricks.com/company/newsroom/press-releases/databricks-agrees-acquire-tabular-company-founded-original-creators</p>
+<p>DuckDB. (2026, 13 de abril). <em>DuckLake 1.0: The lakehouse format built on SQL reaches production-readiness</em>. https://ducklake.select/2026/04/13/ducklake-10/</p>
+<p>Hu, Z., &amp; Haines, S. (2026). <em>Delta Lake 4.1.0 released</em>. Delta Lake. https://delta.io/blog/2026-03-01-delta-lake-4-1-0-released</p>
+<p>Katz, O. (2026, 18 de junio). <em>Unity Catalog and the quiet return of vendor lock-in</em>. lakeFS. https://lakefs.io/blog/unity-catalog-quiet-return-of-vendor-lock-in/</p>
+<p>Martin, W. (2026, 28 de julio). <em>Apache Iceberg v4: An efficiency rewrite of the table format</em>. Dremio. https://www.dremio.com/blog/apache-iceberg-v4-efficiency-rewrite/</p>
+<p>Mathew, B., Leon, M., Rupprecht, L., &amp; Johnson, R. (2026, 12 de mayo). <em>The convergence of open table formats and open catalogs: Catalog Commits is generally available</em>. Databricks. https://databricks.com/blog/convergence-open-table-formats-and-open-catalogs-catalog-commits-generally-available</p>
+<p>Reis, J. (2026, febrero). <em>2026 state of data engineering survey</em>. Practical Data Community. https://joereis.github.io/practical_data_data_eng_survey</p>
+<p>Snowflake. (2026, 30 de enero). <em>Support for bi-directional data access with Microsoft Fabric (General availability)</em>. https://docs.snowflake.com/release-notes/2026/other/2026-01-30-iceberg-microsoft-fabric-bidirectional-data-access-ga</p>
+</div>
+
+<h2 class="brk">Encuesta de tendencia · Semana 2</h2>
+<p class="small">Cinco preguntas de opción múltiple, una respuesta por pregunta. No hay respuestas correctas: interesa su situación y su criterio después de la lectura.</p>
+<div class="q"><p>1. ¿Dónde viven hoy los datos de su organización o de su proyecto?</p><ol><li>En archivos dentro de carpetas compartidas</li><li>En una base de datos transaccional</li><li>En un almacén de datos</li><li>En un lago o un lakehouse</li></ol></div>
+<div class="q"><p>2. Al elegir dónde guardar datos analíticos, ¿qué pesa más para usted?</p><ol><li>El costo</li><li>La velocidad de las consultas</li><li>No depender de un solo proveedor</li><li>Que sea fácil para el equipo</li></ol></div>
+<div class="q"><p>3. ¿Qué característica de un lakehouse le resulta más útil para su proyecto?</p><ol><li>Transacciones sobre archivos</li><li>Viaje en el tiempo (versiones de la tabla)</li><li>Evolución del esquema</li><li>Un solo lugar para tableros y ciencia de datos</li></ol></div>
+<div class="q"><p>4. Con cien veces más datos, ¿qué cree que fallaría primero en su proyecto?</p><ol><li>El tiempo de las consultas</li><li>La memoria de la máquina</li><li>El costo</li><li>La organización de los archivos</li></ol></div>
+<div class="q"><p>5. ¿Cómo modelaría los datos de su proyecto para analizarlos?</p><ol><li>Con un modelo estrella</li><li>Con una sola tabla ancha</li><li>Por capas: bronce, plata y oro</li><li>Todavía no lo he decidido</li></ol></div>

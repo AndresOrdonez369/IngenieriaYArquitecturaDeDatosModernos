@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz · Semana 2 · Ingeniería y Arquitectura de Datos Modernas</title>
+<link rel="stylesheet" href="../../assets/quiz.css">
+</head>
+<body>
+<nav class="topbar"><div class="wrap">
+  <a class="brand" href="../../">Datos <span>Modernos</span></a>
+  <a class="tab" href="../">← Semana 2</a>
+  <a class="tab" href="?pre">Pre-quiz</a>
+  <a class="tab" href="?final">Quiz final</a>
+</div></nav>
+<main id="quiz"></main>
+<script>
+window.QUIZ = {
+  semana: 2,
+  pre: [
+    { idea: 1, q: 'En Spark, ¿quién arma el plan de trabajo y reparte las tareas?',
+      o: ['El driver', 'Los ejecutores', 'Cada partición', 'El formato Parquet'], a: 0,
+      ex: ['Es el supervisor: recibe el código, planifica y reparte. No procesa los datos.', 'Los ejecutores hacen el trabajo que el driver les asigna.', 'Una partición es un trozo de datos, no un proceso.', 'Parquet es un formato de archivo.'] },
+    { idea: 2, q: 'Escribes <code>df.filter(...).groupBy(...).agg(...)</code> y no llamas nada más. ¿Qué hizo Spark?',
+      o: ['Leyó y filtró los datos', 'Calculó todo y guardó el resultado en memoria', 'Solo anotó lo que hay que hacer', 'Dio error por falta de una acción'], a: 2,
+      ex: ['Todavía no leyó ni una fila.', 'Nada se calcula ni se guarda sin una acción.', 'Las transformaciones describen. El trabajo empieza con una acción (<code>show</code>, <code>count</code>, <code>write</code>…).', 'No es un error: es el funcionamiento normal.'] },
+    { idea: 3, q: '¿Cuál de estas operaciones obliga a mover filas entre particiones?',
+      o: ['<code>filter</code>', '<code>select</code>', '<code>groupBy</code>', '<code>withColumn</code>'], a: 2,
+      ex: ['Cada partición filtra sus filas por su cuenta.', 'Elegir columnas no necesita filas de otra partición.', 'Para agrupar, las filas de la misma clave deben quedar juntas: hay que barajarlas.', 'Calcular una columna nueva se hace fila por fila.'] },
+    { idea: 4, q: '¿Cuándo impone el esquema un almacén de datos (<em>data warehouse</em>)?',
+      o: ['Al escribir: los datos entran ya ordenados y tipados', 'Al leer: cada consulta decide el esquema', 'Nunca', 'Solo al borrar'], a: 0,
+      ex: ['Por eso lo que hay adentro siempre está listo para SQL.', 'Eso describe a un lago de datos.', 'Sin esquema no hay tabla que consultar.', 'El esquema no tiene que ver con el borrado.'] },
+    { idea: 5, q: 'En un modelo estrella, ¿qué guarda la tabla de hechos?',
+      o: ['Las descripciones de clientes y productos', 'Lo que pasó y se puede medir: cantidades, totales y claves', 'El historial de cambios del esquema', 'Las contraseñas de acceso'], a: 1,
+      ex: ['Eso va en las dimensiones.', 'Muchas filas, pocas columnas, casi todas números y claves hacia las dimensiones.', 'Eso lo guarda el registro del formato de tabla.', 'No es parte del modelo analítico.'] },
+    { q: 'En la arquitectura por capas, ¿qué contiene la capa <b>bronce</b>?',
+      o: ['Tablas listas para tableros', 'Datos limpios y sin repetidos', 'El dato crudo, tal como llegó', 'Solo los datos del último día'], a: 2,
+      ex: ['Eso es oro.', 'Eso es plata.', 'Bronce conserva lo recibido para poder reconstruir las demás capas.', 'Bronce guarda toda la historia recibida.'] },
+    { q: '¿Qué es una partición de un DataFrame de Spark?',
+      o: ['Una copia de seguridad', 'Un trozo de las filas que un ejecutor procesa por su cuenta', 'Una columna especial', 'Un índice'], a: 1,
+      ex: ['No es una copia: es una parte.', 'El DataFrame completo es la suma de sus particiones.', 'Las particiones dividen filas, no columnas.', 'Spark no usa índices como una base transaccional.'] },
+    { q: 'Tienes una tabla de ventas resumida por <b>día y producto</b>. ¿Cuál de estas preguntas no puede responder?',
+      o: ['Ventas por mes', 'Ventas por categoría de producto', 'Ventas por canal', 'Ventas totales del año'], a: 2,
+      ex: ['Los días se pueden sumar en meses.', 'Con la dimensión de producto se llega a la categoría.', 'El canal no está en la tabla: se perdió al resumir.', 'Basta con sumar todo.'] },
+  ],
+  final: [
+    { idea: 1, q: 'Un DataFrame tiene 4 particiones de 750 000 filas y hay 4 ejecutores. ¿Cuántas tareas crea un <code>filter</code> y cómo se ejecutan?',
+      o: ['1 tarea que recorre los 3 000 000 de filas', '4 tareas, una por partición, en paralelo', '3 000 000 de tareas, una por fila', '4 tareas, una después de otra'], a: 1,
+      ex: ['Eso sería procesar en una sola máquina, sin repartir.', 'Una tarea es una partición procesada por un ejecutor.', 'Las tareas son por partición, no por fila.', 'Con 4 ejecutores libres las 4 corren a la vez.'] },
+    { idea: 2, q: 'En el NB03, cuatro transformaciones tardaron 96 ms y la acción 1 666 ms. ¿Por qué?',
+      o: ['Las transformaciones usan un algoritmo más rápido', 'Las transformaciones solo describen; la lectura y el cálculo ocurren en la acción', 'La acción tuvo un fallo de red', 'El resultado ya estaba en caché'], a: 1,
+      ex: ['No hubo ningún cálculo en las transformaciones.', 'Spark anota el pedido y ejecuta todo cuando se le pide un resultado.', 'No hubo ningún fallo: ese es el tiempo real del trabajo.', 'El resultado no estaba guardado.'] },
+    { idea: 2, q: 'Escribes primero un <code>join</code> y después un <code>filter</code>, pero en el plan el <code>Filter</code> aparece debajo de la unión. ¿Qué pasó?',
+      o: ['Spark ejecutó mal la consulta', 'El optimizador movió el filtro para unir menos filas', 'El plan se lee de arriba hacia abajo', 'El filtro se ignoró'], a: 1,
+      ex: ['El resultado es el mismo; solo cambió el orden de ejecución.', 'Como Spark ve el trabajo completo antes de empezar, puede reordenarlo.', 'Se lee de abajo hacia arriba: abajo está lo que ocurre primero.', 'El filtro sí se aplica, y antes.'] },
+    { idea: 3, q: '¿Qué palabra del plan físico indica un <em>shuffle</em>?',
+      o: ['<code>Filter</code>', '<code>Project</code>', '<code>Exchange</code>', '<code>Scan</code>'], a: 2,
+      ex: ['Filter descarta filas dentro de cada partición.', 'Project elige columnas.', 'Exchange es el intercambio de filas entre particiones.', 'Scan es la lectura.'] },
+    { idea: 3, q: 'Un <code>groupBy</code> que produce 20 000 grupos tardó 175 ms con 8 particiones de shuffle y 6 092 ms con 2 000. ¿Por qué?',
+      o: ['Más particiones siempre es más lento', 'Con 2 000 se crean miles de tareas diminutas y domina el costo de coordinarlas', 'Con 2 000 se leen más datos', 'Con 8 se pierde precisión'], a: 1,
+      ex: ['No siempre: con datos enormes, muy pocas particiones tampoco sirven.', 'Ni muy pocas ni demasiadas: el número debe corresponder al tamaño de los datos.', 'Los datos leídos son los mismos.', 'El resultado es idéntico.'] },
+    { idea: 3, q: 'Al repartir los pedidos por <code>cliente_id</code>, una partición queda 3,7 veces más grande que la menor. ¿Cómo se llama el problema y qué provoca?',
+      o: ['Sesgo: el trabajo tarda lo que tarde la partición más grande', 'Broadcast: la tabla pequeña se copia', 'Caché: el resultado queda guardado', 'Evolución de esquema: aparece una columna nueva'], a: 0,
+      ex: ['Los demás ejecutores terminan y esperan al que recibió la partición gigante.', 'El broadcast es una solución para uniones, no el problema.', 'La caché no tiene que ver con el tamaño de las particiones.', 'Eso es un cambio de columnas, no de distribución.'] },
+    { idea: 4, q: 'Un proceso deja un archivo Parquet en la carpeta de una tabla Delta, pero se cae antes de anotarlo en el registro. ¿Qué ve quien lee la tabla?',
+      o: ['Las filas duplicadas', 'Un error de lectura', 'La tabla igual que antes: lo que no está en el registro no existe', 'La mitad de las filas'], a: 2,
+      ex: ['Eso le pasaría a quien leyera la carpeta a ciegas.', 'No hay error: el archivo simplemente se ignora.', 'El registro de transacciones define qué archivos forman la tabla.', 'Eso pasó con la carpeta de Parquet sin registro.'] },
+    { idea: 4, q: 'El lunes se publicó un número y hoy la tabla da otro, porque llegó un lote tarde. ¿Qué característica permite reproducir el número del lunes?',
+      o: ['El particionado por mes', 'El viaje en el tiempo: leer una versión anterior de la tabla', 'El broadcast', 'La granularidad'], a: 1,
+      ex: ['Las particiones organizan archivos; no guardan historia.', 'Cada escritura crea una versión y las anteriores se pueden volver a leer.', 'Es una técnica de uniones.', 'Define qué es una fila, no su historia.'] },
+    { idea: 5, q: 'Se resume la tabla de hechos por día y producto: pasa de 241 500 a 21 900 filas. ¿Cuál es el costo?',
+      o: ['Las consultas por categoría dejan de funcionar', 'Ya no se pueden responder preguntas por canal ni por cliente', 'Los totales cambian', 'La tabla ocupa más espacio'], a: 1,
+      ex: ['La categoría sigue disponible a través de la dimensión de producto.', 'Lo que se resume no se recupera. Por eso los hechos se guardan en la granularidad más fina.', 'Los totales son los mismos.', 'Ocupa unas once veces menos.'] },
+    { idea: 5, q: 'El cliente que más compra se muda de Manta a Cuenca en julio. Si se sobrescribe su ciudad en la dimensión (tipo 1), ¿qué pasa con las ventas de Manta de enero a junio?',
+      o: ['No cambian', 'Bajan: su historia se mudó con él', 'Suben', 'Dan error'], a: 1,
+      ex: ['Eso ocurre con el tipo 2, que guarda versiones con fechas de vigencia.', 'En el NB04 pasaron de 616 712,39 a 505 372,51 sin que cambiara ninguna venta.', 'Manta pierde las ventas pasadas de ese cliente.', 'No hay error: el número cambia en silencio.'] },
+  ],
+};
+</script>
+<script src="../../assets/quiz.js"></script>
+</body>
+</html>

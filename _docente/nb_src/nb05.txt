@@ -1,0 +1,579 @@
+@@md
+# NB05 · ¿De dónde salió este número?
+
+**Ingeniería y Arquitectura de Datos Modernas · Semana 3 · Tema 1: Arquitecturas modernas de datos: fabric, integración y gobierno**
+
+En dos semanas construimos el camino de un número y lo hicimos aguantar más datos. Queda la pregunta más difícil: **¿quién responde por él?** Cuando hay decenas de tablas, varios equipos y datos personales de por medio, ya no basta con que el pipeline funcione. Hay que poder decir qué datos existen, de dónde viene cada número, qué es sensible y qué promesas cumple cada tabla.
+
+**Qué vas a poder explicar al terminar**
+
+1. Qué es un **catálogo** y por qué los metadatos se construyen automáticamente, no a mano.
+2. Cómo el **linaje** permite seguir un número hasta su origen y saber qué se rompe si cambia una columna.
+3. Qué es un **contrato de datos** y cómo se prueba en cada corrida.
+
+**Cómo se usa.** Ya viene completo y ejecutado. Lee la idea, apuesta en 🔮 *Antes de ejecutar*, ejecuta y compara.
+
+**Sin productos.** Todo se construye con DuckDB y Python para ver las ideas por dentro. Al final verás a qué corresponde cada pieza en Microsoft Purview, Microsoft Fabric, Unity Catalog y los estándares abiertos.
+
+@@md
+## 0 · Configuración
+
+Crea el pequeño «data estate» de *Tiendas Killa*: tablas crudas, limpias y de consumo, con datos personales ficticios de clientes (nombre, cédula, correo y teléfono). Los datos son inventados, incluidas las cédulas, que se generan con un dígito verificador válido solo para poder detectarlas.
+
+@@code
+# Setup: a small data estate with fictitious personal data
+import re, time
+import numpy as np
+import pandas as pd
+import duckdb
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(33)
+pd.options.display.float_format = '{:,.2f}'.format
+pd.options.display.max_colwidth = 70
+
+def cedula_ficticia():
+    """A fictitious 10-digit Ecuadorian ID with a valid check digit (province, type < 6, mod-10)."""
+    d = [*map(int, f'{rng.integers(1, 25):02d}'), int(rng.integers(0, 6))] + list(rng.integers(0, 10, 6))
+    s = sum((x * c) - 9 if x * c > 9 else x * c for x, c in zip(d, [2, 1, 2, 1, 2, 1, 2, 1, 2]))
+    return ''.join(map(str, d)) + str((10 - s % 10) % 10)
+
+nombres = ['Ana', 'Luis', 'María', 'José', 'Carmen', 'Diego', 'Lucía', 'Andrés', 'Paola', 'Jorge', 'Sofía', 'Miguel']
+apellidos = ['Guamán', 'Torres', 'Vera', 'Cevallos', 'Andrade', 'Quishpe', 'Mendoza', 'Salazar', 'Ortiz', 'Paredes']
+N_CLI, N_PED = 3_000, 60_000
+crudo_clientes = pd.DataFrame({
+    'cliente_id': np.arange(1, N_CLI + 1),
+    'nombre': [f'{rng.choice(nombres)} {rng.choice(apellidos)}' for _ in range(N_CLI)],
+    'cedula': [cedula_ficticia() for _ in range(N_CLI)],
+    'email': [f'cliente{i}@correo-ficticio.ec' for i in range(1, N_CLI + 1)],
+    'telefono': [f'09{rng.integers(10_000_000, 99_999_999)}' for _ in range(N_CLI)],
+    'ciudad': rng.choice(['Quito', 'Guayaquil', 'Cuenca', 'Manta', 'Loja', 'Ambato'], N_CLI),
+    'segmento': rng.choice(['hogar', 'negocio'], N_CLI, p=[0.8, 0.2]),
+})
+crudo_productos = pd.DataFrame({'producto_id': np.arange(1, 61),
+                                'categoria': np.repeat(['Abarrotes', 'Bebidas', 'Limpieza', 'Cuidado personal', 'Hogar', 'Mascotas'], 10),
+                                'precio': np.round(rng.uniform(0.8, 25, 60), 2)})
+prod, cant = rng.integers(0, 60, N_PED), rng.integers(1, 6, N_PED)
+crudo_pedidos = pd.DataFrame({
+    'pedido_id': np.arange(1, N_PED + 1),
+    'cliente_id': rng.integers(1, N_CLI + 1, N_PED),
+    'producto_id': prod + 1,
+    'fecha': pd.Timestamp('2025-12-01') + pd.to_timedelta(rng.integers(0, 31 * 24 * 3600, N_PED), unit='s'),
+    'canal': rng.choice(['tienda', 'app', 'web'], N_PED, p=[0.55, 0.30, 0.15]),
+    'cantidad': cant,
+    'total': np.round(crudo_productos['precio'].to_numpy()[prod] * cant, 2),
+})
+
+con = duckdb.connect()
+for nombre in ['crudo_clientes', 'crudo_productos', 'crudo_pedidos']:
+    con.execute(f'CREATE TABLE {nombre} AS SELECT * FROM {nombre}')
+
+def q(sql):
+    """Run SQL with DuckDB and return a DataFrame."""
+    return con.sql(sql).df()
+
+print('Tablas crudas creadas:', [t[0] for t in con.execute('SHOW TABLES').fetchall()])
+
+@@md
+### El pipeline, declarado como pasos
+
+Esta vez no escribimos el pipeline como celdas sueltas: lo **declaramos** como una lista de pasos, cada uno con su SQL y su tabla de salida. Esa declaración es lo que después nos permitirá reconstruir el linaje automáticamente.
+
+@@code
+PASOS = [
+    ('plata_clientes', """
+        SELECT cliente_id, nombre, cedula, lower(email) AS email, telefono, ciudad, segmento
+        FROM crudo_clientes"""),
+    ('plata_pedidos', """
+        SELECT p.pedido_id, p.cliente_id, p.producto_id, p.fecha, p.canal, p.cantidad, p.total, pr.categoria
+        FROM crudo_pedidos p JOIN crudo_productos pr USING (producto_id)"""),
+    ('oro_ventas_categoria', """
+        SELECT categoria, date_trunc('month', fecha)::DATE AS mes, round(sum(total), 2) AS ventas, count(*) AS lineas
+        FROM plata_pedidos GROUP BY ALL"""),
+    ('oro_ventas_ciudad', """
+        SELECT c.ciudad, round(sum(p.total), 2) AS ventas
+        FROM plata_pedidos p JOIN plata_clientes c USING (cliente_id) GROUP BY ALL"""),
+    ('oro_clientes_top', """
+        SELECT c.cliente_id, c.nombre, c.email, c.ciudad, round(sum(p.total), 2) AS gasto
+        FROM plata_pedidos p JOIN plata_clientes c USING (cliente_id)
+        GROUP BY ALL ORDER BY gasto DESC LIMIT 100"""),
+]
+
+def ejecutar_pipeline():
+    for salida, sql in PASOS:
+        con.execute(f'CREATE OR REPLACE TABLE {salida} AS {sql}')
+
+ejecutar_pipeline()
+EL_NUMERO = con.execute("SELECT sum(ventas) FROM oro_ventas_categoria WHERE mes = '2025-12-01'").fetchall()[0][0]
+print(f'El número del tablero: ventas de diciembre = {EL_NUMERO:,.2f}')
+
+@@md
+## 1 · El catálogo: ¿qué datos tenemos?
+
+**La necesidad.** En una organización real hay cientos de tablas. La pregunta más frecuente de un analista no es técnica: es «¿existe una tabla con esto, cuál es la buena y a quién le pregunto?». Sin un catálogo, la respuesta vive en la cabeza de dos personas.
+
+**La idea.** Un **catálogo** es el inventario de los datos: qué tablas hay, qué columnas tienen, cuántas filas, cuándo se actualizaron, quién es el responsable y qué significan. Analogía: el **catálogo de una biblioteca**. Sin él, los libros existen igual, pero nadie los encuentra.
+
+La mitad del catálogo **se puede recoger sola**, leyendo los metadatos técnicos que el motor ya tiene. La otra mitad (qué significa, quién responde) la tienen que escribir personas.
+
+🔮 **Antes de ejecutar.** ¿Cuántas tablas y cuántas columnas tiene en total este data estate?
+
+@@code
+def escanear():
+    """Technical metadata harvested automatically from the engine: the 'scan' of a data catalog."""
+    cols = q("""SELECT table_name AS tabla, count(*) AS columnas, string_agg(column_name, ', ' ORDER BY ordinal_position) AS nombres
+                FROM information_schema.columns GROUP BY table_name""")
+    cols['filas'] = [con.execute(f'SELECT count(*) FROM {t}').fetchall()[0][0] for t in cols['tabla']]
+    cols['capa'] = cols['tabla'].str.split('_').str[0]
+    return cols.sort_values(['capa', 'tabla']).reset_index(drop=True)
+
+catalogo = escanear()
+print(f"{len(catalogo)} tablas · {catalogo['columnas'].sum()} columnas · {catalogo['filas'].sum():,} filas")
+catalogo[['capa', 'tabla', 'filas', 'columnas', 'nombres']]
+
+@@md
+Ahora la mitad humana: dominio, responsable y descripción. Esta es la parte que ningún escáner puede inventar.
+
+@@code
+NEGOCIO = {
+    'crudo_clientes':       ('Clientes', 'Equipo CRM',        'Copia diaria del sistema de clientes, sin cambios.'),
+    'crudo_productos':      ('Ventas',   'Equipo Comercial',  'Catálogo de productos con su precio de lista.'),
+    'crudo_pedidos':        ('Ventas',   'Equipo Comercial',  'Líneas de pedido tal como las entrega el sistema de ventas.'),
+    'plata_clientes':       ('Clientes', 'Equipo CRM',        'Clientes con el correo normalizado. Una fila por cliente.'),
+    'plata_pedidos':        ('Ventas',   'Equipo Comercial',  'Una fila por línea de pedido, con la categoría del producto.'),
+    'oro_ventas_categoria': ('Ventas',   'Equipo Comercial',  'Ventas por categoría y mes. Fuente del tablero de gerencia.'),
+    'oro_ventas_ciudad':    ('Ventas',   'Equipo Analítica',  'Ventas por ciudad del cliente.'),
+    'oro_clientes_top':     ('Clientes', 'Equipo Marketing',  'Los 100 clientes de mayor gasto, para campañas.'),
+}
+catalogo[['dominio', 'responsable', 'descripcion']] = [NEGOCIO[t] for t in catalogo['tabla']]
+
+def buscar(texto):
+    """Search the catalog by name, column or description."""
+    t = texto.lower()
+    m = catalogo.apply(lambda r: t in (r['tabla'] + ' ' + r['nombres'] + ' ' + r['descripcion']).lower(), axis=1)
+    return catalogo.loc[m, ['tabla', 'dominio', 'responsable', 'filas', 'descripcion']]
+
+print('Buscar «tablero»:'); display(buscar('tablero'))
+print('Buscar «email»:');   display(buscar('email'))
+
+@@md
+**Qué deberías ver.** Ocho tablas en tres capas. La búsqueda de «tablero» lleva directo a la tabla de la que sale el número y a su responsable. La búsqueda de «email» muestra **tres** tablas con correos de clientes: dos se esperaban (cruda y plata), pero la tercera está en la capa oro y la usa Marketing. Nadie lo decidió en una reunión: el correo **viajó** por el pipeline. Eso lleva a las dos secciones siguientes.
+
+<details><summary><b>Pregunta para pensar:</b> ¿por qué separar los metadatos técnicos de los de negocio?</summary>
+
+Porque cambian a ritmos distintos y los produce gente distinta. Las columnas y las filas cambian en cada corrida y las debe recoger una máquina; si alguien las escribe a mano, el catálogo queda desactualizado en una semana. El significado y el responsable cambian poco y solo los puede escribir quien conoce el negocio. Un catálogo útil automatiza lo primero y hace fácil lo segundo.
+</details>
+
+@@md
+## 2 · Clasificar: ¿dónde hay datos personales?
+
+**La necesidad.** La Ley Orgánica de Protección de Datos Personales del Ecuador exige medidas técnicas y organizativas para proteger los datos personales, y la Superintendencia ya impuso sanciones por no tenerlas. La primera medida posible es **saber dónde están**.
+
+**La idea.** **Clasificar** es revisar el contenido de cada columna y etiquetar las que contienen datos sensibles. No se mira el nombre de la columna (podría llamarse `campo7`), sino una **muestra de sus valores**, con reglas: un correo tiene la forma `algo@dominio`, un celular ecuatoriano empieza por `09` y tiene 10 dígitos, una cédula tiene 10 dígitos y un **dígito verificador** que se puede comprobar.
+
+🔮 **Antes de ejecutar.** ¿En cuántas columnas del data estate esperas encontrar cédulas? ¿Habrá columnas que se parezcan pero no lo sean?
+
+@@code
+def es_cedula(v):
+    """Ecuadorian ID check: 10 digits, province 01-24, third digit < 6, mod-10 check digit."""
+    v = str(v)
+    if not re.fullmatch(r'\d{10}', v) or not 1 <= int(v[:2]) <= 24 or int(v[2]) >= 6:
+        return False
+    s = sum((int(x) * c) - 9 if int(x) * c > 9 else int(x) * c for x, c in zip(v[:9], [2, 1, 2, 1, 2, 1, 2, 1, 2]))
+    return (10 - s % 10) % 10 == int(v[9])
+
+REGLAS = {
+    'cédula':   es_cedula,
+    'correo':   lambda v: bool(re.fullmatch(r'[^@\s]+@[^@\s]+\.[a-z]{2,}', str(v))),
+    'celular':  lambda v: bool(re.fullmatch(r'09\d{8}', str(v))),
+}
+
+def clasificar(muestra=200, umbral=0.8):
+    """Scan a sample of every text column and tag it when most values match a rule."""
+    hallazgos = []
+    for tabla, columna in con.execute("SELECT table_name, column_name FROM information_schema.columns WHERE data_type = 'VARCHAR'").fetchall():
+        valores = [r[0] for r in con.execute(f'SELECT "{columna}" FROM {tabla} USING SAMPLE {muestra} ROWS').fetchall()]
+        for etiqueta, regla in REGLAS.items():
+            proporcion = np.mean([regla(v) for v in valores])
+            if proporcion >= umbral:
+                hallazgos.append({'tabla': tabla, 'columna': columna, 'clasificacion': etiqueta, 'coincide': f'{proporcion:.0%}'})
+    return pd.DataFrame(hallazgos).sort_values(['clasificacion', 'tabla']).reset_index(drop=True)
+
+sensibles = clasificar()
+sensibles
+
+@@code
+# A look-alike: 10-digit numbers that are NOT valid IDs (for example, invoice numbers)
+facturas = [f'{rng.integers(10**9, 10**10)}' for _ in range(1_000)]
+solo_digitos = np.mean([bool(re.fullmatch(r'\d{10}', f)) for f in facturas])
+con_verificador = np.mean([es_cedula(f) for f in facturas])
+print(f'Números de factura de 10 dígitos que pasan la regla «solo 10 dígitos»: {solo_digitos:.0%}')
+print(f'Números de factura que pasan la regla con dígito verificador:          {con_verificador:.0%}')
+
+@@md
+**Qué deberías ver.** Las columnas `cedula`, `email` y `telefono` de las tablas de clientes, y el correo también en `oro_clientes_top`. La segunda celda muestra por qué la regla de la cédula comprueba el dígito verificador: con «10 dígitos» bastaría para que todos los números de factura parecieran cédulas; con la verificación, solo una pequeña fracción pasa por azar.
+
+Eso es exactamente lo que hacen las herramientas de gobierno al **escanear y clasificar**: muestras, reglas, un umbral, y una etiqueta que alguien revisa.
+
+<details><summary><b>Pregunta para pensar:</b> ¿y los datos personales que ninguna regla detecta?</summary>
+
+El nombre de una persona no tiene una forma fija, y combinaciones como ciudad + fecha de nacimiento + segmento pueden identificar a alguien sin ser «sensibles» por separado. Las reglas automáticas encuentran lo evidente; el resto lo tiene que marcar quien conoce los datos. Por eso en el catálogo la clasificación automática se **propone** y una persona la **confirma**.
+</details>
+
+@@md
+## 3 · El linaje: el camino del número, en ambos sentidos
+
+**La idea.** El **linaje** es el mapa de qué tabla se construyó a partir de cuál. Se puede recorrer en dos sentidos:
+
+- **Hacia atrás (de dónde viene):** «este número del tablero, ¿de qué fuentes sale?». Sirve para confiar en él y para depurarlo.
+- **Hacia adelante (qué depende de esto):** «si cambio esta columna, ¿qué se rompe?». Se llama **análisis de impacto**.
+
+Analogía: la **trazabilidad** de un producto de exportación. Del lote de cacao en el puerto se puede volver a la finca, y si una finca tuvo un problema se sabe qué lotes retirar.
+
+No lo dibujamos a mano: lo **extraemos del SQL** de cada paso del pipeline. Ese es el principio de los estándares de linaje como OpenLineage: el pipeline informa qué leyó y qué escribió cada vez que corre.
+
+@@code
+TABLAS = set(catalogo['tabla'])
+
+def lineaje(pasos):
+    """Table-level lineage extracted from the SQL of each step: which known tables does it read?"""
+    aristas = []
+    for salida, sql in pasos:
+        for entrada in sorted({t for t in re.findall(r'\b[a-z_]+\b', sql) if t in TABLAS and t != salida}):
+            aristas.append((entrada, salida))
+    return aristas
+
+ARISTAS = lineaje(PASOS)
+
+def hacia_atras(tabla):
+    padres = {a for a, b in ARISTAS if b == tabla}
+    return padres | set().union(*[hacia_atras(p) for p in padres]) if padres else set()
+
+def hacia_adelante(tabla):
+    hijos = {b for a, b in ARISTAS if a == tabla}
+    return hijos | set().union(*[hacia_adelante(h) for h in hijos]) if hijos else set()
+
+def dibujar(resaltar=(), color='#c99209', titulo=''):
+    """Lineage graph laid out by layer (raw, silver, gold)."""
+    capas = {'crudo': 0, 'plata': 1, 'oro': 2}
+    pos = {}
+    for c, x in capas.items():
+        ts = sorted(t for t in TABLAS if t.startswith(c))
+        for i, t in enumerate(ts):
+            pos[t] = (x, -(i - (len(ts) - 1) / 2))
+    fig, ax = plt.subplots(figsize=(11, 3.8))
+    for a, b in ARISTAS:
+        on = a in resaltar and b in resaltar
+        ax.annotate('', xy=(pos[b][0] - 0.2, pos[b][1]), xytext=(pos[a][0] + 0.2, pos[a][1]),
+                    arrowprops=dict(arrowstyle='->', color=color if on else '#b9c2cc', lw=2.4 if on else 1.2))
+    for t, (x, y) in pos.items():
+        on = t in resaltar
+        ax.text(x, y, t, ha='center', va='center', fontsize=9, fontweight='bold', color='white' if on else '#10202f',
+                bbox=dict(boxstyle='round,pad=0.45', fc=color if on else '#fffdf8', ec=color if on else '#10202f'))
+    ax.set_xlim(-0.45, 2.45); ax.set_ylim(-1.6, 1.6); ax.axis('off')
+    for c, x in capas.items():
+        ax.text(x, 1.5, c.upper(), ha='center', fontsize=9, color='#5d6a78', fontweight='bold')
+    ax.set_title(titulo, fontsize=10); plt.show()
+
+print(len(ARISTAS), 'relaciones extraídas del SQL:'); print(ARISTAS)
+
+@@md
+### Hacia atrás: ¿de dónde sale el número del tablero?
+
+🔮 **Antes de ejecutar.** La tabla `oro_ventas_categoria` solo suma pedidos. ¿Aparecerá `crudo_clientes` entre sus orígenes?
+
+@@code
+origen = hacia_atras('oro_ventas_categoria')
+dibujar(origen | {'oro_ventas_categoria'}, '#0d8f8a', 'Hacia atrás: de dónde sale oro_ventas_categoria')
+print('Orígenes:', sorted(origen))
+
+@@md
+**Qué deberías ver.** Tres orígenes: `plata_pedidos`, `crudo_pedidos` y `crudo_productos`. No depende de los clientes. Si mañana el número del tablero sale raro, ya se sabe dónde buscar y dónde no.
+
+### Hacia adelante: ¿qué se rompe si cambia la fuente de clientes?
+
+El equipo de CRM anuncia que va a cambiar el sistema de clientes.
+
+🔮 **Antes de ejecutar.** ¿Qué tablas de consumo (oro) se verían afectadas? ¿El tablero de gerencia?
+
+@@code
+impacto = hacia_adelante('crudo_clientes')
+dibujar(impacto | {'crudo_clientes'}, '#d1495b', 'Hacia adelante: qué depende de crudo_clientes')
+afectados = catalogo[catalogo['tabla'].isin(impacto)][['tabla', 'responsable']]
+print('A quién hay que avisar:'); afectados
+
+@@md
+**Qué deberías ver.** Tres tablas afectadas, y con el catálogo, **a quién avisar**: Analítica y Marketing. El tablero de gerencia no está en la lista. Esa respuesta, que sin linaje toma días de preguntar, aquí toma una línea.
+
+<details><summary><b>Pregunta para pensar:</b> el linaje de esta sección es por tabla. ¿Qué limitación tiene?</summary>
+
+Dice que `oro_clientes_top` depende de `plata_clientes`, pero no **qué columnas**. Si CRM solo cambia el formato del teléfono, el análisis por tabla marca como afectadas tablas que no usan el teléfono. El **linaje por columna** resuelve eso, y es lo que hacen las herramientas maduras leyendo el SQL con un analizador completo. La sección 4 lo hace para un caso concreto.
+</details>
+
+@@md
+## 4 · Las etiquetas viajan con el linaje
+
+**La necesidad.** En la sección 2 clasificamos las tablas existentes. Pero el pipeline crea tablas nuevas todos los días. Si una tabla nueva copia una columna personal, ¿quién la vuelve a clasificar?
+
+**La idea.** Se combinan las dos piezas: si una columna sensible llega a otra tabla por el linaje, **hereda su etiqueta**. Aquí lo hacemos con el caso más simple: una columna de salida que conserva el mismo nombre que la de entrada.
+
+🔮 **Antes de ejecutar.** Además de `email`, ¿qué otra columna sensible llega a la capa oro?
+
+@@code
+def columnas(tabla):
+    return {r[0] for r in con.execute(f"SELECT column_name FROM information_schema.columns WHERE table_name = '{tabla}'").fetchall()}
+
+ETIQUETAS = {(r.tabla, r.columna): r.clasificacion for r in sensibles.itertuples()}
+# The automatic scan missed person names: a human confirms that 'nombre' is personal data
+ETIQUETAS[('crudo_clientes', 'nombre')] = 'nombre de persona'
+
+heredadas = []
+for entrada, salida in ARISTAS:                    # ARISTAS is in pipeline order, so labels flow downstream
+    for (t, c), etiqueta in list(ETIQUETAS.items()):
+        if t == entrada and c in columnas(salida) and (salida, c) not in ETIQUETAS:
+            ETIQUETAS[(salida, c)] = etiqueta
+            heredadas.append({'tabla': salida, 'columna': c, 'clasificacion': etiqueta, 'heredada_de': entrada})
+pd.DataFrame(heredadas)
+
+@@md
+**Qué deberías ver.** El **nombre** marcado a mano en la tabla cruda llega a `plata_clientes` y de ahí a `oro_clientes_top`, junto con el correo. Ningún escáner reconoce nombres, pero bastó con que una persona lo marcara **una vez en el origen** para que la etiqueta llegara a todas las copias.
+
+### Una política que usa las etiquetas
+
+Con las columnas etiquetadas se puede aplicar una **política de acceso**: Marketing ve la tabla de clientes top, pero los datos personales llegan enmascarados salvo para quien tenga una razón aprobada.
+
+@@code
+def vista_para(tabla, rol):
+    """Build a view that masks every labelled column unless the role is allowed to see personal data."""
+    ve_datos_personales = rol in {'oficial_de_proteccion_de_datos'}
+    partes = []
+    for c in [r[0] for r in con.execute(f"SELECT column_name FROM information_schema.columns WHERE table_name = '{tabla}' ORDER BY ordinal_position").fetchall()]:
+        if (tabla, c) in ETIQUETAS and not ve_datos_personales:
+            partes.append(f"'***' || right(CAST(md5(CAST({c} AS VARCHAR)) AS VARCHAR), 6) AS {c}")   # pseudonym: same input, same mask
+        else:
+            partes.append(c)
+    return q(f"SELECT {', '.join(partes)} FROM {tabla} ORDER BY gasto DESC LIMIT 4")
+
+print('Lo que ve Marketing:');                       display(vista_para('oro_clientes_top', 'marketing'))
+print('Lo que ve el oficial de protección de datos:'); display(vista_para('oro_clientes_top', 'oficial_de_proteccion_de_datos'))
+
+@@md
+**Qué deberías ver.** Marketing puede seguir trabajando (agrupar, contar, medir gasto) con un **seudónimo** estable en lugar del nombre y el correo. El mismo cliente tiene siempre la misma máscara, así que se pueden unir tablas sin ver a la persona. La política no se escribió tabla por tabla: se aplica a cualquier columna etiquetada.
+
+@@md
+## 5 · El contrato de datos: una promesa que se prueba
+
+**La necesidad.** El equipo Comercial produce `plata_pedidos` y otros cinco equipos la usan. Comercial no sabe qué asumen los demás, y los demás se enteran de un cambio cuando su tablero sale raro. En la Semana 1 el pipeline se detuvo cuando una columna cambió de nombre; pero dijimos que el caso peligroso es el que **no** da error, como un total que pasa de dólares a centavos.
+
+**La idea.** Un **contrato de datos** es un acuerdo escrito entre quien produce una tabla y quienes la consumen: qué columnas tiene y de qué tipo, qué reglas de calidad cumple, cada cuánto se actualiza y quién responde. Lo importante no es que esté escrito, sino que **se verifica automáticamente en cada corrida**. Analogía: la **ficha técnica** de un lote de exportación, que se comprueba en el puerto antes de embarcar.
+
+Lo escribimos con la estructura del *Open Data Contract Standard*, un estándar abierto de la fundación Linux Foundation AI &amp; Data, simplificado.
+
+@@code
+CONTRATO = {
+    'tabla': 'plata_pedidos',
+    'version': '1.0.0',
+    'dominio': 'Ventas',
+    'responsable': 'Equipo Comercial',
+    'descripcion': 'Una fila por línea de pedido, con la categoría del producto.',
+    'esquema': {
+        'pedido_id':   {'tipo': 'BIGINT',    'requerido': True, 'unico': True},
+        'cliente_id':  {'tipo': 'BIGINT',    'requerido': True},
+        'producto_id': {'tipo': 'BIGINT',    'requerido': True},
+        'fecha':       {'tipo': 'TIMESTAMP', 'requerido': True},
+        'canal':       {'tipo': 'VARCHAR',   'valores': ['tienda', 'app', 'web']},
+        'cantidad':    {'tipo': 'BIGINT',    'rango': [1, 50]},
+        'total':       {'tipo': 'DOUBLE',    'rango': [0, 1_000]},
+        'categoria':   {'tipo': 'VARCHAR',   'requerido': True},
+    },
+    'volumen': {'filas_minimas': 40_000},
+    'frescura': {'max_horas_desde_ultimo_dato': 36},
+}
+
+def verificar(contrato, ahora):
+    """Check every promise of the contract against the current table and return one row per check."""
+    t, r = contrato['tabla'], []
+    reales = dict(con.execute(f"SELECT column_name, data_type FROM information_schema.columns WHERE table_name = '{t}'").fetchall())
+    for col, regla in contrato['esquema'].items():
+        if col not in reales:
+            r.append(('esquema', col, 'existe', False, 'la columna no está')); continue
+        r.append(('esquema', col, f"tipo {regla['tipo']}", reales[col] == regla['tipo'], reales[col]))
+        if regla.get('requerido'):
+            n = con.execute(f'SELECT count(*) FROM {t} WHERE {col} IS NULL').fetchall()[0][0]
+            r.append(('calidad', col, 'sin vacíos', n == 0, f'{n} vacíos'))
+        if regla.get('unico'):
+            n = con.execute(f'SELECT count(*) - count(DISTINCT {col}) FROM {t}').fetchall()[0][0]
+            r.append(('calidad', col, 'único', n == 0, f'{n} repetidos'))
+        if 'valores' in regla:
+            lista = ', '.join(f"'{v}'" for v in regla['valores'])
+            n = con.execute(f'SELECT count(*) FROM {t} WHERE {col} NOT IN ({lista})').fetchall()[0][0]
+            r.append(('calidad', col, 'valores permitidos', n == 0, f'{n} fuera de la lista'))
+        if 'rango' in regla:
+            lo, hi = regla['rango']
+            n, mx = con.execute(f'SELECT count(*) FILTER (WHERE {col} < {lo} OR {col} > {hi}), max({col}) FROM {t}').fetchall()[0]
+            r.append(('calidad', col, f'entre {lo} y {hi}', n == 0, f'{n} fuera · máximo {mx:,.2f}'))
+    extra = set(reales) - set(contrato['esquema'])
+    r.append(('esquema', '(tabla)', 'sin columnas inesperadas', not extra, ', '.join(sorted(extra)) or '—'))
+    filas = con.execute(f'SELECT count(*) FROM {t}').fetchall()[0][0]
+    r.append(('volumen', '(tabla)', f"al menos {contrato['volumen']['filas_minimas']:,} filas", filas >= contrato['volumen']['filas_minimas'], f'{filas:,} filas'))
+    if 'fecha' in reales:
+        ultimo = con.execute(f'SELECT max(fecha) FROM {t}').fetchall()[0][0]
+        horas = (pd.Timestamp(ahora) - pd.Timestamp(ultimo)).total_seconds() / 3600
+        r.append(('frescura', 'fecha', f"último dato hace ≤ {contrato['frescura']['max_horas_desde_ultimo_dato']} h",
+                  horas <= contrato['frescura']['max_horas_desde_ultimo_dato'], f'hace {horas:.0f} h'))
+    return pd.DataFrame(r, columns=['tipo', 'columna', 'promesa', 'cumple', 'detalle'])
+
+def resumen(v):
+    fallas = v[~v['cumple']]
+    print(f"{len(v)} promesas · {int(v['cumple'].sum())} cumplidas · {len(fallas)} incumplidas")
+    return fallas if len(fallas) else v.head(0)
+
+AHORA = '2026-01-01 08:00'            # the pipeline runs on Jan 1st at 08:00
+resumen(verificar(CONTRATO, AHORA))
+
+@@md
+**Qué deberías ver.** Todas las promesas cumplidas. Es la línea base: el contrato describe la tabla tal como está hoy.
+
+### Tres cambios en la fuente
+
+Simulamos tres cosas que pasan en la vida real. Después de cada una, el pipeline se vuelve a ejecutar y el contrato se verifica **antes de publicar** las tablas oro.
+
+🔮 **Antes de ejecutar.** El sistema de ventas empieza a enviar el total **en centavos**. Ninguna columna cambia de nombre ni de tipo. ¿Fallará el pipeline? ¿Lo detectará el contrato? ¿En cuánto cambiaría el número del tablero?
+
+@@code
+def con_fuente(cambio):
+    """Apply a change to the raw orders, rerun the pipeline and verify the contract; then restore."""
+    con.execute('CREATE OR REPLACE TABLE respaldo AS SELECT * FROM crudo_pedidos')
+    con.execute(cambio)
+    error = None
+    try:
+        ejecutar_pipeline()
+        nuevo = con.execute("SELECT sum(ventas) FROM oro_ventas_categoria WHERE mes = '2025-12-01'").fetchall()[0][0]
+    except Exception as e:
+        nuevo, error = None, str(e).split('\n')[0][:110]
+    v = verificar(CONTRATO, AHORA) if error is None else None
+    con.execute('CREATE OR REPLACE TABLE crudo_pedidos AS SELECT * FROM respaldo'); ejecutar_pipeline()
+    return nuevo, error, v
+
+nuevo, error, v = con_fuente('UPDATE crudo_pedidos SET total = total * 100')
+print(f'¿El pipeline dio error? {"sí: " + error if error else "no"}')
+print(f'Número del tablero: {EL_NUMERO:,.2f} → {nuevo:,.2f} ({nuevo / EL_NUMERO:.0f} veces)')
+resumen(v)
+
+@@md
+**Qué deberías ver.** El pipeline **corrió sin ningún error** y el número del tablero se multiplicó por cien. Sin contrato, ese número habría llegado a la gerencia. El contrato lo detiene con una sola promesa incumplida: el total salió de su rango.
+
+🔮 **Antes de ejecutar.** Ahora dos cambios más: un día la fuente renombra `canal` a `canal_venta`; otro día el sistema se queda sin enviar datos desde el 28 de diciembre. ¿Qué promesas fallarán en cada caso?
+
+@@code
+for titulo, cambio in [
+    ('La fuente renombra una columna', 'ALTER TABLE crudo_pedidos RENAME COLUMN canal TO canal_venta'),
+    ('La fuente deja de enviar datos', "DELETE FROM crudo_pedidos WHERE fecha >= '2025-12-28'"),
+]:
+    nuevo, error, v = con_fuente(cambio)
+    print(f'\n■ {titulo}')
+    if error:
+        print('  El pipeline falló al ejecutarse:', error)
+    else:
+        print(f'  El pipeline corrió. Número del tablero: {nuevo:,.2f} ({nuevo / EL_NUMERO - 1:+.1%})')
+        display(resumen(v))
+
+@@md
+**Qué deberías ver.**
+
+- **La columna renombrada** rompe el pipeline al ejecutarse: el paso de plata pide `canal` y no la encuentra. Es el caso «ruidoso» de la Semana 1. El contrato habría dado el mismo diagnóstico, con un mensaje en el idioma del negocio.
+- **La fuente que deja de enviar** es el caso silencioso más común: el pipeline corre, el número del tablero **baja** como si las ventas hubieran caído, y nadie se entera. El contrato lo detecta por la **frescura**: el último dato tiene varios días.
+
+<details><summary><b>Pregunta para pensar:</b> ¿quién debería escribir el contrato: quien produce la tabla o quien la consume?</summary>
+
+Los dos, y lo firma quien la produce. Quien consume sabe qué necesita («el total en dólares, entre 0 y 1 000»); quien produce sabe qué puede prometer y es quien debe avisar antes de cambiarlo. Por eso un cambio que rompe el contrato se trata como el cambio de versión de un software: se anuncia, se publica como versión nueva (2.0.0) y los consumidores tienen un plazo para adaptarse. Esa es la idea de **dato como producto** del data mesh.
+</details>
+
+@@md
+## 6 · Fabric y mesh, con lo que construimos
+
+Lo que hicimos en este notebook se puede leer con las dos ideas de la lectura de la semana:
+
+| Lo que hicimos | Data fabric (tecnología) | Data mesh (organización) |
+|---|---|---|
+| Escaneo automático del catálogo (sección 1) | ✔ metadatos recogidos por la plataforma | |
+| Dominio y responsable de cada tabla (sección 1) | | ✔ propiedad por dominios |
+| Clasificación automática y etiquetas heredadas (secciones 2 y 4) | ✔ metadatos activos | |
+| Política de enmascaramiento por etiqueta (sección 4) | ✔ gobierno aplicado desde el centro | ✔ reglas comunes, federadas |
+| Contrato publicado por el dominio (sección 5) | | ✔ el dato como producto |
+
+**No son rivales**: el fabric responde con qué tecnología se conectan y gobiernan los datos; el mesh, quién responde por cada uno. Muchas organizaciones necesitan las dos respuestas.
+
+@@md
+## 7 · El derecho a eliminación, resuelto con el linaje
+
+**La necesidad.** Un cliente pide que se eliminen sus datos personales. La ley le da ese derecho. ¿En qué tablas está? ¿Basta con borrarlo del sistema de clientes?
+
+🔮 **Antes de ejecutar.** El cliente con más gasto pide su eliminación. ¿En cuántas tablas aparece con datos personales?
+
+@@code
+cliente = int(q('SELECT cliente_id FROM oro_clientes_top ORDER BY gasto DESC LIMIT 1').iloc[0, 0])
+tablas_personales = sorted({t for t, c in ETIQUETAS})
+antes = {t: con.execute(f'SELECT count(*) FROM {t} WHERE cliente_id = {cliente}').fetchall()[0][0] for t in tablas_personales}
+
+con.execute(f'DELETE FROM crudo_clientes WHERE cliente_id = {cliente}')        # delete at the source...
+ejecutar_pipeline()                                                           # ...and rebuild everything downstream
+despues = {t: con.execute(f'SELECT count(*) FROM {t} WHERE cliente_id = {cliente}').fetchall()[0][0] for t in tablas_personales}
+
+pd.DataFrame({'filas antes': antes, 'filas después': despues}).rename_axis(f'cliente {cliente}')
+
+@@md
+**Qué deberías ver.** El cliente aparecía en tres tablas con datos personales y después de borrarlo **en el origen** y reconstruir con el pipeline, en ninguna. El linaje y las etiquetas dijeron dónde buscar; la reconstrucción desde el origen garantizó que no quedara ninguna copia olvidada.
+
+Dos advertencias que en un sistema real importan:
+
+- Sus **pedidos** siguen en `plata_pedidos` con el `cliente_id`, ya sin nombre ni correo asociados: un identificador sin la persona. Si eso basta o no depende de la evaluación legal de cada caso.
+- Si las tablas fueran **Delta** (Semana 2), las versiones anteriores todavía tendrían sus datos. El borrado completo exige además limpiar esas versiones (`VACUUM`). El viaje en el tiempo y el derecho a eliminación tiran en direcciones opuestas.
+
+@@md
+## 8 · Lo mismo en las plataformas de la industria
+
+| Lo que hicimos | Microsoft Purview / Fabric | Unity Catalog (Databricks) | Estándares abiertos |
+|---|---|---|---|
+| Escaneo y catálogo | Mapa de datos, catálogo de OneLake | Catálogo de Unity | DataHub, OpenMetadata |
+| Clasificación | Clasificaciones integradas y personalizadas | Etiquetas y clasificación | |
+| Linaje | Linaje de Purview y de Fabric | Linaje automático de tablas y columnas | **OpenLineage** |
+| Políticas de acceso | Políticas de protección | Máscaras de columna y filtros de fila | |
+| Contratos de datos | Calidad de datos y productos de datos | Expectativas de calidad | **Open Data Contract Standard** |
+
+> **Un cambio de este mes.** En noviembre de 2026 Microsoft anunció que la solución de gobierno de datos pasa a ser **Microsoft Fabric**, con el catálogo de OneLake como base, y que el gobierno de datos de Purview tiene soporte hasta noviembre de 2027; Purview sigue para seguridad y cumplimiento. Por eso este notebook construye las piezas sin producto: **los conceptos duran más que las herramientas**.
+
+@@md
+## 9 · Comprueba lo que aprendiste
+
+Responde **leyendo los resultados de arriba**.
+
+1. En la sección 1, ¿qué parte del catálogo se llenó sola y qué parte tuvo que escribir una persona?
+2. En la sección 2, ¿por qué la regla de la cédula comprueba el dígito verificador?
+3. En la sección 3, ¿de qué tablas depende el número del tablero? ¿Y a quién habría que avisar si cambia la fuente de clientes?
+4. En la sección 4, ¿cómo llegó la etiqueta «nombre de persona» a `oro_clientes_top` si ningún escáner detecta nombres?
+5. En la sección 5, ¿cuál de los tres cambios fue el más peligroso y por qué?
+6. En la sección 7, ¿por qué se borró en el origen y se reconstruyó, en lugar de borrar en cada tabla?
+
+<details><summary><b>Ver respuestas</b></summary>
+
+1. Sola: tablas, columnas, filas y capa (metadatos técnicos). A mano: dominio, responsable y descripción (metadatos de negocio).
+2. Porque «10 dígitos» lo cumplen muchos números que no son cédulas, como los de factura; el dígito verificador descarta casi todos.
+3. De `plata_pedidos`, `crudo_pedidos` y `crudo_productos`. Si cambia `crudo_clientes`, a Analítica y Marketing (dueños de las tablas afectadas).
+4. Una persona la marcó una vez en `crudo_clientes` y se heredó por el linaje a cada tabla que conserva la columna.
+5. El total en centavos: el pipeline corrió sin error y el número se multiplicó por cien. Solo el rango del contrato lo detectó.
+6. Para no depender de acordarse de todas las copias: reconstruir desde un origen sin el cliente garantiza que ninguna tabla derivada lo conserve.
+</details>
+
+### Experimento 1 (opcional)
+
+Añade al contrato una promesa nueva: el promedio de `total` debe estar entre 10 y 60. Antes de ejecutar, predice cuáles de los tres cambios de la sección 5 la incumplen.
+
+### Experimento 2 (opcional)
+
+Añade a `PASOS` una tabla nueva, `oro_contactos_quito`, con el teléfono de los clientes de Quito. Vuelve a ejecutar desde la sección 3. ¿Aparece sola en el linaje? ¿Hereda la etiqueta? ¿La enmascara la política?
+
+## 🛟 Si algo falla
+
+- **`Catalog Error: Table … does not exist`**: ejecuta todo desde la Configuración (*Entorno de ejecución → Ejecutar todo*).
+- **Los números no coinciden con los del notebook original**: la sección 7 borra un cliente. Si la ejecutaste antes que otras, vuelve a empezar desde la Configuración.

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz · Semana 3 · Ingeniería y Arquitectura de Datos Modernas</title>
+<link rel="stylesheet" href="../../assets/quiz.css">
+</head>
+<body>
+<nav class="topbar"><div class="wrap">
+  <a class="brand" href="../../">Datos <span>Modernos</span></a>
+  <a class="tab" href="../">← Semana 3</a>
+  <a class="tab" href="?pre">Pre-quiz</a>
+  <a class="tab" href="?final">Quiz final</a>
+</div></nav>
+<main id="quiz"></main>
+<script>
+window.QUIZ = {
+  semana: 3,
+  pre: [
+    { idea: 1, q: '¿Para qué sirve principalmente un catálogo de datos?',
+      o: ['Para saber qué datos existen, qué significan y quién responde por ellos', 'Para acelerar las consultas', 'Para hacer copias de seguridad', 'Para entrenar modelos'], a: 0,
+      ex: ['Es el inventario de los datos, como el catálogo de una biblioteca.', 'La velocidad depende del formato y del motor, no del catálogo.', 'Las copias de seguridad son otra función.', 'El catálogo describe datos; no entrena nada.'] },
+    { idea: 2, q: 'El linaje de datos permite…',
+      o: ['cifrar las columnas sensibles', 'seguir un número hasta sus tablas de origen y ver qué depende de cada tabla', 'comprimir los archivos', 'medir la velocidad de un pipeline'], a: 1,
+      ex: ['El cifrado es una medida de seguridad distinta.', 'Se recorre hacia atrás (de dónde viene) y hacia adelante (qué se rompe).', 'No tiene relación con la compresión.', 'Eso es monitoreo de rendimiento.'] },
+    { idea: 3, q: '¿Cuál es la idea central del data mesh?',
+      o: ['Centralizar todos los datos en un único almacén', 'Que cada dominio del negocio sea responsable de sus datos y los publique como productos', 'Eliminar el gobierno de datos', 'Usar solo herramientas de código abierto'], a: 1,
+      ex: ['Es lo contrario: descentraliza la responsabilidad.', 'Propiedad por dominios, dato como producto, plataforma de autoservicio y gobierno federado.', 'El gobierno sigue existiendo, de forma federada.', 'No depende de ninguna herramienta concreta.'] },
+    { idea: 4, q: '¿Qué es un contrato de datos?',
+      o: ['Un documento legal con el proveedor de la nube', 'Un acuerdo verificable sobre el esquema, la calidad y la frescura de una tabla', 'La licencia de una herramienta', 'Una copia firmada de la tabla'], a: 1,
+      ex: ['No es un contrato comercial.', 'Lo publica quien produce la tabla y se verifica automáticamente en cada corrida.', 'Las licencias son otra cosa.', 'Es una promesa sobre la tabla, no una copia.'] },
+    { idea: 5, q: 'Un tablero de gerencia que se revisa cada mañana, ¿qué arquitectura de datos necesita normalmente?',
+      o: ['Flujo continuo con latencia de segundos', 'Un proceso por lotes diario', 'Ninguna: se consulta la base transaccional', 'Un modelo de inteligencia artificial'], a: 1,
+      ex: ['Sería más caro y complejo de lo que el consumidor necesita.', 'Su latencia aceptable es de horas y necesita el dato completo.', 'Consultar la base que registra ventas la sobrecarga y no da el dato limpio.', 'Un tablero no necesita un modelo.'] },
+    { q: '¿Cuál de estos datos es un dato personal según la protección de datos?',
+      o: ['El total de ventas de una ciudad', 'La categoría de un producto', 'El correo electrónico de un cliente', 'El número de pedidos de un mes'], a: 2,
+      ex: ['Es un dato agregado: no identifica a nadie.', 'Describe un producto, no a una persona.', 'Identifica a una persona concreta.', 'Es un conteo agregado.'] },
+    { q: 'Cada pedido tiene la fecha en que ocurrió y la fecha en que llegó al sistema. ¿Por qué importa la diferencia?',
+      o: ['No importa: siempre son iguales', 'Porque algunos registros llegan tarde y cambian números ya publicados', 'Porque la fecha de llegada es más precisa', 'Porque Spark solo lee la fecha de llegada'], a: 1,
+      ex: ['No siempre: hay registros que llegan horas o días después.', 'Un día «cerrado» puede cambiar cuando llega lo que faltaba.', 'Miden cosas distintas: una el evento, la otra el procesamiento.', 'Spark puede leer cualquier columna.'] },
+    { q: 'Se prepara una tabla para predecir qué clientes comprarán en octubre. ¿Qué datos se pueden usar para describir a cada cliente?',
+      o: ['Todos los pedidos del año', 'Solo los pedidos anteriores al 1 de octubre', 'Solo los pedidos de octubre', 'Los pedidos de octubre a diciembre'], a: 1,
+      ex: ['Incluiría la respuesta: es fuga temporal.', 'Solo lo que se sabía en la fecha de corte.', 'Eso es justamente lo que se quiere anticipar.', 'Todo eso es futuro respecto del corte.'] },
+  ],
+  final: [
+    { idea: 1, q: 'En un catálogo, ¿qué metadatos conviene recoger automáticamente y cuáles debe escribir una persona?',
+      o: ['Todo automáticamente', 'Automático: tablas, columnas, filas; a mano: significado, dominio y responsable', 'Todo a mano', 'A mano: columnas y filas; automático: el responsable'], a: 1,
+      ex: ['Ninguna máquina sabe quién responde por una tabla ni qué significa.', 'Lo técnico cambia en cada corrida; lo de negocio, solo lo sabe quien conoce los datos.', 'Escrito a mano, lo técnico queda desactualizado en una semana.', 'Es al revés.'] },
+    { idea: 1, q: 'Un clasificador marca una columna como cédula solo porque tiene 10 dígitos. ¿Qué problema tiene?',
+      o: ['Ninguno', 'Marca como cédulas números que no lo son, como los de factura', 'No detecta ninguna cédula', 'Es demasiado lento'], a: 1,
+      ex: ['En el NB05 el 100 % de los números de factura pasaba esa regla.', 'Con el dígito verificador, solo el 1 % de las facturas pasa por azar.', 'Las detecta todas, junto con muchas que no lo son.', 'La velocidad no es el problema.'] },
+    { idea: 2, q: 'El equipo de CRM va a cambiar su sistema. ¿Qué pregunta responde el linaje <b>hacia adelante</b>?',
+      o: ['¿De dónde vienen los datos de CRM?', '¿Qué tablas dependen de los datos de CRM y a qué equipos hay que avisar?', '¿Cuántas filas tiene CRM?', '¿Qué formato usa CRM?'], a: 1,
+      ex: ['Eso es hacia atrás.', 'Es el análisis de impacto: en el NB05, Analítica y Marketing.', 'Eso lo dice el catálogo.', 'Eso es un metadato técnico.'] },
+    { idea: 2, q: 'Una persona marca a mano la columna <code>nombre</code> como dato personal en la tabla cruda. ¿Qué logra el linaje?',
+      o: ['Nada: hay que marcarla en cada tabla', 'Que la etiqueta se herede en cada tabla derivada que conserva la columna', 'Que la columna se borre', 'Que se cifre la tabla cruda'], a: 1,
+      ex: ['Ese es justo el trabajo que el linaje evita.', 'En el NB05 la etiqueta llegó sola a plata y a oro.', 'Etiquetar no borra.', 'Etiquetar no cifra; las políticas usan la etiqueta.'] },
+    { idea: 3, q: 'Una organización escanea automáticamente todas sus fuentes y aplica políticas desde una plataforma central, pero cada dominio publica y responde por sus tablas. ¿Qué es?',
+      o: ['Solo data fabric', 'Solo data mesh', 'Una combinación de fabric y mesh', 'Ninguna de las dos'], a: 2,
+      ex: ['Falta la responsabilidad por dominios.', 'Falta la capa tecnológica central.', 'Fabric responde con qué tecnología; mesh, quién responde. No son excluyentes.', 'Tiene rasgos claros de ambas.'] },
+    { idea: 4, q: 'La fuente empieza a enviar el total en centavos. Ninguna columna cambia de nombre ni de tipo. ¿Qué lo detecta?',
+      o: ['El pipeline falla con un error', 'Una regla de rango del contrato de datos', 'El catálogo', 'Nada: es imposible detectarlo'], a: 1,
+      ex: ['En el NB05 el pipeline corrió sin error y el número se multiplicó por cien.', 'El total salió de su rango prometido (0 a 1 000) y el contrato bloqueó la publicación.', 'El catálogo no verifica valores.', 'Un contrato con rangos sí lo detecta.'] },
+    { idea: 4, q: 'La fuente deja de enviar datos desde hace cuatro días, y el pipeline corre normal. ¿Qué promesa del contrato falla?',
+      o: ['Unicidad', 'Esquema', 'Frescura', 'Valores permitidos'], a: 2,
+      ex: ['Las claves siguen siendo únicas.', 'Las columnas son las mismas.', 'El último dato tiene más horas de las prometidas; el número bajó 12,9 % como si las ventas hubieran caído.', 'Los valores siguen en la lista.'] },
+    { idea: 5, q: 'El 3,9 % de los pedidos llega con días de retraso. ¿Qué se gana al aumentar los días de tolerancia antes de cerrar un día?',
+      o: ['Velocidad: el número se publica antes', 'Completitud: quedan menos pedidos fuera, a cambio de cerrar más tarde', 'Nada', 'Menos uso de memoria'], a: 1,
+      ex: ['Es al revés: el número definitivo tarda más.', 'Con 0 días quedaron fuera 46 pedidos; con 3, 21; con 5, ninguno.', 'Sí hay un intercambio real.', 'No tiene que ver con la memoria.'] },
+    { idea: 5, q: 'En una tabla para ciencia de datos, el 58 % de los clientes tiene «días desde la última compra» negativos. ¿Qué indica?',
+      o: ['Un error de redondeo', 'Fuga temporal: se usaron compras posteriores a la fecha de corte', 'Clientes nuevos', 'Que el modelo está bien entrenado'], a: 1,
+      ex: ['Un redondeo no produce días negativos.', 'La característica mira el futuro y por eso se relaciona «demasiado bien» con la etiqueta.', 'Un cliente nuevo no tiene compras futuras dentro de sus características.', 'Aquí no se entrenó ningún modelo; el error es de la tabla.'] },
+    { q: 'Se analizó una tabla el 15 de noviembre y el 20 llegaron pedidos atrasados que la cambiaron. ¿Cómo se reproduce el análisis del 15?',
+      o: ['No se puede', 'Leyendo la versión de la tabla que se usó, registrada junto con el análisis', 'Volviendo a calcular la tabla hoy', 'Borrando los pedidos atrasados'], a: 1,
+      ex: ['Con una tabla versionada sí se puede.', 'En el NB06, la versión 0 era idéntica a lo analizado.', 'Hoy da otro resultado: 275 clientes cambiaron.', 'Se perderían datos reales.'] },
+  ],
+};
+</script>
+<script src="../../assets/quiz.js"></script>
+</body>
+</html>

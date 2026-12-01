@@ -1,0 +1,208 @@
+<p class="author">Autor: Andrés Ordóñez-Bolaños</p>
+<p class="kicker">Ingeniería y Arquitectura de Datos Modernas · Entrega final</p>
+<h1>¿Confiarías en este número?<br>La versión final</h1>
+<p class="lead">Entrega final: las tres entregas semanales, corregidas y mejoradas con la retroalimentación que recibieron, reunidas en un solo informe</p>
+<table class="meta">
+<tr><td class="k">Valor</td><td>100 puntos · entrega final</td><td class="k">Se entrega</td><td>Un informe en PDF y los enlaces a los Colab corregidos</td></tr>
+<tr><td class="k">Modalidad</td><td>Grupal, sobre el proyecto de titulación</td><td class="k">Dónde</td><td>Directamente en la tarea de la entrega final en Canvas</td></tr>
+<tr><td class="k">Cierre</td><td>El indicado en la tarea de Canvas</td><td class="k">Retroalimentación</td><td>Por escrito en Canvas, junto con la nota</td></tr>
+</table>
+
+<h2>Introducción</h2>
+<p>Durante tres semanas su grupo respondió, cada vez con más evidencia, la misma pregunta: <strong>¿confiarías en este número?</strong> En la Semana 1 definieron el número de su proyecto y construyeron un pipeline que cuadra sus filas, se puede repetir y se detiene cuando la fuente cambia. En la Semana 2 lo llevaron a Spark, lo hicieron crecer y lo guardaron en un lago por capas con un modelo estrella. En la Semana 3 lo gobernaron: catálogo, linaje, un contrato que se verifica solo y una tabla lista para otros consumidores.</p>
+<p>Cada entrega volvió con una nota y una retroalimentación escrita: lo mejor, lo que había que corregir y lo que se podía llevar más lejos. La entrega final es la recopilación de las tres entregas corregidas. No hay temas nuevos ni pipelines desde cero. Se trata de tomar lo que ya hicieron, atender cada comentario y dejar un trabajo del que puedan decir, con evidencia, que su número es confiable o que todavía no lo es, y por qué.</p>
+<p>En un equipo de datos real, el primer pipeline casi nunca es el definitivo: el trabajo serio está en revisar, corregir y dejar escrito qué cambió y por qué. Esta entrega les pide exactamente eso.</p>
+
+<div style="page-break-inside:avoid"><h2>La entrega en una mirada</h2>
+<div class="cards">
+<div><b>PARTE 1</b><span>La matriz de cambios</span>20 pts</div>
+<div><b>PARTE 2</b><span>Entrega 1 corregida</span>20 pts</div>
+<div><b>PARTE 3</b><span>Entrega 2 corregida</span>20 pts</div>
+<div><b>PARTE 4</b><span>Entrega 3 corregida</span>20 pts</div>
+<div><b>PARTE 5</b><span>El cierre: su número, de principio a fin</span>15 pts</div>
+<div><b>FORMA</b><span>Colab, informe y cifras</span>5 pts</div>
+</div>
+<p class="small">Empiecen por la matriz de cambios: es el mapa de todo lo que van a corregir.</p></div>
+
+<h2>Objetivo y alcance</h2>
+<p>Al terminar, el grupo habrá:</p>
+<ol>
+<li>Leído con cuidado la retroalimentación de las tres entregas y decidido qué corregir, qué mejorar y qué no cambiar, con una razón para cada caso.</li>
+<li>Corregido los errores técnicos señalados (filas que no cuadran, cargas que no se pueden repetir, mediciones injustas, cifras que no coinciden) y vuelto a ejecutar lo necesario.</li>
+<li>Reunido las tres entregas en un informe coherente, con el mismo número, la misma definición y el mismo hilo de principio a fin.</li>
+<li>Respondido, con la evidencia de las tres semanas, si confían en su número para su proyecto de titulación, bajo qué condiciones y quién responde por él.</li>
+</ol>
+<p>Esto cierra los resultados de aprendizaje de la asignatura: construir pipelines confiables y automatizados, procesar y organizar datos a escala, y diseñar arquitecturas gobernadas para sistemas analíticos e inteligentes. Ejercita además una competencia que no aparece en ningún motor de datos: aceptar una crítica, verificarla y mejorar el trabajo.</p>
+
+<h2>Las tres entregas, en una tabla</h2>
+<table>
+<tr><th>Semana</th><th>La entrega</th><th>Lo que tiene que quedar sólido después de corregir</th></tr>
+<tr><td class="k">1</td><td>¿Confiarías en este número?</td><td>Fuentes, granularidad y definición exacta del número; perfilado y cinco consultas analíticas; una mejora medida cambiando una sola cosa; pipeline con calidad, cuadre de filas y carga idempotente; orquestación con una falla provocada; bitácora y veredicto.</td></tr>
+<tr><td class="k">2</td><td>¿Aguantaría cien veces más datos?</td><td>Mismo número en DuckDB y en Spark; acciones marcadas y plan leído; experimento de escala con una perilla y tres tamaños; bronce, plata y oro con <code>MERGE</code>, versiones y esquema vigilado; modelo estrella que cuadra y recalcula el número; bitácora y veredicto.</td></tr>
+<tr><td class="k">3</td><td>¿Quién responde por este dato?</td><td>Diagrama completo y tres decisiones con su costo; catálogo, clasificación y linaje; contrato que detecta los tres cambios provocados; tabla sin fuga y versionada; las cinco preguntas; bitácora.</td></tr>
+</table>
+
+<h2>Qué significa «corregir»</h2>
+<p>Cada comentario de la retroalimentación pide una de estas cuatro respuestas. La matriz de cambios (Parte 1) dice cuál eligieron para cada uno.</p>
+<table>
+<tr><th>Respuesta</th><th>Cuándo se usa</th><th>Qué debe quedar en el informe</th></tr>
+<tr><td class="k">Corregido</td><td>El comentario señala un error: filas que no cuadran, una clave que no es única, una cifra que no coincide, un elemento que faltaba.</td><td>El resultado nuevo, el anterior y una frase sobre qué cambió.</td></tr>
+<tr><td class="k">Mejorado</td><td>El comentario sugiere llevarlo más lejos: otro tamaño en el experimento, una regla más en el contrato, un consumidor más.</td><td>Lo nuevo que hicieron y lo que aprendieron de ello.</td></tr>
+<tr><td class="k">Aclarado</td><td>El comentario muestra que algo no se entendía o no estaba justificado.</td><td>La justificación o la explicación que faltaba.</td></tr>
+<tr><td class="k">Se mantiene</td><td>Después de revisarlo, el grupo cree que su decisión original era correcta.</td><td>La razón, con evidencia. Es una respuesta válida si está bien argumentada.</td></tr>
+</table>
+<div class="box"><div class="lbl">Tres reglas</div>
+<p><strong>1. No empiecen de cero.</strong> Corrijan sobre lo que entregaron.<br>
+<strong>2. Antes y después.</strong> Si una corrección cambia un resultado, muestren los dos valores. Un número que cambia sin explicar por qué no convence a nadie.<br>
+<strong>3. Un solo número, una sola definición.</strong> Si una corrección cambia la definición del número, cámbienla en las tres semanas y recalculen el valor de referencia en todas.</p></div>
+
+<h2>Las correcciones que suelen repetirse</h2>
+<p>Revisen esta lista aunque su retroalimentación no lo mencione: son los puntos que más suelen fallar en este tipo de trabajo.</p>
+<table>
+<tr><th>Tema</th><th>Qué revisar</th></tr>
+<tr><td class="k">Cifras que no coinciden</td><td>Cada número del informe debe salir de una salida del Colab. Las lecturas deben describir el cambio con su tamaño real: «400 filas de 15 300», no «se rechazaron muchas».</td></tr>
+<tr><td class="k">La definición del número</td><td>Que dos integrantes lo calcularían igual: qué se suma o se cuenta, qué filas entran y en qué periodo. Y que dé el mismo valor en DuckDB, en Spark y desde el modelo estrella.</td></tr>
+<tr><td class="k">El cuadre de filas</td><td>Entradas = salidas + repetidas + rechazadas, con cada motivo de rechazo contado. Después de cada unión, las filas deben cuadrar con la tabla de origen.</td></tr>
+<tr><td class="k">Claves y cargas</td><td>La clave de la carga y la de cada dimensión deben ser únicas. Una carga repetida no debe cambiar el número.</td></tr>
+<tr><td class="k">Mediciones justas</td><td>Una sola cosa cambia por experimento, varias corridas con la mediana, sin contar el arranque de Spark, y las condiciones declaradas.</td></tr>
+<tr><td class="k">Las tablas Delta</td><td>Se leen siempre a través de su registro, nunca como una carpeta de Parquet.</td></tr>
+<tr><td class="k">Datos personales</td><td>Ninguna cédula, correo o nombre real a la vista en el informe ni en las salidas de los Colab compartidos.</td></tr>
+<tr><td class="k">La bitácora</td><td>Predicciones escritas por el grupo antes de ejecutar, con un número o un rango y su razón, y fallos explicados con ideas de clase. Una predicción redactada por una IA no cuenta.</td></tr>
+<tr><td class="k">El proyecto de titulación</td><td>Que cada capítulo diga en una frase cómo se conecta con su tesis, o por qué usaron otros datos.</td></tr>
+<tr><td class="k">Lo básico</td><td>Nombres de los integrantes y del docente en la portada, enlaces a los Colab que abren en incógnito y anexo de uso de IA.</td></tr>
+</table>
+
+<h2>Qué se entrega</h2>
+<p>Dos cosas, en la <strong>misma tarea de Canvas</strong>:</p>
+<ol>
+<li><strong>El informe final en PDF</strong>, con la estructura que aparece más abajo y un máximo de 22 páginas sin contar portada, índice ni anexos. Nombre sugerido: <code>Final_Grupo&lt;número&gt;_informe.pdf</code>.</li>
+<li><strong>Los enlaces a los Colab corregidos</strong>, uno por semana o uno solo con tres secciones, ejecutados y con todas sus salidas visibles. Van en la portada del informe y en el comentario de la entrega.</li>
+</ol>
+<div class="box gray"><div class="lbl">Trabajen sobre una copia</div><p>No editen los Colab que ya entregaron: son la versión que se calificó. Abran cada uno, <em>Archivo → Guardar una copia en Drive</em>, corrijan la copia y compartan esa. Al inicio de cada Colab corregido agreguen una celda de texto con la lista de cambios de esa semana.</p></div>
+<p>Cómo dejarlo listo, en tres pasos:</p>
+<ol>
+<li><strong>Ejecutar y guardar.</strong> <em>Entorno de ejecución → Ejecutar todo</em>, sin celdas en error, y guardar para que las salidas queden visibles.</li>
+<li><strong>Revisar y compartir.</strong> Recorran las salidas buscando datos personales reales. Después, <em>Cualquier persona con el vínculo → Lector</em>, y comprueben cada enlace en una ventana de incógnito.</li>
+<li><strong>Subir.</strong> El PDF y los enlaces, en la tarea de la entrega final en Canvas.</li>
+</ol>
+
+<h2>Estructura del informe</h2>
+<table class="keep">
+<tr><th>Sección</th><th>Páginas</th><th>Qué no puede faltar</th></tr>
+<tr><td class="k">Portada e índice</td><td>No cuentan</td><td>Integrantes, docente, proyecto de titulación, fuentes de datos y enlaces a los Colab.</td></tr>
+<tr><td class="k">1 · La matriz de cambios</td><td>Hasta 2</td><td>Cada comentario recibido, su respuesta y dónde está la evidencia.</td></tr>
+<tr><td class="k">2 · Entrega 1 corregida</td><td>Hasta 6</td><td>La estructura de la Semana 1, con las correcciones aplicadas.</td></tr>
+<tr><td class="k">3 · Entrega 2 corregida</td><td>Hasta 6</td><td>La estructura de la Semana 2, con las correcciones aplicadas.</td></tr>
+<tr><td class="k">4 · Entrega 3 corregida</td><td>Hasta 6</td><td>La estructura de la Semana 3, con las correcciones aplicadas.</td></tr>
+<tr><td class="k">5 · El cierre</td><td>Hasta 2</td><td>Su número de principio a fin y el veredicto final.</td></tr>
+<tr><td class="k">Anexos</td><td>No cuentan</td><td>Contrato de datos completo y un solo anexo de uso de IA para toda la entrega.</td></tr>
+</table>
+<p>Cada capítulo corregido conserva la estructura del enunciado de su semana. Marquen lo que cambió con una etiqueta al inicio del párrafo o de la tabla, por ejemplo <strong>[Corregido]</strong> o <strong>[Nuevo]</strong>, para que se pueda encontrar rápido.</p>
+
+<div class="parte brk"><span class="tag">PARTE 1</span><span class="t">La matriz de cambios</span><span class="pts">20 pts</span></div>
+<p class="intro">El mapa de la entrega: qué les dijimos, qué hicieron y dónde se ve.</p>
+<ol>
+<li>Copien todos los puntos de «Para mejorar» y «Para llevarlo más lejos» de las tres retroalimentaciones, y los comentarios de calidad y contenido que señalen algo concreto.</li>
+<li>Para cada uno, indiquen la respuesta (corregido, mejorado, aclarado o se mantiene), qué hicieron en una o dos frases y dónde está la evidencia: sección del informe y celda del Colab.</li>
+<li>Agreguen, si las encontraron, las correcciones que hicieron por su cuenta, sin que nadie se las señalara.</li>
+</ol>
+<p>Las tablas de la Parte 1 de las Semanas 2 y 3 ya son un borrador de esta matriz: complétenlas con la retroalimentación de la Semana 3.</p>
+<table class="keep">
+<tr><th>Sem.</th><th>Comentario recibido</th><th>Respuesta</th><th>Qué hicimos</th><th>Evidencia</th></tr>
+<tr><td>1</td><td>El cuadre no cierra: faltan 120 filas sin motivo</td><td>Corregido</td><td>Se encontró un filtro de fechas que descartaba filas en silencio; ahora es un motivo de rechazo contado</td><td>Sección 2.4 · celda 17</td></tr>
+<tr><td>2</td><td>El experimento cambió el formato y las particiones a la vez</td><td>Corregido</td><td>Se repitió con una sola perilla (particiones de <em>shuffle</em>) y se reporta la nueva tabla</td><td>Sección 3.3 · celda 22</td></tr>
+<tr><td>3</td><td>…</td><td>…</td><td>…</td><td>…</td></tr>
+</table>
+<p class="small">Ejemplo de formato: las filas 1 y 2 son ilustrativas.</p>
+<div class="box gray"><div class="lbl">Si su entrega ya tenía la nota máxima</div><p>Igual tiene puntos en «Para llevarlo más lejos». Elijan al menos dos por semana y háganlos: son la diferencia entre un trabajo correcto y uno que aporta algo propio.</p></div>
+
+<div class="parte"><span class="tag">PARTE 2</span><span class="t">Entrega 1 corregida</span><span class="pts">20 pts</span></div>
+<p class="intro">¿Confiarías en este número? El camino del número, ahora sin los errores que les señalamos.</p>
+<ol>
+<li>Reescriban el capítulo con la estructura de la Semana 1 (el número y sus fuentes, preguntar bien, leer menos, el pipeline, orquestar y romper, veredicto), en hasta 6 páginas.</li>
+<li>Apliquen las correcciones de la matriz y muestren el antes y el después de los resultados que cambiaron: por ejemplo, el cuadre de filas, el valor del número o el tiempo de la consulta mejorada.</li>
+<li>Verifiquen especialmente dos cosas: que la definición del número sea la misma que usan en las Semanas 2 y 3, y que una segunda carga del mismo lote no cambie el número.</li>
+</ol>
+
+<div class="parte"><span class="tag">PARTE 3</span><span class="t">Entrega 2 corregida</span><span class="pts">20 pts</span></div>
+<p class="intro">¿Aguantaría cien veces más datos? El número en Spark, puesto a crecer y guardado por capas.</p>
+<ol>
+<li>Reescriban el capítulo con la estructura de la Semana 2 (punto de partida, el pipeline en Spark, crecer cien veces, el lago por capas, el modelo estrella, veredicto), en hasta 6 páginas.</li>
+<li>Apliquen las correcciones y verifiquen especialmente tres cosas: que el número dé lo mismo en DuckDB, en Spark y desde el modelo estrella; que el experimento de escala cambie una sola perilla; y que la tabla de hechos cuadre con plata.</li>
+<li>Si una corrección de la Semana 1 cambió los datos limpios, vuelvan a ejecutar lo que depende de ellos y díganlo.</li>
+</ol>
+
+<div class="parte"><span class="tag">PARTE 4</span><span class="t">Entrega 3 corregida</span><span class="pts">20 pts</span></div>
+<p class="intro">¿Quién responde por este dato? La arquitectura completa, gobernada y lista para otros consumidores.</p>
+<ol>
+<li>Reescriban el capítulo con la estructura de la Semana 3 (punto de partida, arquitectura y decisiones, catálogo y linaje, contrato de datos, tabla sin fuga, veredicto), en hasta 6 páginas.</li>
+<li>Comprueben que el diagrama, el catálogo y el linaje describan el pipeline corregido, no el original. Si cambió una tabla o una dependencia, el grafo debe cambiar con ella.</li>
+<li>Si el contrato no detectaba el cambio silencioso, o la tabla de la Parte 5 tenía fuga, digan qué corrigieron y muestren la prueba que ahora sí lo detecta.</li>
+</ol>
+
+<div class="parte"><span class="tag">PARTE 5</span><span class="t">El cierre: su número, de principio a fin</span><span class="pts">15 pts</span></div>
+<p class="intro">Dos páginas para contar el recorrido completo y responder la pregunta del curso.</p>
+<ol>
+<li><strong>La tabla del recorrido.</strong> Una sola tabla con una fila por etapa del número, con sus cifras corregidas:
+<table class="keep">
+<tr><th>Etapa</th><th>Qué poner</th></tr>
+<tr><td class="k">El pipeline (Semana 1)</td><td>Valor del número; filas de entrada, de salida, repetidas y rechazadas; mejora medida.</td></tr>
+<tr><td class="k">Spark y la escala (Semana 2)</td><td>Valor del número en Spark; tiempos en los tres tamaños; número de <code>Exchange</code> del plan.</td></tr>
+<tr><td class="k">El lago y el modelo (Semana 2)</td><td>Filas por capa; versiones de plata; valor del número desde el modelo estrella.</td></tr>
+<tr><td class="k">El gobierno (Semana 3)</td><td>Tablas en el catálogo; columnas sensibles; tablas de las que depende el número; promesas del contrato y cambios que detecta.</td></tr>
+</table>
+El valor del número debe ser el mismo en las tres semanas. Si no lo es, la tabla debe decir por qué.</li>
+<li><strong>Lo que cambió al corregir.</strong> En un párrafo: ¿qué corrección movió más el número o sus cifras? ¿Alguna cambió su conclusión?</li>
+<li><strong>Las cinco preguntas, una última vez.</strong> ¿Es correcto? ¿Es repetible? ¿Escala? ¿Se puede rastrear? ¿Quién responde? Una frase y una cifra para cada una.</li>
+<li><strong>El veredicto final.</strong> ¿Confiarían en su número? Sí, no o sí bajo condiciones. Digan quién lo usaría en su proyecto de titulación, para qué decisión, quién responde por él y qué tendría que pasar antes de usarlo con datos reales o para decidir sobre personas.</li>
+</ol>
+<div class="box"><div class="lbl">Para pensar</div><p>«Todavía no confiaríamos en este número» puede ser la mejor respuesta del curso, si la sostienen con evidencia y dicen qué prueba, qué dato o qué responsable les falta. La meta no es un pipeline perfecto: es saber cuánto confiar en lo que produce.</p></div>
+
+<div class="parte"><span class="tag">FORMA</span><span class="t">Colab, informe y cifras</span><span class="pts">5 pts</span></div>
+<ul>
+<li>Los Colab corregidos corren completos, con salidas visibles, y empiezan con la lista de cambios.</li>
+<li>Todas las cifras del informe coinciden con los Colab.</li>
+<li>El informe respeta la estructura y el límite de páginas, y se lee de corrido como un solo trabajo, no como tres documentos pegados.</li>
+</ul>
+
+<h2>Uso de inteligencia artificial</h2>
+<p>Pueden usar la IA como en las entregas anteriores. Incluyan un solo anexo de media página: qué herramienta usaron, para qué parte de las correcciones y una sugerencia que rechazaron o corrigieron, con la razón. No peguen datos personales reales en un asistente de IA. Una IA puede reescribir un texto en segundos, pero no sabe qué les dijo el docente ni si la corrección resuelve de verdad el problema: esa revisión es de ustedes.</p>
+<div class="box"><div class="lbl">Importante</div><p>Un código, un texto o una decisión que nadie del grupo pueda explicar no se califica.</p></div>
+
+<h2>Antes de entregar, revisen</h2>
+<ul>
+<li>La matriz de cambios incluye todos los puntos de las tres retroalimentaciones.</li>
+<li>Cada resultado que cambió muestra el antes y el después.</li>
+<li>El número tiene la misma definición y el mismo valor en las tres semanas, o la diferencia está explicada.</li>
+<li>El diagrama, el catálogo y el linaje describen el pipeline corregido.</li>
+<li>No hay datos personales reales en el informe ni en las salidas de los Colab.</li>
+<li>Los Colab corregidos son copias nuevas, ejecutadas, con la lista de cambios al inicio, y sus enlaces abren en incógnito.</li>
+<li>La portada tiene integrantes, docente, proyecto, fuentes de datos y enlaces.</li>
+<li>El informe tiene 22 páginas o menos sin portada, índice ni anexos, e incluye el anexo de uso de IA.</li>
+<li>Cada integrante puede explicar cualquier corrección.</li>
+</ul>
+
+<h2>Ruta de trabajo sugerida</h2>
+<table>
+<tr><th>Paso</th><th>Qué conviene tener listo</th></tr>
+<tr><td class="k">1 · Leer</td><td>Las tres retroalimentaciones y la matriz de cambios en borrador (Parte 1).</td></tr>
+<tr><td class="k">2 · Corregir la base</td><td>Lo que afecta a todas las semanas: la definición del número, las claves, el cuadre de filas.</td></tr>
+<tr><td class="k">3 · Corregir cada semana</td><td>Partes 2, 3 y 4, en ese orden, con las copias de los Colab. Lo que cambie en una semana se arrastra a las siguientes.</td></tr>
+<tr><td class="k">4 · Cerrar</td><td>Parte 5 y la matriz de cambios completa.</td></tr>
+<tr><td class="k">5 · Entregar</td><td>La lista «Antes de entregar»; el PDF y los enlaces en la tarea de Canvas.</td></tr>
+</table>
+
+<h2>Rúbrica de evaluación</h2>
+<p class="small">Un cambio que se ve en los resultados vale más que un párrafo reescrito.</p>
+<table class="rub">
+<tr><th>Criterio</th><th>Pts</th><th>Excelente</th><th>Aceptable</th><th>Insuficiente</th></tr>
+<tr><td class="k">1 · Matriz de cambios</td><td class="p">20</td><td><span class="lv">17–20</span>Todos los comentarios de las tres semanas, con respuesta, acción concreta y evidencia localizable. Las decisiones de mantener están bien argumentadas.</td><td><span class="lv">10–16</span>Faltan comentarios o la evidencia no se puede encontrar.</td><td><span class="lv">0–9</span>Sin matriz, o respuestas genéricas («se mejoró»).</td></tr>
+<tr><td class="k">2 · Entrega 1 corregida</td><td class="p">20</td><td><span class="lv">17–20</span>Las correcciones se aplicaron y se ven en los resultados, con antes y después. Número bien definido, cuadre que cierra y carga repetible.</td><td><span class="lv">10–16</span>Correcciones parciales o sin mostrar su efecto.</td><td><span class="lv">0–9</span>La entrega original sin cambios de fondo.</td></tr>
+<tr><td class="k">3 · Entrega 2 corregida</td><td class="p">20</td><td><span class="lv">17–20</span>Ídem. Mismo número en los tres motores, experimento con una sola perilla y modelo que cuadra.</td><td><span class="lv">10–16</span>Correcciones parciales o sin mostrar su efecto.</td><td><span class="lv">0–9</span>La entrega original sin cambios de fondo.</td></tr>
+<tr><td class="k">4 · Entrega 3 corregida</td><td class="p">20</td><td><span class="lv">17–20</span>Ídem. Gobierno que describe el pipeline corregido, contrato que detecta los tres cambios y tabla sin fuga.</td><td><span class="lv">10–16</span>Correcciones parciales o sin mostrar su efecto.</td><td><span class="lv">0–9</span>La entrega original sin cambios de fondo.</td></tr>
+<tr><td class="k">5 · El cierre</td><td class="p">15</td><td><span class="lv">13–15</span>Tabla del recorrido completa y consistente; efecto de las correcciones leído; cinco respuestas con cifra; veredicto con usuario, decisión, responsable y condiciones.</td><td><span class="lv">8–12</span>Tabla o veredicto incompletos, o cifras que no coinciden entre semanas sin explicar.</td><td><span class="lv">0–7</span>Sin tabla del recorrido o veredicto sin evidencia.</td></tr>
+<tr><td class="k">Forma</td><td class="p">5</td><td><span class="lv">5</span>Colab completos con lista de cambios; cifras iguales a los Colab; se lee como un solo trabajo.</td><td><span class="lv">3–4</span>Falla uno de los tres.</td><td><span class="lv">0–2</span>Fallan dos o más, o enlaces que no abren.</td></tr>
+</table>
+
+<h2>Conclusión</h2>
+<p>Esta entrega no mide cuánto avanzaron en tres semanas, sino qué hicieron con lo que les dijimos. Un número en el que se puede confiar no es el que salió bien la primera vez, sino el que tiene una definición, un camino que se repite, una arquitectura que aguanta crecer, un responsable y una promesa que se verifica sola. Si al terminar pueden decir cuál de esas condiciones cumple el número de su proyecto y cuál le falta todavía, el curso cumplió su propósito.</p>

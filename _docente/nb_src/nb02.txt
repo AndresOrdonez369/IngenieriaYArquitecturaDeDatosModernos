@@ -1,0 +1,612 @@
+@@md
+# NB02 · Tu primer pipeline: de crudo a confiable
+
+**Ingeniería y Arquitectura de Datos Modernas · Semana 1 · Tema 2: ETL, ELT y pipelines de datos**
+
+En el NB01 las tablas estaban limpias. En la vida real llegan **archivos sucios, repetidos y tarde**. Un *pipeline* es el camino que los convierte en una tabla en la que se puede confiar, y que se puede volver a recorrer mañana sin romper nada.
+
+**Qué vas a poder explicar al terminar**
+
+1. Qué hace cada letra de **E-T-L** y qué cambia cuando el orden es **E-L-T**.
+2. Por qué un pipeline debe ser **idempotente**: correrlo dos veces deja el mismo resultado.
+3. Cómo se **automatiza y orquesta**: tareas, dependencias, reintentos y registro.
+
+**Cómo se usa.** Ya viene completo y ejecutado. Lee la idea, apuesta en 🔮 *Antes de ejecutar*, ejecuta y compara.
+
+**El caso.** *Tiendas Killa* recibe cada día un archivo CSV con los pedidos del día anterior. Los datos son ficticios y se generan aquí mismo.
+
+@@md
+## 0 · Configuración
+
+Crea la carpeta `crudo/` con los archivos tal como llegarían: tres lotes diarios de pedidos, más clientes y productos. Los lotes vienen **sucios a propósito**.
+
+@@code
+# Setup: imports and raw files with realistic problems
+import os, glob, shutil, time
+import numpy as np
+import pandas as pd
+import duckdb
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(11)
+shutil.rmtree('crudo', ignore_errors=True); os.makedirs('crudo')
+
+N_CLIENTES = 2_000
+ciudades = ['Quito', 'Guayaquil', 'Cuenca', 'Manta', 'Loja', 'Ambato']
+clientes_df = pd.DataFrame({
+    'cliente_id': np.arange(1, N_CLIENTES + 1),
+    'ciudad': rng.choice(ciudades, N_CLIENTES, p=[0.30, 0.32, 0.13, 0.09, 0.07, 0.09]),
+})
+categorias = ['Abarrotes', 'Bebidas', 'Limpieza', 'Cuidado personal', 'Hogar', 'Mascotas']
+productos_df = pd.DataFrame({
+    'producto_id': np.arange(1, 61),
+    'categoria': np.repeat(categorias, 10),
+    'precio': np.round(rng.uniform(0.8, 25, 60), 2),
+})
+precio = productos_df['precio'].to_numpy()
+
+def lote(dia, n, primer_id):
+    """A clean batch of n orders for one day."""
+    prod, cant = rng.integers(0, 60, n), rng.integers(1, 6, n)
+    return pd.DataFrame({
+        'pedido_id': np.arange(primer_id, primer_id + n),
+        'cliente_id': rng.integers(1, N_CLIENTES + 1, n).astype(float),
+        'producto_id': prod + 1,
+        'fecha': pd.Timestamp(dia) + pd.to_timedelta(rng.integers(8 * 3600, 21 * 3600, n), unit='s'),
+        'canal': rng.choice(['tienda', 'app', 'web'], n, p=[0.55, 0.30, 0.15]),
+        'cantidad': cant,
+        'total': np.round(precio[prod] * cant, 2),
+    })
+
+def ensuciar(df):
+    """Add the problems a real source system produces."""
+    df, n = df.copy(), len(df)
+    fecha = df['fecha'].dt.strftime('%Y-%m-%d %H:%M:%S')
+    otro = rng.random(n) < 0.15                                  # 15 %: another date format
+    fecha[otro] = df['fecha'][otro].dt.strftime('%d/%m/%Y %H:%M')
+    df['fecha'] = fecha
+    df['canal'] = np.where(rng.random(n) < 0.10, df['canal'].str.upper() + ' ', df['canal'])
+    df.loc[rng.random(n) < 0.010, 'cliente_id'] = np.nan         # missing customer
+    df.loc[rng.random(n) < 0.010, 'cliente_id'] = 9999           # customer that does not exist
+    df.loc[rng.random(n) < 0.005, 'total'] *= -1                 # negative amount
+    repetidas = df.sample(frac=0.02, random_state=3)             # 2 % of rows sent twice
+    df = pd.concat([df, repetidas]).sample(frac=1, random_state=1).reset_index(drop=True)
+    df['cliente_id'] = df['cliente_id'].astype('Int64')
+    return df
+
+limpios = {}                                                     # kept only to build the late batch
+for i, dia in enumerate(['2025-12-01', '2025-12-02', '2025-12-03']):
+    limpios[dia] = lote(dia, 5_000, 1 + 5_000 * i)
+    ensuciar(limpios[dia]).to_csv(f'crudo/pedidos_{dia}.csv', index=False)
+clientes_df.to_csv('crudo/clientes.csv', index=False)
+productos_df.to_csv('crudo/productos.csv', index=False)
+
+con = duckdb.connect()
+con.execute("CREATE TABLE clientes  AS SELECT * FROM read_csv('crudo/clientes.csv')")
+con.execute("CREATE TABLE productos AS SELECT * FROM read_csv('crudo/productos.csv')")
+
+def q(sql):
+    """Run a SQL query and return the result as a table (DataFrame)."""
+    return con.sql(sql).df()
+
+pd.options.display.float_format = '{:,.2f}'.format
+sorted(os.listdir('crudo'))
+
+@@md
+## 1 · E de extraer: traer los datos sin tocarlos
+
+**La idea.** Extraer es **copiar** lo que hay en la fuente, sin corregir nada. Parece poco, pero tiene una razón: si guardas el dato crudo tal como llegó, siempre puedes volver a transformarlo cuando descubras un error. Si lo «arreglas» al leerlo, el original se pierde.
+
+Por eso leemos todo **como texto** (`all_varchar`): ningún valor se convierte ni se descarta todavía. `filename` añade una columna con el archivo de origen, que es el primer rastro de **linaje**.
+
+🔮 **Antes de ejecutar.** Cada lote se generó con 5 000 pedidos y hay tres. ¿Cuántas filas va a leer? (Relee la función `ensuciar`.)
+
+@@code
+def extraer(archivos):
+    """E: load raw files as text into the table crudo_pedidos."""
+    lista = ", ".join(f"'{a}'" for a in archivos)
+    con.execute(f"""
+        CREATE OR REPLACE TABLE crudo_pedidos AS
+        SELECT * FROM read_csv([{lista}], all_varchar = true, filename = true)
+    """)
+    return con.execute("SELECT count(*) FROM crudo_pedidos").fetchall()[0][0]
+
+archivos = sorted(glob.glob('crudo/pedidos_*.csv'))
+print('Filas extraídas:', extraer(archivos))
+q("SELECT * FROM crudo_pedidos LIMIT 6")
+
+@@md
+**Qué deberías ver.** 15 300 filas, no 15 000: la fuente envió 300 filas dos veces. En la muestra ya se ven fechas en dos formatos y canales escritos de varias maneras.
+
+@@md
+## 2 · Medir la calidad antes de transformar
+
+**La idea.** No se limpia a ciegas. Primero se **cuenta** cada problema: esos conteos son los **chequeos de calidad** del pipeline y se van a ejecutar en cada corrida.
+
+Las cuatro familias de chequeos más usadas:
+
+| Chequeo | Pregunta | Aquí |
+|---|---|---|
+| Unicidad | ¿Hay filas o claves repetidas? | filas enviadas dos veces |
+| Completitud | ¿Faltan valores obligatorios? | pedidos sin cliente |
+| Validez | ¿Los valores están en el rango y formato esperados? | total negativo, fecha, canal |
+| Integridad referencial | ¿La clave existe en la otra tabla? | cliente que no está en `clientes` |
+
+🔮 **Antes de ejecutar.** ¿Cuál será el problema más frecuente? ¿Y cuál crees que es el más grave para el número «ventas del día»?
+
+@@code
+def chequeos(t='crudo_pedidos'):
+    """Count how many rows fail each quality rule."""
+    return q(f"""
+    SELECT * FROM (VALUES
+      ('filas totales',              (SELECT count(*) FROM {t})),
+      ('unicidad: filas repetidas',  (SELECT count(*) FROM {t}) - (SELECT count(*) FROM (SELECT DISTINCT * EXCLUDE (filename) FROM {t}))),
+      ('completitud: sin cliente',   (SELECT count(*) FROM {t} WHERE cliente_id IS NULL)),
+      ('integridad: cliente que no existe', (SELECT count(*) FROM {t} WHERE cliente_id::INT NOT IN (SELECT cliente_id FROM clientes))),
+      ('validez: total no positivo', (SELECT count(*) FROM {t} WHERE total::DOUBLE <= 0)),
+      ('validez: fecha en otro formato', (SELECT count(*) FROM {t} WHERE try_strptime(fecha, '%Y-%m-%d %H:%M:%S') IS NULL)),
+      ('validez: canal mal escrito', (SELECT count(*) FROM {t} WHERE canal NOT IN ('tienda', 'app', 'web')))
+    ) AS c(chequeo, filas)
+    """)
+
+chequeos()
+
+@@md
+**Qué deberías ver.** Los problemas más frecuentes (fecha y canal) son de **formato**: se pueden reparar sin perder la fila. Los menos frecuentes son los más delicados: una fila repetida **suma dos veces**, y un total negativo **resta**. Frecuente no es lo mismo que grave.
+
+<details><summary><b>Pregunta para pensar:</b> ¿todos los problemas se resuelven igual?</summary>
+
+No. Hay tres respuestas distintas: **reparar** (el canal `'APP '` es claramente `app`; la fecha en otro formato se puede leer), **eliminar lo que sobra** (la copia de una fila repetida) y **rechazar** (un pedido sin cliente no se puede inventar). Lo rechazado no se borra: se aparta en una tabla de cuarentena con su motivo, para que alguien lo revise.
+</details>
+
+@@md
+## 3 · T de transformar: reparar, quitar lo repetido y apartar lo inválido
+
+**La idea.** La transformación se escribe como una cadena de pasos con nombre (las CTE del NB01). Cada fila termina en uno de dos lugares:
+
+- `limpio_pedidos`: pasa todas las reglas.
+- `rechazados`: no las pasa, y se guarda **con el motivo**.
+
+Regla de oro: **las filas que entran deben ser iguales a las que salen más las que se explican.** Si no cuadra, el pipeline está perdiendo datos en silencio.
+
+🔮 **Antes de ejecutar.** Entran 15 300 filas. Con los conteos de la sección 2, estima cuántas llegarán a `limpio_pedidos`.
+
+@@code
+def transformar():
+    """T: fix formats, drop repeated rows, split valid rows from rejected ones."""
+    con.execute("""
+    CREATE OR REPLACE TABLE etapa AS
+    WITH sin_repetir AS (                       -- step 1: a row sent twice counts once
+        SELECT DISTINCT * EXCLUDE (filename) FROM crudo_pedidos
+    ),
+    tipado AS (                                 -- step 2: repair formats and give each column its type
+        SELECT pedido_id::INT   AS pedido_id,
+               cliente_id::INT  AS cliente_id,
+               producto_id::INT AS producto_id,
+               coalesce(try_strptime(fecha, '%Y-%m-%d %H:%M:%S'),
+                        try_strptime(fecha, '%d/%m/%Y %H:%M'))  AS fecha,
+               lower(trim(canal)) AS canal,
+               cantidad::INT    AS cantidad,
+               total::DOUBLE    AS total
+        FROM sin_repetir
+    )
+    SELECT *,                                   -- step 3: label the rows that break a rule
+           CASE WHEN cliente_id IS NULL THEN 'sin cliente'
+                WHEN cliente_id NOT IN (SELECT cliente_id FROM clientes) THEN 'cliente no existe'
+                WHEN total <= 0   THEN 'total no positivo'
+                WHEN fecha IS NULL THEN 'fecha ilegible'
+           END AS motivo_rechazo
+    FROM tipado
+    """)
+    con.execute("CREATE OR REPLACE TABLE limpio_pedidos AS SELECT * EXCLUDE (motivo_rechazo) FROM etapa WHERE motivo_rechazo IS NULL")
+    con.execute("CREATE OR REPLACE TABLE rechazados     AS SELECT * FROM etapa WHERE motivo_rechazo IS NOT NULL")
+
+def cuadre():
+    """Row accounting: rows in = repeated + rejected + clean."""
+    return q("""
+    SELECT 1 AS paso, 'entran (crudo)' AS que, count(*) AS filas FROM crudo_pedidos
+    UNION ALL SELECT 2, 'sobran: filas repetidas', (SELECT count(*) FROM crudo_pedidos) - (SELECT count(*) FROM etapa)
+    UNION ALL SELECT 3, 'rechazadas: ' || motivo_rechazo, count(*) FROM rechazados GROUP BY motivo_rechazo
+    UNION ALL SELECT 4, 'salen (limpio)', count(*) FROM limpio_pedidos
+    ORDER BY paso, que
+    """)
+
+transformar()
+c = cuadre(); c
+
+@@code
+# The accounting must close exactly: this is an automatic test, not a visual check
+entran = c.loc[c.paso == 1, 'filas'].sum()
+explicadas = c.loc[c.paso > 1, 'filas'].sum()
+assert entran == explicadas, 'Rows are being lost!'
+print(f'Entran {entran:,} = sobran + rechazadas + limpias = {explicadas:,}  ✔')
+q("SELECT canal, count(*) AS filas, min(fecha) AS desde, max(fecha) AS hasta FROM limpio_pedidos GROUP BY canal ORDER BY filas DESC")
+
+@@md
+**Qué deberías ver.** La cuenta cierra exacta. El canal quedó con tres valores y las fechas se leyeron en sus dos formatos: esos problemas se **repararon** y no costaron ni una fila. Solo se rechazaron las filas que no tenían arreglo, y cada una tiene su motivo en `rechazados`.
+
+<details><summary><b>Pregunta para pensar:</b> el <code>assert</code> de arriba, ¿para qué sirve si la tabla ya se ve bien?</summary>
+
+Porque mañana nadie va a mirar la tabla. El pipeline corre solo, a las 6 de la mañana. Un `assert` convierte «se ve bien» en una condición que **detiene** la ejecución cuando deja de cumplirse. Es la diferencia entre revisar y probar.
+</details>
+
+@@md
+## 4 · L de cargar: la prueba de la doble corrida
+
+**La necesidad.** Los pipelines se vuelven a ejecutar todo el tiempo: falló a medias, alguien pulsó dos veces, el orquestador reintentó. La pregunta es: **¿qué pasa con el número si corre dos veces?**
+
+### 4.1 Carga ingenua: `INSERT` y ya
+
+🔮 **Antes de ejecutar.** Vamos a cargar dos veces seguidas. ¿Qué pasará con las ventas del 1 de diciembre?
+
+@@code
+con.execute("CREATE OR REPLACE TABLE ventas_ingenua AS SELECT * FROM limpio_pedidos LIMIT 0")
+
+def cargar_ingenua():
+    con.execute("INSERT INTO ventas_ingenua SELECT * FROM limpio_pedidos")
+
+def ventas_del_dia(tabla, dia='2025-12-01'):
+    return con.execute(f"SELECT count(*), round(sum(total), 2) FROM {tabla} WHERE fecha::DATE = '{dia}'").fetchall()[0]
+
+cargar_ingenua(); print('Después de la 1.ª corrida:', ventas_del_dia('ventas_ingenua'))
+cargar_ingenua(); print('Después de la 2.ª corrida:', ventas_del_dia('ventas_ingenua'))
+
+@@md
+**Qué deberías ver.** Las ventas del día **se duplicaron**. No hubo ningún error ni ninguna advertencia: el pipeline «funcionó» las dos veces. Este es el tipo de fallo que llega hasta un tablero de gerencia.
+
+### 4.2 Carga idempotente: insertar o actualizar
+
+**La idea.** Una operación es **idempotente** si hacerla una vez o muchas deja el mismo resultado. El botón de un ascensor es idempotente: pulsarlo cinco veces no llama cinco ascensores.
+
+Para lograrlo, la tabla necesita una **clave** (`pedido_id`) y la carga debe decir qué hacer si la clave ya existe: **actualizar en lugar de insertar otra vez**. A esto se le llama *upsert* (en otros motores se escribe con `MERGE`).
+
+@@code
+con.execute("""
+CREATE OR REPLACE TABLE ventas (
+    pedido_id INT PRIMARY KEY,            -- the key that makes the load repeatable
+    cliente_id INT, producto_id INT, fecha TIMESTAMP, canal VARCHAR,
+    cantidad INT, total DOUBLE,
+    cargado_en TIMESTAMP                  -- audit column: when was this row last written?
+)""")
+
+def cargar():
+    """L: insert new orders, update the ones that already exist (upsert)."""
+    con.execute("""
+    INSERT INTO ventas
+    SELECT *, now()::TIMESTAMP FROM limpio_pedidos
+    ON CONFLICT (pedido_id) DO UPDATE SET
+        cliente_id = excluded.cliente_id, producto_id = excluded.producto_id,
+        fecha = excluded.fecha, canal = excluded.canal,
+        cantidad = excluded.cantidad, total = excluded.total,
+        cargado_en = excluded.cargado_en
+    """)
+
+cargar(); print('Después de la 1.ª corrida:', ventas_del_dia('ventas'))
+cargar(); print('Después de la 2.ª corrida:', ventas_del_dia('ventas'))
+
+@@md
+**Qué deberías ver.** El mismo número las dos veces. La segunda corrida no fue inútil ni dañina: reescribió las mismas filas con los mismos valores.
+
+<details><summary><b>Pregunta para pensar:</b> ¿hay otra forma de lograr idempotencia sin clave primaria?</summary>
+
+Sí: **borrar y volver a escribir el tramo completo**. Por ejemplo, «borra todo lo del 1 de diciembre e inserta de nuevo el 1 de diciembre», dentro de una misma transacción. Es el patrón habitual en lagos de datos, donde se sobrescribe una partición entera (la carpeta `mes=2025-12` del NB01). Lo que nunca es idempotente es un `INSERT` que solo añade.
+</details>
+
+@@md
+## 5 · Carga incremental y datos que llegan tarde
+
+**La necesidad.** Reprocesar todos los archivos cada día funciona con tres archivos; con tres años de archivos, no. Un pipeline **incremental** procesa solo lo nuevo. Para eso necesita **memoria**: una tabla de control que anota qué archivos ya procesó.
+
+Juntamos las piezas en una sola función `pipeline()`.
+
+@@code
+con.execute("CREATE OR REPLACE TABLE archivos_procesados (archivo VARCHAR PRIMARY KEY, filas INT, procesado_en TIMESTAMP)")
+
+def archivos_nuevos():
+    ya = {r[0] for r in con.execute("SELECT archivo FROM archivos_procesados").fetchall()}
+    todos = [a.replace('\\', '/') for a in sorted(glob.glob('crudo/pedidos_*.csv'))]
+    return [a for a in todos if a not in ya]
+
+def pipeline():
+    """Extract only new files, transform, load, and remember what was done."""
+    nuevos = archivos_nuevos()
+    if not nuevos:
+        print('Nada nuevo que procesar.'); return
+    antes = con.execute("SELECT count(*), coalesce(round(sum(total), 2), 0) FROM ventas").fetchall()[0]
+    filas = extraer(nuevos); transformar(); cargar()
+    for a in nuevos:
+        con.execute("INSERT INTO archivos_procesados VALUES (?, ?, now()::TIMESTAMP)", [a, filas])
+    despues = con.execute("SELECT count(*), round(sum(total), 2) FROM ventas").fetchall()[0]
+    limpias = con.execute("SELECT count(*) FROM limpio_pedidos").fetchall()[0][0]
+    nuevas = despues[0] - antes[0]
+    print(f'{len(nuevos)} archivo(s) · {filas:,} filas crudas · {limpias:,} limpias '
+          f'→ {nuevas:,} insertadas, {limpias - nuevas:,} actualizadas')
+    print(f'ventas: {antes[0]:,} filas / {antes[1]:,.2f}  →  {despues[0]:,} filas / {despues[1]:,.2f}')
+
+pipeline()      # first run with memory: the three files are "new" for the control table
+pipeline()      # second run
+
+@@md
+**Qué deberías ver.** En la primera corrida los tres archivos pasan otra vez por el pipeline y, como la carga es idempotente, la tabla `ventas` **no cambia**: 0 insertadas, todas actualizadas, mismo total. En la segunda corrida no hay nada que hacer.
+
+### Llega un lote tarde
+
+Es 4 de diciembre. La tienda de Manta estuvo sin conexión y recién ahora envía **200 pedidos del día 2** que nunca habían llegado, junto con **100 correcciones** de pedidos del día 2 que ya estaban cargados (cambió la cantidad).
+
+🔮 **Antes de ejecutar.** ¿Cuántas filas se insertarán y cuántas se actualizarán? ¿El total de ventas sube, baja o queda igual?
+
+@@code
+# The late batch: 200 brand-new orders for Dec 2 + 100 corrections of orders already loaded
+nuevos_tarde = lote('2025-12-02', 200, 15_001)
+correcciones = limpios['2025-12-02'].sample(100, random_state=5).copy()
+prod = correcciones['producto_id'].to_numpy() - 1
+correcciones['cantidad'] = correcciones['cantidad'] + 1
+correcciones['total'] = np.round(precio[prod] * correcciones['cantidad'], 2)
+tarde = pd.concat([nuevos_tarde, correcciones])
+tarde['cliente_id'] = tarde['cliente_id'].astype('Int64')
+tarde.to_csv('crudo/pedidos_2025-12-02_tarde.csv', index=False)
+
+print('Ventas del 2 de diciembre antes: ', ventas_del_dia('ventas', '2025-12-02'))
+pipeline()
+print('Ventas del 2 de diciembre después:', ventas_del_dia('ventas', '2025-12-02'))
+
+@@md
+**Qué deberías ver.** Solo se procesó **un** archivo. Los pedidos nuevos se insertaron y las correcciones **actualizaron** filas que ya existían, sin duplicarlas. El número del 2 de diciembre cambió dos días después de haberse publicado.
+
+Si las actualizadas no son exactamente 100, mira la tabla `rechazados` de la primera carga: una corrección cuyo pedido original había sido rechazado (por ejemplo, llegó sin cliente) entra ahora como pedido nuevo.
+
+<details><summary><b>Pregunta para pensar:</b> el número del día 2 cambió después de publicado. ¿Eso es un defecto del pipeline?</summary>
+
+No: es la realidad de los datos. El defecto sería no poder explicarlo. Por eso existe la columna `cargado_en`: permite responder «¿qué filas cambiaron el 4 de diciembre y por qué?». Un pipeline confiable no promete que los números nunca cambien; promete que cada cambio se puede rastrear.
+</details>
+
+@@md
+## 6 · ¿ETL o ELT? La misma transformación en otro lugar
+
+**La idea.** Lo que hiciste hasta aquí fue **ELT**: cargaste el dato crudo en el motor (`crudo_pedidos`) y lo transformaste **adentro**, con SQL. En **ETL** la transformación ocurre **afuera**, antes de cargar, en un programa o servidor aparte.
+
+Analogía de cocina. **ETL**: compras la verdura ya lavada y picada; ocupa menos en tu nevera, pero si mañana la quieres en otro corte, ya no se puede. **ELT**: guardas la verdura entera y la cortas en tu cocina cuando sabes qué plato vas a preparar.
+
+| | ETL | ELT |
+|---|---|---|
+| Dónde se transforma | Fuera del destino (servidor o script aparte) | Dentro del destino (almacén o lakehouse) |
+| Qué se guarda | Solo el dato ya transformado | El crudo **y** el transformado |
+| Si cambia una regla | Hay que volver a extraer de la fuente | Se vuelve a transformar el crudo guardado |
+| Cuándo conviene | Datos sensibles que no deben llegar crudos, destinos con poca capacidad, flujos en tiempo real | Almacenamiento barato y motor potente: el caso típico en la nube |
+
+Hagamos el estilo ETL para un día: transformar con pandas **antes** de cargar.
+
+🔮 **Antes de ejecutar.** ¿Darán el mismo número las dos formas?
+
+@@code
+# ETL flavour: transform OUTSIDE the engine (pandas), before loading anything
+df = pd.read_csv('crudo/pedidos_2025-12-01.csv', dtype=str).drop_duplicates()
+f1 = pd.to_datetime(df['fecha'], format='%Y-%m-%d %H:%M:%S', errors='coerce')
+f2 = pd.to_datetime(df['fecha'], format='%d/%m/%Y %H:%M', errors='coerce')
+df['fecha'] = f1.fillna(f2)
+df['canal'] = df['canal'].str.strip().str.lower()
+df['total'] = df['total'].astype(float)
+ids_validos = set(clientes_df['cliente_id'].astype(str))
+ok = df[df['cliente_id'].isin(ids_validos) & (df['total'] > 0) & df['fecha'].notna()]
+print('ETL (pandas, fuera del motor):', (len(ok), float(round(ok['total'].sum(), 2))))
+print('ELT (SQL, dentro del motor):  ', ventas_del_dia('ventas', '2025-12-01'))
+
+@@md
+**Qué deberías ver.** El mismo resultado. **ETL y ELT no se diferencian en el resultado, sino en dónde ocurre el trabajo y en qué se conserva.** Aquí el crudo quedó guardado en el motor, y por eso en la sección 5 pudimos reprocesar sin volver a pedirle nada a la fuente.
+
+> **En la industria.** La «T» del ELT casi nunca son scripts sueltos: se escribe como **modelos SQL versionados en Git**, con pruebas, usando herramientas como **dbt**. Un modelo es un archivo `.sql` con un `SELECT` (como las CTE de este notebook) y las pruebas son los chequeos de la sección 2 declarados en un archivo:
+>
+> ```yaml
+> models:
+>   - name: limpio_pedidos
+>     columns:
+>       - name: pedido_id
+>         tests: [unique, not_null]
+>       - name: cliente_id
+>         tests:
+>           - not_null
+>           - relationships: {to: ref('clientes'), field: cliente_id}
+>       - name: canal
+>         tests:
+>           - accepted_values: {values: ['tienda', 'app', 'web']}
+> ```
+>
+> Reconocerás las cuatro familias: unicidad, completitud, integridad referencial y validez.
+
+@@md
+## 7 · Automatizar y orquestar: el pipeline como un grafo
+
+**La necesidad.** Hasta ahora **tú** ejecutaste cada paso en orden. Un **orquestador** hace eso solo: sabe qué tareas existen, **cuál depende de cuál**, a qué hora corren, qué hacer si una falla y deja un registro de todo.
+
+**La idea.** El pipeline se describe como un **DAG** (*grafo dirigido acíclico*): las tareas son los nodos, las dependencias son las flechas y no hay ciclos (nada depende de sí mismo). Analogía: una receta. No puedes hornear antes de mezclar, pero sí puedes precalentar el horno mientras mezclas.
+
+Construimos un orquestador mínimo, de unas veinte líneas, para ver las tres reglas que cumplen todos los orquestadores reales (Airflow, Dagster, Prefect):
+
+1. Una tarea corre solo cuando **todas sus dependencias terminaron bien**.
+2. Si falla, se **reintenta** un número limitado de veces.
+3. Si falla definitivamente, **todo lo que depende de ella se omite**.
+
+@@code
+def ejecutar_dag(tareas, dependencias, reintentos=2):
+    """Tiny orchestrator: topological order, retries, skip downstream tasks on failure."""
+    orden, pendientes = [], list(tareas)
+    while pendientes:                                   # topological sort
+        for t in pendientes:
+            if all(d in orden for d in dependencias.get(t, [])):
+                orden.append(t); pendientes.remove(t); break
+    estado, registro = {}, []
+    for t in orden:
+        if any(estado[d] != 'ok' for d in dependencias.get(t, [])):
+            estado[t] = 'omitida'; registro.append((t, 'omitida', 0, 'una tarea anterior falló')); continue
+        for intento in range(1, reintentos + 2):        # 1 run + retries
+            try:
+                tareas[t](); estado[t] = 'ok'; registro.append((t, 'ok', intento, '')); break
+            except Exception as e:
+                estado[t], error = 'falló', str(e).split('\n')[0][:70]
+        else:
+            registro.append((t, 'falló', intento, error))
+    return pd.DataFrame(registro, columns=['tarea', 'estado', 'intentos', 'detalle'])
+
+def dibujar_dag(registro, dependencias, titulo):
+    """Draw the tasks left to right, coloured by final state."""
+    color = {'ok': '#0d8f8a', 'falló': '#d1495b', 'omitida': '#b9c2cc'}
+    pos = {t: i for i, t in enumerate(registro['tarea'])}
+    fig, ax = plt.subplots(figsize=(11, 1.7))
+    for t, deps in dependencias.items():
+        for d in deps:
+            ax.annotate('', xy=(pos[t] - 0.36, 0), xytext=(pos[d] + 0.36, 0), arrowprops=dict(arrowstyle='->', color='#444'))
+    for _, r in registro.iterrows():
+        ax.text(pos[r.tarea], 0, f"{r.tarea}\n{r.estado}" + (f" ({r.intentos})" if r.intentos > 1 else ''),
+                ha='center', va='center', color='white', fontsize=9, fontweight='bold',
+                bbox=dict(boxstyle='round,pad=0.5', fc=color[r.estado], ec='none'))
+    ax.set_xlim(-0.6, len(pos) - 0.4); ax.set_ylim(-1, 1); ax.axis('off'); ax.set_title(titulo, fontsize=10)
+    plt.show()
+
+@@md
+### 7.1 Un fallo pasajero: la fuente no responde a la primera
+
+Llega el lote del 4 de diciembre. La primera vez que el pipeline intenta leerlo, el sistema de origen no responde (lo simulamos). Las tareas son las mismas funciones de antes, más una validación y un reporte.
+
+🔮 **Antes de ejecutar.** Con `reintentos=2`, ¿el pipeline termina bien? ¿Cuántos intentos necesitará `extraer`?
+
+@@code
+ensuciar(lote('2025-12-04', 5_000, 20_001)).to_csv('crudo/pedidos_2025-12-04.csv', index=False)
+
+ctx = {'fallos_pendientes': 1}                           # the source fails once, then recovers
+COLUMNAS = {'pedido_id', 'cliente_id', 'producto_id', 'fecha', 'canal', 'cantidad', 'total'}
+
+def t_extraer():
+    if ctx['fallos_pendientes'] > 0:
+        ctx['fallos_pendientes'] -= 1
+        raise ConnectionError('la fuente no responde')
+    ctx['nuevos'] = archivos_nuevos()
+    ctx['filas'] = extraer(ctx['nuevos'])
+
+def t_validar():
+    cols = {r[0] for r in con.execute("DESCRIBE crudo_pedidos").fetchall()}
+    faltan = COLUMNAS - cols
+    if faltan:
+        raise ValueError(f'faltan columnas en el lote: {sorted(faltan)}')
+
+def t_cargar():
+    cargar()
+    for a in ctx['nuevos']:
+        con.execute("INSERT INTO archivos_procesados VALUES (?, ?, now()::TIMESTAMP)", [a, ctx['filas']])
+
+def t_reporte():
+    ctx['total'] = con.execute("SELECT count(*), round(sum(total), 2) FROM ventas").fetchall()[0]
+
+tareas = {'extraer': t_extraer, 'validar': t_validar, 'transformar': transformar, 'cargar': t_cargar, 'reporte': t_reporte}
+dependencias = {'validar': ['extraer'], 'transformar': ['validar'], 'cargar': ['transformar'], 'reporte': ['cargar']}
+
+reg = ejecutar_dag(tareas, dependencias)
+dibujar_dag(reg, dependencias, 'Corrida del 5 de diciembre, 06:00 · lote del día 4')
+print('ventas (filas, total):', ctx['total'])
+reg
+
+@@md
+**Qué deberías ver.** `extraer` aparece como `ok` con **2 intentos**: falló una vez, el orquestador esperó y volvió a intentar. Nadie tuvo que levantarse a las 6 de la mañana. Los reintentos existen para los **fallos pasajeros**: la red, una fuente ocupada, un servicio que tarda.
+
+Aquí aparece otra vez la idempotencia: **reintentar solo es seguro si la tarea es idempotente.** Si `cargar` fuera la versión ingenua y fallara a la mitad, el reintento duplicaría la mitad ya cargada.
+
+### 7.2 Un fallo real: la fuente cambió el esquema
+
+Lote del 5 de diciembre. Alguien en el sistema de origen renombró la columna `total` a `monto`, sin avisar.
+
+🔮 **Antes de ejecutar.** ¿Servirán los reintentos esta vez? ¿Qué pasará con la tabla `ventas`?
+
+@@code
+roto = ensuciar(lote('2025-12-05', 5_000, 25_001)).rename(columns={'total': 'monto'})
+roto.to_csv('crudo/pedidos_2025-12-05.csv', index=False)
+
+antes = con.execute("SELECT count(*), round(sum(total), 2) FROM ventas").fetchall()[0]
+reg = ejecutar_dag(tareas, dependencias)
+despues = con.execute("SELECT count(*), round(sum(total), 2) FROM ventas").fetchall()[0]
+
+dibujar_dag(reg, dependencias, 'Corrida del 6 de diciembre, 06:00 · lote del día 5')
+print('ventas antes:  ', antes)
+print('ventas después:', despues, '→ sin cambios' if antes == despues else '→ ¡CAMBIÓ!')
+reg
+
+@@md
+**Qué deberías ver.** `validar` falló **las tres veces** con el mismo mensaje: reintentar no arregla un error que no es pasajero. Las tres tareas siguientes quedaron **omitidas**, y la tabla `ventas` está exactamente como antes.
+
+Este es el resultado correcto. Un pipeline que **se detiene con un mensaje claro** es mucho mejor que uno que carga 5 000 pedidos con el total vacío. El archivo sigue pendiente en `crudo/`: cuando alguien corrija el origen, la siguiente corrida lo tomará.
+
+<details><summary><b>Pregunta para pensar:</b> ¿qué habría pasado sin la tarea <code>validar</code>?</summary>
+
+`transformar` habría fallado con un error confuso de SQL (la columna `total` no existe), que al menos detiene todo. El caso peligroso es el cambio que **no** produce error: por ejemplo, que `total` pase de dólares a centavos. Para eso existen los chequeos de rango y los **contratos de datos**, que son el tema de la Semana 3.
+</details>
+
+@@md
+## 8 · Así se ve en un orquestador real
+
+Nuestro mini-orquestador no tiene reloj, ni interfaz, ni corre en varias máquinas. **Apache Airflow** es el orquestador más extendido en la industria; el mismo pipeline se declararía así (no se ejecuta aquí; la forma de importar cambia un poco entre versiones):
+
+```python
+from airflow.decorators import dag, task
+import pendulum
+
+@dag(
+    schedule="0 6 * * *",                                   # every day at 06:00
+    start_date=pendulum.datetime(2025, 12, 1, tz="America/Guayaquil"),
+    catchup=False,
+    default_args={"retries": 2},                            # rule 2: retries
+)
+def ventas_diarias():
+
+    @task
+    def extraer(): ...
+
+    @task
+    def validar(): ...
+
+    @task
+    def transformar(): ...
+
+    @task
+    def cargar(): ...
+
+    @task
+    def reporte(): ...
+
+    extraer() >> validar() >> transformar() >> cargar() >> reporte()   # rule 1: dependencies
+
+ventas_diarias()
+```
+
+Reconoce las piezas: `schedule` es el horario (la expresión `0 6 * * *` se llama *cron*: minuto 0, hora 6, todos los días), `retries` son los reintentos y `>>` son las flechas del grafo. La regla 3 (omitir lo que depende de una tarea fallida) es el comportamiento por defecto.
+
+@@md
+## 9 · Comprueba lo que aprendiste
+
+Responde **leyendo los resultados de arriba**.
+
+1. En la sección 1 se leyeron 15 300 filas y los lotes eran de 5 000. ¿De dónde salen las 300 de más?
+2. En la sección 3, ¿qué problemas se repararon sin perder filas y cuáles terminaron en `rechazados`?
+3. En la sección 4.1 el pipeline no dio ningún error. ¿Cómo te habrías dado cuenta del problema?
+4. En la sección 5, después del lote tarde, ¿por qué las filas insertadas no son 300?
+5. En la sección 7, ¿en cuál de los dos fallos sirvieron los reintentos y por qué?
+
+<details><summary><b>Ver respuestas</b></summary>
+
+1. De la fuente: el 2 % de las filas de cada lote se envió dos veces (100 por lote).
+2. Reparados: formato de fecha y escritura del canal. Rechazados: sin cliente, cliente que no existe y total no positivo.
+3. Comparando las ventas del día antes y después de la segunda corrida, o contando `pedido_id` repetidos. Por eso la doble corrida es una **prueba** que se hace a propósito.
+4. Porque el lote traía 200 pedidos nuevos y 100 correcciones de pedidos que ya existían: las correcciones actualizan, no insertan.
+5. En el primero (la fuente no respondía): era pasajero y al segundo intento funcionó. El cambio de esquema es permanente: el mismo archivo falla igual todas las veces.
+</details>
+
+### Experimento 1 (opcional)
+
+En la sección 7.1 cambia `ctx = {'fallos_pendientes': 1}` por `3` y vuelve a ejecutar desde la sección 7. Con `reintentos=2`, ¿qué pasa? ¿Cuántos reintentos pondrías tú, y qué costo tiene poner demasiados?
+
+### Experimento 2 (opcional)
+
+Añade una regla a `transformar`: rechazar los pedidos con `cantidad` mayor que 4, con el motivo `'cantidad sospechosa'`. Antes de ejecutar, predice cuántas filas dejarán de llegar a `limpio_pedidos`. ¿Sigue cerrando el cuadre?
+
+## 🛟 Si algo falla
+
+- **`Catalog Error: Table … does not exist`**: ejecuta la celda de Configuración y luego todas en orden (*Entorno de ejecución → Ejecutar todo*).
+- **Los números no coinciden con los del notebook original**: ejecutaste alguna celda dos veces o fuera de orden. La Configuración borra y regenera `crudo/`: empieza desde ahí.
+- **`Constraint Error: Duplicate key`**: ejecutaste `cargar_ingenua` sobre la tabla con clave. Vuelve a ejecutar desde la sección 4.

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Semana 1 · Ingeniería y automatización de datos</title>
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/config.js"></script>
+</head>
+<body>
+<nav class="topbar"><div class="wrap">
+  <a class="brand" href="../">Datos <span>Modernos</span></a>
+  <a class="tab" href="../">Curso</a>
+  <a class="tab on" href="./">Semana 1</a>
+  <a class="tab" href="../semana2/">Semana 2</a>
+  <a class="tab" href="../semana3/">Semana 3</a>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <p class="kicker">UIDE · Ingeniería y Arquitectura de Datos Modernas · Semana 1</p>
+  <h1>¿De dónde sale <em>el número</em>?</h1>
+  <p class="lead">Un número es tan confiable como el camino que lo produjo. La semana tiene dos temas: <b>preguntar bien</b> con SQL avanzado y <b>construir el camino</b> con un pipeline que se pueda repetir sin romper nada.</p>
+  <ul class="facts">
+    <li><b>Docente</b> · Andrés Ordóñez-Bolaños</li>
+    <li><b>Sesión</b> · sábado 5 de diciembre de 2026 · 08:00–11:30 · Teams</li>
+  </ul>
+</div></header>
+
+<section><div class="wrap">
+  <p class="kicker">La semana en cuatro pasos</p>
+  <h2>Haz esto, en este orden</h2>
+  <div class="grid g4">
+    <div class="card t-teal"><span class="step-n">1</span><h3>Pre-quiz</h3><p>Al empezar la clase. No es nota: es tu punto de partida.</p><div class="btns"><a class="btn teal" href="quiz/?pre">Empezar</a></div></div>
+    <div class="card t-teal"><span class="step-n">2</span><h3>Proyectos en clase</h3><p>Dos notebooks: SQL avanzado y tu primer pipeline.</p><div class="btns"><a class="btn alt" href="#proyectos">Ver los notebooks</a></div></div>
+    <div class="card t-teal"><span class="step-n">3</span><h3>Repasa</h3><p>Las slides de la clase y la guía de estudio.</p><div class="btns"><a class="btn alt" href="slides/">Slides</a><a class="btn alt" href="guia/">Guía</a></div></div>
+    <div class="card t-teal"><span class="step-n">4</span><h3>Quiz final</h3><p>Las cinco ideas clave del pre-quiz vuelven: mide tu avance.</p><div class="btns"><a class="btn teal" href="quiz/?final">Empezar</a></div></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <p class="kicker">Las dos preguntas de la semana</p>
+  <div class="grid g2">
+    <div class="card t-teal">
+      <span class="tag">Tema 1 · SQL avanzado y procesamiento analítico</span>
+      <h3>¿Qué preguntas no puede responder un <code>GROUP BY</code>?</h3>
+      <p>«Los tres productos más vendidos de <em>cada</em> ciudad», «cuánto creció <em>cada</em> mes», «cada cuánto vuelve un cliente». Para eso están las CTE y las funciones ventana. Y cuando la consulta ya responde, toca la segunda parte: que no tarde.</p>
+    </div>
+    <div class="card t-gold">
+      <span class="tag gold">Tema 2 · ETL, ELT y pipelines</span>
+      <h3>¿Qué pasa con el número si el pipeline corre dos veces?</h3>
+      <p>Los datos reales llegan sucios, repetidos y tarde. Un pipeline los trae, los limpia y los carga; uno <em>confiable</em>, además, se puede repetir sin duplicar nada y se detiene cuando algo no cuadra.</p>
+    </div>
+  </div>
+  <h3 style="margin-top:34px">Las cinco ideas clave</h3>
+  <div class="scroll-x"><table>
+    <tr><th>#</th><th>Idea</th><th>En una frase</th></tr>
+    <tr><td>1</td><td><b>Una ventana calcula sin colapsar filas</b></td><td><code>GROUP BY</code> devuelve una fila por grupo; <code>OVER (PARTITION BY … ORDER BY …)</code> conserva todas y les añade un cálculo sobre sus vecinas.</td></tr>
+    <tr><td>2</td><td><b>Una CTE es una consulta por pasos con nombre</b></td><td><code>WITH paso AS (…)</code>: cada resultado intermedio se nombra, se prueba y se escribe una sola vez.</td></tr>
+    <tr><td>3</td><td><b>Optimizar es leer menos</b></td><td>Menos columnas (formato columnar), menos filas (filtros en la lectura), menos archivos (particiones). El plan lo confirma.</td></tr>
+    <tr><td>4</td><td><b>ETL y ELT se diferencian en dónde se transforma</b></td><td>Fuera del destino antes de cargar, o dentro del destino después de cargar el crudo.</td></tr>
+    <tr><td>5</td><td><b>Un pipeline confiable es idempotente y es un grafo</b></td><td>Correrlo dos veces deja lo mismo; sus tareas tienen dependencias, reintentos y registro.</td></tr>
+  </table></div>
+</div></section>
+
+<section id="proyectos"><div class="wrap">
+  <p class="kicker">Proyectos en clase</p>
+  <h2>Dos notebooks sobre el mismo caso: Tiendas Killa</h2>
+  <p class="lead">Se trabajan durante la clase, solos o en parejas, y no tienen nota. Cada notebook ya viene completo y ejecutado. En cada sección: la idea → el código explicado → ¿qué crees que saldrá? → lo que deberías ver → preguntas para pensar, con la respuesta desplegable. Se aprende leyendo, prediciendo y explicando, no rellenando.</p>
+  <div class="grid g2">
+    <article class="card t-teal">
+      <span class="tag">Tema 1 · NB01</span>
+      <h3>Preguntas que un GROUP BY no responde</h3>
+      <p>Un millón de pedidos en DuckDB. De un resumen de seis filas a consultas con CTE y ventanas, y después a medir cuánto cuesta cada una.</p>
+      <ul class="res">
+        <li>Solo el <b>20,8 %</b> de los clientes gasta más que el promedio de su ciudad: unos pocos suben la media.</li>
+        <li>Diciembre vende <b>+77 %</b> y <b>+62 %</b> contra noviembre; se ve con un <code>LAG</code>.</li>
+        <li>La misma consulta: CSV de <b>48,6 MB</b> contra Parquet de <b>16,9 MB</b>, y unas <b>13 veces</b> más rápida en Parquet (en nuestra corrida).</li>
+      </ul>
+      <p class="small muted" style="margin-top:10px">Experimento opcional: pedir todas las columnas y ver qué le pasa a la ventaja de Parquet.</p>
+      <div class="btns">
+        <a class="btn" data-colab="semana1/proyectos/NB01_preguntas_que_un_group_by_no_responde.ipynb" href="#">Abrir en Colab ↗</a>
+        <a class="btn alt" href="proyectos/NB01_preguntas_que_un_group_by_no_responde.ipynb" download>Descargar el .ipynb</a>
+      </div>
+    </article>
+    <article class="card t-gold">
+      <span class="tag gold">Tema 2 · NB02</span>
+      <h3>Tu primer pipeline: de crudo a confiable</h3>
+      <p>Tres lotes diarios que llegan sucios. Extraer, medir la calidad, transformar, cargar, y después romperlo a propósito para ver qué lo detiene.</p>
+      <ul class="res">
+        <li>Entran <b>15 300</b> filas y salen <b>14 600</b>: 300 repetidas y 400 rechazadas con su motivo. La cuenta cierra exacta.</li>
+        <li>Carga ingenua, dos corridas: las ventas del día pasan de <b>163 389,84</b> a <b>326 779,68</b>, sin ningún error.</li>
+        <li>Lote tarde con la carga idempotente: <b>205</b> filas insertadas y <b>95</b> actualizadas, ninguna duplicada.</li>
+        <li>La fuente cambia una columna: <code>validar</code> falla <b>3 de 3</b> intentos y las ventas quedan intactas.</li>
+      </ul>
+      <p class="small muted" style="margin-top:10px">Experimento opcional: añadir una regla de rechazo y predecir cuántas filas dejan de pasar.</p>
+      <div class="btns">
+        <a class="btn" data-colab="semana1/proyectos/NB02_tu_primer_pipeline.ipynb" href="#">Abrir en Colab ↗</a>
+        <a class="btn alt" href="proyectos/NB02_tu_primer_pipeline.ipynb" download>Descargar el .ipynb</a>
+      </div>
+    </article>
+  </div>
+
+  <h3 style="margin-top:36px">Cómo abrir un notebook en Colab</h3>
+  <ol class="how">
+    <li>Pulsa <b>Abrir en Colab</b> (o descarga el archivo y súbelo en <a href="https://colab.research.google.com" target="_blank" rel="noopener">colab.research.google.com</a> con <em>Archivo → Subir notebook</em>).</li>
+    <li><b>Archivo → Guardar una copia en Drive</b>, para que los cambios sean tuyos.</li>
+    <li>Ejecuta primero <b>Configuración</b> y luego las celdas en orden con <kbd>Shift</kbd> + <kbd>Enter</kbd>.</li>
+    <li>En cada 🔮 <b>Antes de ejecutar</b>, escribe tu apuesta antes de mirar el resultado.</li>
+  </ol>
+</div></section>
+
+<section><div class="wrap">
+  <p class="kicker">Material de apoyo</p>
+  <h2>Para repasar después de la clase</h2>
+  <div class="grid g3">
+    <div class="card"><h3>Slides interactivas</h3><p>Las de la clase, con el mapa de la sesión y las animaciones: la ventana que se desliza, las columnas que se leen, el DAG que reintenta.</p><div class="btns"><a class="btn alt" href="slides/">Abrir las slides</a></div></div>
+    <div class="card"><h3>Guía de estudio</h3><p>Los dos temas explicados paso a paso, con ejemplos pequeños resueltos a mano, fórmulas de bolsillo y glosario.</p><div class="btns"><a class="btn alt" href="guia/">Abrir la guía</a></div></div>
+    <div class="card"><h3>En Canvas</h3><p>La lectura de tendencia con su encuesta, el test de la semana y el entregable práctico se publican y se entregan en Canvas.</p></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <p>Ingeniería y Arquitectura de Datos Modernas · UIDE / EIG Campus · Docente: Andrés Ordóñez-Bolaños.</p>
+  <p>Los datos de «Tiendas Killa» son ficticios y se generaron solo para el curso. Los tiempos de ejecución dependen de la máquina: compara proporciones, no milisegundos.</p>
+</div></footer>
+</body>
+</html>

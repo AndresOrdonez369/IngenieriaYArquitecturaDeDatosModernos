@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "curso",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8765",
+        "--directory",
+        "C:/Users/xrand/OneDrive/Documents/EIG/Ingenieria y arquitectura de datos modernas"
+      ],
+      "port": 8765
+    }
+  ]
+}

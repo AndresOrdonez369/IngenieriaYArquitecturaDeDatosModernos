@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guía de estudio · Semana 2 · ¿Aguantaría cien veces más datos?</title>
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<nav class="topbar"><div class="wrap">
+  <a class="brand" href="../../">Datos <span>Modernos</span></a>
+  <a class="tab" href="../">← Semana 2</a>
+  <a class="tab" href="../slides/">Slides</a>
+  <a class="tab on" href="./">Guía</a>
+</div></nav>
+
+<main class="wrap guide" style="padding-top:44px;padding-bottom:40px">
+<p class="kicker">Guía de estudio · Semana 2</p>
+<h1>¿Aguantaría cien veces más datos?</h1>
+<p class="lead">Procesamiento distribuido con Apache Spark y arquitecturas de almacenamiento analítico, paso a paso.</p>
+
+<div class="card" style="margin:26px 0">
+  <h3>Cómo usar esta guía</h3>
+  <ol class="how" style="margin:0">
+    <li><b>Lee</b> un capítulo completo, empezando por «Primero, la necesidad».</li>
+    <li><b>Practica</b> el ejemplo con números antes de mirar el resultado.</li>
+    <li><b>Lee el código</b> y compáralo con el del notebook de ese tema.</li>
+    <li><b>Comprueba</b> con las preguntas del final y con el quiz.</li>
+  </ol>
+</div>
+
+<h3>Contenido</h3>
+<ol class="toc">
+  <li><a href="#rec">Recorderis de la Semana 1</a></li>
+  <li><a href="#c1">Capítulo 1 · Dividir y repartir</a></li>
+  <li><a href="#c2">Capítulo 2 · Spark es perezoso</a></li>
+  <li><a href="#c3">Capítulo 3 · El shuffle y las uniones</a></li>
+  <li><a href="#c4">Capítulo 4 · Lago, almacén y lakehouse</a></li>
+  <li><a href="#c5">Capítulo 5 · Capas y modelo estrella</a></li>
+  <li><a href="#bolsillo">Fórmulas de bolsillo</a></li>
+  <li><a href="#glosario">Glosario</a></li>
+  <li><a href="#listo">¿Listo? Comprueba lo que aprendiste</a></li>
+</ol>
+
+<p class="chapter" id="rec">Antes de empezar</p>
+<h2>Recorderis de la Semana 1</h2>
+<p>Tres ideas de la semana pasada vuelven hoy con otro nombre:</p>
+<table>
+  <tr><th>Semana 1</th><th>Esta semana</th></tr>
+  <tr><td><b>Optimizar es leer menos</b> (columnas, filas, archivos)</td><td>El optimizador de Spark lo hace solo: mueve los filtros hacia la lectura. Y las particiones de carpetas vuelven en el lago.</td></tr>
+  <tr><td><b>Carga idempotente</b> (insertar o actualizar por clave)</td><td>Es el <code>MERGE</code> de una tabla Delta.</td></tr>
+  <tr><td><b>La fuente cambió una columna</b> y el pipeline se detuvo</td><td>La tabla Delta rechaza la escritura por sí misma: esquema vigilado.</td></tr>
+</table>
+<p>Si algo no te suena, repasa la <a href="../../semana1/guia/">guía de la Semana 1</a>.</p>
+
+<!-- C1 -->
+<p class="chapter" id="c1">Capítulo 1 · Idea clave 1</p>
+<h2>Dividir y repartir</h2>
+<h3>Primero, la necesidad</h3>
+<p>Un millón de pedidos pesa 17 MB en Parquet y se procesa en un portátil. Diez mil millones pesarían unos 170 GB: no caben en la memoria de una máquina normal y, aunque cupieran, un solo procesador tardaría horas. La salida no es una máquina más grande, sino <b>muchas máquinas normales trabajando a la vez</b>.</p>
+<h3>Idea clave</h3>
+<div class="note"><p><b>Los datos se parten en particiones y cada partición la procesa un ejecutor, en paralelo. Un driver arma el plan y reparte las tareas.</b></p></div>
+<p>Las cajas de un supermercado: una sola caja atiende a todos en una fila; con cuatro cajas, cuatro filas avanzan a la vez. El supervisor no cobra: decide qué caja atiende a quién.</p>
+<table>
+  <tr><th>Pieza</th><th>Qué hace</th><th>En el supermercado</th></tr>
+  <tr><td><b>Driver</b></td><td>Recibe tu código, arma el plan, reparte tareas y junta resultados.</td><td>El supervisor</td></tr>
+  <tr><td><b>Ejecutor</b></td><td>Procesa particiones.</td><td>Una caja abierta</td></tr>
+  <tr><td><b>Partición</b></td><td>Un trozo de las filas.</td><td>Una fila de clientes</td></tr>
+  <tr><td><b>Tarea</b></td><td>Una partición procesada por un ejecutor.</td><td>Atender una fila</td></tr>
+  <tr><td><b>Gestor del clúster</b></td><td>Presta y retira máquinas.</td><td>Quien decide cuántas cajas abrir</td></tr>
+</table>
+<h3>Ejemplo con números</h3>
+<p>En el NB03, 3 000 000 de pedidos quedaron en 4 particiones de 750 000 filas. Un <code>filter</code> crea 4 tareas que corren al mismo tiempo.</p>
+<div class="formula">tiempo ideal ≈ trabajo total / número de ejecutores
+48 bloques con 1 ejecutor → 48 pasos · con 4 → 12 pasos · con 8 → 6 pasos</div>
+<p>En la práctica la ganancia nunca es exacta: repartir, coordinar y juntar también cuesta.</p>
+<h3>En Spark</h3>
+<pre class="py">spark = SparkSession.builder.master('local[4]').getOrCreate()   # 4 threads act as executors
+
+pedidos.rdd.getNumPartitions()        # how many partitions?
+pedidos.repartition(16)               # redistribute all rows (causes a shuffle)
+pedidos.coalesce(2)                   # merge neighbouring partitions (no full shuffle)</pre>
+<div class="note gold"><p><b>En Colab todo corre en una máquina.</b> <code>local[4]</code> usa cuatro hilos del mismo procesador. Particiones, planes y shuffle se comportan como en un clúster; lo que no verás es la ganancia de tener cien máquinas.</p></div>
+
+<!-- C2 -->
+<p class="chapter" id="c2">Capítulo 2 · Idea clave 2</p>
+<h2>Spark es perezoso</h2>
+<h3>Primero, la necesidad</h3>
+<p>Si Spark ejecutara cada línea en cuanto la escribes, uniría tres millones de filas para después descartar casi todas con un filtro. Para evitar trabajo inútil necesita ver <b>el pedido completo</b> antes de empezar.</p>
+<h3>Idea clave</h3>
+<div class="note"><p><b>Una transformación describe un resultado. Una acción lo pide. Spark solo trabaja cuando hay una acción.</b></p></div>
+<p>El mesero: anotar el pedido no cocina nada. La cocina empieza cuando el pedido se entrega y, como lo ve completo, se organiza mejor.</p>
+<table>
+  <tr><th>Transformaciones (describen)</th><th>Acciones (ejecutan)</th></tr>
+  <tr><td><code>select</code>, <code>filter</code>, <code>withColumn</code>, <code>join</code>, <code>groupBy</code>, <code>orderBy</code></td><td><code>show</code>, <code>count</code>, <code>collect</code>, <code>toPandas</code>, <code>write</code></td></tr>
+  <tr><td>Devuelven otro DataFrame</td><td>Devuelven un resultado o escriben archivos</td></tr>
+</table>
+<h3>Ejemplo con números (NB03)</h3>
+<p>Cuatro transformaciones, con un <code>join</code> incluido: <b>96 ms</b>. La acción <code>toPandas()</code>: <b>1 666 ms</b>. Todo el trabajo ocurrió en la acción.</p>
+<h3>El plan y el optimizador</h3>
+<p>Como Spark ve todo antes de ejecutar, su optimizador (<b>Catalyst</b>) reordena el trabajo. En el notebook escribimos primero la unión y después el filtro; en el plan, el <code>Filter</code> quedó <b>debajo</b> de la unión, junto a la lectura. <code>explain()</code> muestra el plan, que se lee de abajo hacia arriba.</p>
+<table>
+  <tr><th>En el plan</th><th>Qué significa</th></tr>
+  <tr><td><code>Filter</code></td><td>Se descartan filas. Cuanto más abajo, mejor.</td></tr>
+  <tr><td><code>Exchange</code></td><td>Shuffle: las filas se mueven entre particiones.</td></tr>
+  <tr><td><code>BroadcastHashJoin</code></td><td>Unión que copia la tabla pequeña a todos los ejecutores.</td></tr>
+  <tr><td><code>SortMergeJoin</code></td><td>Unión que baraja y ordena las dos tablas.</td></tr>
+</table>
+<h3>Dos consecuencias prácticas</h3>
+<ul>
+  <li>Cada acción vuelve a ejecutar <b>todo</b> el plan. Si un resultado intermedio se usa varias veces, <code>cache()</code> lo guarda en memoria la primera vez. En el NB03: 567 ms la primera acción y 77 ms las siguientes.</li>
+  <li>Un error en los datos no aparece al escribir la transformación, sino al ejecutar la acción.</li>
+</ul>
+
+<!-- C3 -->
+<p class="chapter" id="c3">Capítulo 3 · Idea clave 3</p>
+<h2>El shuffle y las uniones</h2>
+<h3>Primero, la necesidad</h3>
+<p>Para sumar las ventas de cada cliente, todas las filas de un mismo cliente tienen que estar juntas. Pero están repartidas por todas las particiones. Hay que moverlas.</p>
+<h3>Idea clave</h3>
+<div class="note"><p><b>Las transformaciones estrechas las resuelve cada partición sola. Las anchas necesitan barajar filas entre particiones, y eso es lo caro.</b></p></div>
+<table>
+  <tr><th></th><th>Estrecha</th><th>Ancha</th></tr>
+  <tr><td>Ejemplos</td><td><code>filter</code>, <code>select</code>, <code>withColumn</code></td><td><code>groupBy</code>, <code>join</code>, <code>orderBy</code>, <code>distinct</code>, <code>repartition</code></td></tr>
+  <tr><td>¿Mueve filas?</td><td>No</td><td>Sí: shuffle</td></tr>
+  <tr><td>En el plan</td><td>Sin <code>Exchange</code></td><td>Con <code>Exchange</code></td></tr>
+</table>
+<p>En un clúster, barajar significa escribir a disco y enviar datos por la red. Por eso se filtra y se reduce <b>antes</b> de agrupar o unir.</p>
+<h3>¿En cuántas particiones se baraja?</h3>
+<p>Lo decide <code>spark.sql.shuffle.partitions</code>, cuyo valor de fábrica es 200. El mismo <code>groupBy</code> por cliente (20 000 grupos) en el NB03:</p>
+<table class="mini"><tr><th>particiones de shuffle</th><th>tiempo</th></tr><tr><td>1</td><td>190 ms</td></tr><tr><td class="hl">8</td><td class="hl">175 ms</td></tr><tr><td>200</td><td>1 083 ms</td></tr><tr><td>2 000</td><td>6 092 ms</td></tr></table>
+<p><b>Ni muy pocas ni demasiadas.</b> Muy pocas: no se aprovechan los ejecutores y cada partición puede no caber en memoria. Demasiadas: miles de tareas diminutas y se gasta más en coordinar que en calcular. Como referencia se busca que cada partición pese entre 100 y 200 MB. Desde Spark 3, la <b>ejecución adaptativa</b> (AQE) junta sola las particiones pequeñas.</p>
+<h3>Uniones: la tabla pequeña</h3>
+<p>Unir una tabla grande con una pequeña no necesita barajar la grande: Spark copia la pequeña a cada ejecutor (<b>broadcast</b>). En el NB03: 276 ms con broadcast y 548 ms sin él.</p>
+<h3>Sesgo: el cliente gigante</h3>
+<p>Si una clave concentra muchas filas, todas caen en la misma partición. En el NB03, un cliente con la cuarta parte de los pedidos dejó una partición de 1 032 621 filas frente a 277 228 de la menor. <b>El trabajo tarda lo que tarde la partición más grande.</b> Antes de agrupar o unir por una columna, mira su distribución con un <code>groupBy().count()</code> ordenado.</p>
+
+<!-- C4 -->
+<p class="chapter" id="c4">Capítulo 4 · Idea clave 4</p>
+<h2>Lago, almacén y lakehouse</h2>
+<h3>Primero, la necesidad</h3>
+<p>Ya sabemos procesar muchos datos. Falta decidir dónde viven, de forma que muchas personas y procesos puedan leer y escribir sin estropear el número.</p>
+<table>
+  <tr><th></th><th>Almacén (<em>warehouse</em>)</th><th>Lago (<em>lake</em>)</th><th>Lakehouse</th></tr>
+  <tr><td>El esquema se impone</td><td>al escribir</td><td>al leer</td><td>al escribir, sobre archivos abiertos</td></tr>
+  <tr><td>Qué guarda</td><td>Tablas limpias</td><td>Archivos de cualquier tipo</td><td>Archivos abiertos organizados como tablas</td></tr>
+  <tr><td>Fortaleza</td><td>Confiable, rápido para SQL</td><td>Barato, flexible</td><td>Las dos, en un solo lugar</td></tr>
+  <tr><td>Riesgo</td><td>Costoso y cerrado</td><td>Se vuelve un pantano</td><td>Más piezas que operar</td></tr>
+  <tr><td>Analogía</td><td>La despensa ordenada</td><td>La bodega donde descarga el camión</td><td>La bodega con inventario</td></tr>
+</table>
+<h3>Lo que una carpeta de archivos no resuelve</h3>
+<p>En el NB04, un proceso reescribía diciembre y se cayó a la mitad. Quien consultó en ese momento vio 10 341 de las 20 682 filas, <b>sin ningún error</b>. A una carpeta de Parquet le faltan cuatro cosas:</p>
+<ol>
+  <li><b>Transacciones:</b> una escritura ocurre completa o no ocurre.</li>
+  <li><b>Versiones:</b> poder ver la tabla como estaba ayer.</li>
+  <li><b>Esquema vigilado:</b> rechazar un lote con columnas inesperadas.</li>
+  <li><b>Actualizar y borrar filas</b>, no solo añadir archivos.</li>
+</ol>
+<h3>Idea clave</h3>
+<div class="note"><p><b>Un formato de tabla añade a los archivos un registro de transacciones que dice qué archivos forman la tabla en cada momento. Lo que no está en el registro, no existe.</b></p></div>
+<p>El libro del notario: lo que no está anotado, no ocurrió. En Delta Lake el registro es la carpeta <code>_delta_log</code>, con un archivo JSON por cada escritura.</p>
+<h3>Ejemplo con números (NB04)</h3>
+<table>
+  <tr><th>Situación</th><th>Carpeta de Parquet</th><th>Tabla Delta</th></tr>
+  <tr><td>Escritura que se cae a la mitad</td><td>El lector ve la mitad de diciembre</td><td>Nada cambia: 20 276 filas (leer la carpeta a ciegas daría 40 552)</td></tr>
+  <tr><td>Lote tarde: 500 nuevos y 300 correcciones</td><td>Hay que reescribir archivos a mano</td><td><code>MERGE</code>: 500 insertadas, 300 actualizadas</td></tr>
+  <tr><td>«¿Qué decía el informe del lunes?»</td><td>No se puede saber</td><td>Versión 0: 768 478,43 · versión 1: 791 630,65</td></tr>
+  <tr><td>Llega una columna nueva</td><td>Se mezcla sin avisar</td><td>Se rechaza; se acepta solo si se pide evolucionar el esquema</td></tr>
+</table>
+<h3>En código</h3>
+<pre class="py"># With the deltalake library (what we used in class)
+write_deltalake('lago/plata', df, partition_by=['mes'])
+DeltaTable('lago/plata', version=0)                       # time travel
+
+# The same in Spark / Databricks
+df.write.format('delta').partitionBy('mes').save('lago/plata')
+spark.read.format('delta').option('versionAsOf', 0).load('lago/plata')</pre>
+<p>Delta Lake no es el único: <b>Apache Iceberg</b> y <b>Apache Hudi</b> resuelven lo mismo. La lectura de tendencia de la semana trata de esa competencia.</p>
+
+<!-- C5 -->
+<p class="chapter" id="c5">Capítulo 5 · Idea clave 5</p>
+<h2>Capas y modelo estrella</h2>
+<h3>Las capas del lago</h3>
+<table>
+  <tr><th>Capa</th><th>Qué contiene</th><th>En la cocina</th><th>En el NB04</th></tr>
+  <tr><td><b>Bronce</b></td><td>El dato crudo, tal como llegó</td><td>Ingredientes como los dejó el proveedor</td><td>244 800 filas</td></tr>
+  <tr><td><b>Plata</b></td><td>Limpio, sin repetidos, con tipos</td><td>Lavado, pelado y picado</td><td>240 000 filas, tabla Delta</td></tr>
+  <tr><td><b>Oro</b></td><td>Modelado para las preguntas del negocio</td><td>El plato servido</td><td>Hechos y dimensiones</td></tr>
+</table>
+<p>Cada capa se construye desde la anterior y la anterior no se borra. Consultar el crudo directamente dio un diciembre inflado: 783 938,56 en lugar de 768 478,43.</p>
+
+<h3>Primero, la necesidad del modelo</h3>
+<p>Plata está limpia, pero organizada como la produjo el sistema de ventas. Quien analiza quiere preguntar por categoría, por trimestre, por segmento, por fin de semana.</p>
+<h3>Idea clave</h3>
+<div class="note"><p><b>El modelo estrella separa lo que pasó (hechos) de su contexto (dimensiones), y lo primero que se decide es la granularidad: qué representa una fila de hechos.</b></p></div>
+<table>
+  <tr><th></th><th>Tabla de hechos</th><th>Dimensión</th></tr>
+  <tr><td>Responde</td><td>¿Cuánto?</td><td>¿Quién, qué, cuándo, dónde?</td></tr>
+  <tr><td>Forma</td><td>Muchas filas, pocas columnas</td><td>Pocas filas, muchas columnas descriptivas</td></tr>
+  <tr><td>Contiene</td><td>Medidas y claves</td><td>Atributos para filtrar y agrupar</td></tr>
+  <tr><td>En el NB04</td><td><code>fact_ventas</code>: 241 500 filas</td><td><code>dim_cliente</code> 5 000 · <code>dim_producto</code> 60 · <code>dim_fecha</code> 365</td></tr>
+</table>
+<p>Todas las preguntas de negocio tienen la misma forma:</p>
+<pre class="sql">SELECT pr.categoria, f.trimestre, sum(v.total)       -- measures from the fact table
+FROM fact_ventas v
+JOIN dim_producto pr USING (producto_sk)             -- the dimensions the question needs
+JOIN dim_fecha f USING (fecha_id)
+GROUP BY pr.categoria, f.trimestre</pre>
+<p>Comprobación obligatoria: la tabla de hechos debe tener las mismas filas que su origen. Si una unión perdió o multiplicó filas, se ve ahí.</p>
+
+<h3>La granularidad decide qué se puede preguntar</h3>
+<p>Resumir los hechos por día y producto los redujo de 241 500 a 21 900 filas, once veces menos. Sigue respondiendo por categoría. Por canal o por cliente, <b>ya no puede</b>: lo que se resume no se recupera. Regla clásica: guardar los hechos en la granularidad más fina disponible y resumir encima.</p>
+
+<h3>Cuando una dimensión cambia</h3>
+<p>El cliente que más compra se muda de Manta a Cuenca el 1 de julio. ¿De qué ciudad son sus compras de marzo?</p>
+<table>
+  <tr><th>Estrategia</th><th>Qué hace</th><th>Ventas de Manta, enero a junio</th></tr>
+  <tr><td>Original</td><td></td><td>616 712,39</td></tr>
+  <tr><td><b>Tipo 1:</b> sobrescribir</td><td>Cambia la ciudad en la dimensión. Simple.</td><td>505 372,51: su historia se mudó con él</td></tr>
+  <tr><td><b>Tipo 2:</b> guardar versiones</td><td>Cierra la fila vieja con fecha de fin y añade una nueva.</td><td>616 712,39: la historia se conserva</td></tr>
+</table>
+<p>Tipo 1 para corregir errores; tipo 2 para todo lo que deba poder auditarse en el tiempo.</p>
+<details><summary>¿Y si guardo todo en una sola tabla ancha?</summary><p>Es una alternativa real y muy usada en motores columnares: evita las uniones. El costo: cambiar un atributo obliga a reescribir muchas filas y las definiciones se repiten. Muchas arquitecturas usan el modelo estrella como fuente de verdad y construyen encima tablas anchas para tableros concretos.</p></details>
+
+<p class="chapter" id="bolsillo">Para tener a mano</p>
+<h2>Fórmulas de bolsillo</h2>
+<div class="formula">Transformación = describe (0 trabajo)      Acción = ejecuta (todo el trabajo)
+
+Estrecha: filter, select, withColumn        → sin Exchange
+Ancha:    groupBy, join, orderBy, distinct  → con Exchange (shuffle)
+
+tiempo del trabajo ≈ tiempo de la partición más grande
+
+Lakehouse = archivos abiertos + registro de transacciones
+
+filas de hechos = filas del origen          (comprobar después de cada unión)
+
+Pregunta de negocio = hechos + dimensiones necesarias + GROUP BY</div>
+
+<p class="chapter" id="glosario">Vocabulario</p>
+<h2>Glosario</h2>
+<dl class="glos">
+  <dt>Driver</dt><dd>Proceso que arma el plan y reparte las tareas.</dd>
+  <dt>Ejecutor</dt><dd>Proceso que ejecuta tareas sobre particiones.</dd>
+  <dt>Partición (Spark)</dt><dd>Trozo de las filas de un DataFrame.</dd>
+  <dt>DataFrame</dt><dd>Tabla repartida en particiones.</dd>
+  <dt>Transformación / acción</dt><dd>Operación que describe un resultado / operación que lo ejecuta.</dd>
+  <dt>Evaluación perezosa</dt><dd>No calcular nada hasta que una acción lo pida.</dd>
+  <dt>Catalyst</dt><dd>El optimizador de consultas de Spark.</dd>
+  <dt>Shuffle</dt><dd>Redistribución de filas entre particiones. En el plan: <code>Exchange</code>.</dd>
+  <dt>Broadcast</dt><dd>Copiar una tabla pequeña a todos los ejecutores para unir sin barajar.</dd>
+  <dt>Sesgo (<em>skew</em>)</dt><dd>Particiones de tamaño muy desigual porque una clave concentra muchas filas.</dd>
+  <dt>AQE</dt><dd>Ejecución adaptativa: Spark ajusta el plan mientras corre.</dd>
+  <dt>Almacén de datos</dt><dd>Sistema que guarda tablas con el esquema impuesto al escribir.</dd>
+  <dt>Lago de datos</dt><dd>Almacenamiento de archivos con el esquema impuesto al leer.</dd>
+  <dt>Lakehouse</dt><dd>Lago con formato de tabla: transacciones y versiones sobre archivos abiertos.</dd>
+  <dt>Formato de tabla</dt><dd>Capa de metadatos que define qué archivos forman una tabla (Delta Lake, Iceberg, Hudi).</dd>
+  <dt>Viaje en el tiempo</dt><dd>Leer una versión anterior de la tabla.</dd>
+  <dt>Medallón</dt><dd>Organización del lago en capas bronce, plata y oro.</dd>
+  <dt>Hecho / dimensión</dt><dd>Lo que pasó y se mide / el contexto para filtrar y agrupar.</dd>
+  <dt>Granularidad</dt><dd>Lo que representa una fila de la tabla de hechos.</dd>
+  <dt>Clave sustituta</dt><dd>Identificador propio del modelo, independiente del sistema de origen.</dd>
+  <dt>Dimensión de cambio lento</dt><dd>Dimensión cuyos atributos cambian con el tiempo; tipo 1 sobrescribe, tipo 2 guarda versiones.</dd>
+</dl>
+
+<p class="chapter" id="listo">Cierre</p>
+<h2>¿Listo? Comprueba lo que aprendiste</h2>
+<div class="note"><p><b>La semana en un minuto.</b> Cuando los datos crecen, el trabajo se parte en particiones que varios ejecutores procesan a la vez. Spark anota lo que le pides, lo reordena y solo trabaja cuando hay una acción; lo que más le cuesta es mover filas entre particiones. Los datos viven en un lago organizado por capas, y un formato de tabla le da transacciones y versiones. Encima, el modelo estrella los organiza para las preguntas, y la granularidad decide cuáles se pueden hacer.</p></div>
+<details><summary>1. ¿Por qué un <code>join</code> sobre tres millones de filas «tarda» milisegundos al escribirlo?</summary><p>Porque es una transformación: solo se anotó. El trabajo ocurre cuando una acción pide el resultado.</p></details>
+<details><summary>2. ¿Cómo sabes, mirando un plan, si una consulta tiene shuffle?</summary><p>Buscando <code>Exchange</code>. Un <code>filter</code> y un <code>select</code> no lo tienen; un <code>groupBy</code>, sí.</p></details>
+<details><summary>3. Tu trabajo tarda mucho y siete de ocho tareas terminan enseguida. ¿Qué sospechas?</summary><p>Sesgo: una clave concentra muchas filas y su partición es mucho más grande. Conviene mirar la distribución de esa clave.</p></details>
+<details><summary>4. ¿Qué diferencia hay entre una carpeta de Parquet y una tabla Delta?</summary><p>El registro de transacciones. Con él hay escrituras completas o nulas, versiones, esquema vigilado y actualización de filas.</p></details>
+<details><summary>5. Te piden «ventas por canal» y solo tienes una tabla resumida por día y producto. ¿Qué respondes?</summary><p>Que no se puede: el canal se perdió al resumir. Hay que volver a la tabla de hechos en su granularidad original.</p></details>
+<details><summary>6. Un cliente cambia de segmento. ¿Tipo 1 o tipo 2?</summary><p>Depende de la pregunta: si los informes pasados deben seguir diciendo lo mismo, tipo 2. Si era un error de registro, tipo 1.</p></details>
+<div class="btns" style="margin-top:22px"><a class="btn teal" href="../quiz/?final">Hacer el quiz final</a><a class="btn alt" href="../">Volver a la semana</a></div>
+</main>
+
+<footer><div class="wrap"><p>Ingeniería y Arquitectura de Datos Modernas · UIDE / EIG Campus · Los datos de «Tiendas Killa» son ficticios.</p></div></footer>
+<script src="../../assets/hl.js"></script>
+</body>
+</html>

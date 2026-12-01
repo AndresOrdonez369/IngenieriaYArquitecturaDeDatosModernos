@@ -1,0 +1,259 @@
+{
+ "titulo": "Test Semana 2 · Procesamiento distribuido y arquitecturas analíticas",
+ "preguntas": [
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "En una aplicación de Spark, ¿qué hace el <em>driver</em>?",
+   "opciones": [
+    "Arma el plan, reparte las tareas y junta los resultados",
+    "Procesa las particiones más grandes del DataFrame",
+    "Guarda los datos intermedios en el disco local",
+    "Comprime los archivos Parquet antes de escribirlos al lago"
+   ],
+   "correcta": 0,
+   "retro": "Idea clave 1. El driver planifica y coordina; los ejecutores procesan las particiones."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Un DataFrame tiene 8 particiones y Spark dispone de 4 ejecutores libres. ¿Cuántas tareas crea un <code>filter</code> y cuántas corren a la vez como máximo?",
+   "opciones": [
+    "4 tareas; 4 a la vez",
+    "1 tarea; 1 a la vez",
+    "8 tareas; 4 a la vez",
+    "8 tareas; 8 a la vez"
+   ],
+   "correcta": 2,
+   "retro": "Una tarea por partición. Con 4 ejecutores, 4 corren en paralelo y las otras 4 esperan su turno."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "¿Cuál de estas operaciones es una <strong>acción</strong> en Spark?",
+   "opciones": [
+    "<code>filter</code>",
+    "<code>count</code>",
+    "<code>groupBy</code>",
+    "<code>withColumn</code>"
+   ],
+   "correcta": 1,
+   "retro": "Idea clave 2. <code>count</code> pide un resultado y dispara la ejecución; las otras tres solo describen."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Construir cuatro transformaciones sobre tres millones de filas tardó 96 ms y la acción final 1 666 ms. ¿Qué explica la diferencia?",
+   "opciones": [
+    "Las transformaciones usan un algoritmo más rápido que la acción",
+    "La acción tuvo que esperar a que la red se liberara",
+    "El resultado de las transformaciones ya estaba en caché",
+    "Las transformaciones solo describen; la acción hace el trabajo"
+   ],
+   "correcta": 3,
+   "retro": "Spark es perezoso: anota el pedido completo y solo trabaja cuando una acción lo pide."
+  },
+  {
+   "tipo": "tf",
+   "puntos": 2,
+   "enunciado": "Si se ejecutan dos acciones seguidas sobre el mismo DataFrame sin usar <code>cache()</code>, Spark reutiliza automáticamente el resultado de la primera.",
+   "correcta": false,
+   "retro": "Falso. Cada acción vuelve a ejecutar el plan completo. Para guardar un resultado intermedio hay que pedirlo con <code>cache()</code>."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Escribes una unión y después un filtro por fecha, pero en el plan físico el <code>Filter</code> aparece debajo de la unión, junto a la lectura. ¿Qué ocurrió?",
+   "opciones": [
+    "El plan se lee de arriba hacia abajo y el filtro va al final",
+    "El optimizador movió el filtro para unir menos filas",
+    "Spark ignoró el filtro",
+    "Spark ejecutó la consulta dos veces"
+   ],
+   "correcta": 1,
+   "retro": "Como Spark ve el trabajo completo antes de empezar, su optimizador (Catalyst) lo reordena. El plan se lee de abajo hacia arriba."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "¿Cuál de estas operaciones es una transformación <strong>estrecha</strong> (no necesita filas de otras particiones)?",
+   "opciones": [
+    "<code>groupBy</code>",
+    "<code>join</code> entre dos tablas grandes",
+    "<code>select</code>",
+    "<code>orderBy</code>"
+   ],
+   "correcta": 2,
+   "retro": "Elegir columnas se hace partición por partición. Las otras tres obligan a barajar filas."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "¿Qué indica la palabra <code>Exchange</code> en un plan físico de Spark?",
+   "opciones": [
+    "Que se intercambian filas entre particiones (shuffle)",
+    "Que se cambia el formato de los archivos de entrada",
+    "Que se cambió el esquema de la tabla durante la lectura",
+    "Que la tabla pequeña se copió a todos los ejecutores"
+   ],
+   "correcta": 0,
+   "retro": "Idea clave 3. Cada <code>Exchange</code> es un shuffle: lo más costoso del trabajo."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Un <code>groupBy</code> que produce 20 000 grupos tarda 175 ms con 8 particiones de shuffle y 6 092 ms con 2 000. ¿Por qué?",
+   "opciones": [
+    "Con 2 000 particiones se leen más datos desde el disco",
+    "Con 8 particiones se pierde precisión en la suma de los grupos",
+    "El número de particiones no afecta el tiempo: fue la red",
+    "Con 2 000 hay miles de tareas diminutas y pesa coordinarlas"
+   ],
+   "correcta": 3,
+   "retro": "Ni muy pocas ni demasiadas: el número de particiones debe corresponder al tamaño de los datos. La ejecución adaptativa ayuda a corregirlo."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Se unen 3 000 000 de pedidos con 20 000 clientes. ¿Por qué Spark suele elegir un <code>BroadcastHashJoin</code>?",
+   "opciones": [
+    "Porque ordena las dos tablas por la clave antes de unirlas",
+    "Porque comprime la tabla grande para enviarla por la red",
+    "Porque envía la pequeña a cada ejecutor y no baraja la grande",
+    "Porque Spark no admite otros tipos de unión con tablas grandes"
+   ],
+   "correcta": 2,
+   "retro": "Con broadcast, cada partición de pedidos se une localmente. Sin él, Spark baraja y ordena las dos tablas (<code>SortMergeJoin</code>)."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Siete de las ocho tareas de un trabajo terminan en segundos y la octava tarda minutos. ¿Cuál es la causa más probable?",
+   "opciones": [
+    "Falta de memoria en el driver al juntar los resultados",
+    "Sesgo: una clave concentra muchas filas en una partición",
+    "Hay demasiados ejecutores compitiendo por los mismos núcleos",
+    "El formato Parquet de los archivos es lento para leer"
+   ],
+   "correcta": 1,
+   "retro": "El trabajo tarda lo que tarde la partición más grande. Conviene revisar la distribución de la clave con un <code>groupBy().count()</code> ordenado."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "¿En qué se diferencian un almacén de datos y un lago de datos en el manejo del esquema?",
+   "opciones": [
+    "El almacén no tiene esquema",
+    "El lago lo impone al escribir; el almacén, al leer",
+    "Ninguno de los dos usa esquema",
+    "El almacén lo impone al escribir; el lago, al leer"
+   ],
+   "correcta": 3,
+   "retro": "Idea clave 4. Por eso un almacén siempre está listo para SQL y un lago acepta cualquier archivo."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Un proceso que reescribía diciembre en una carpeta de archivos Parquet se cayó a la mitad. ¿Qué ve quien consulta diciembre en ese momento?",
+   "opciones": [
+    "Solo una parte de las filas, sin ningún aviso",
+    "Un error de lectura que impide abrir la carpeta",
+    "Los datos anteriores intactos, como si nada hubiera pasado",
+    "Las filas duplicadas entre la versión vieja y la nueva"
+   ],
+   "correcta": 0,
+   "retro": "Una carpeta de archivos no tiene transacciones: el lector toma lo que encuentre. En el NB04, la mitad de diciembre."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "¿Qué añade un formato de tabla como Delta Lake a una carpeta de archivos Parquet?",
+   "opciones": [
+    "Una compresión más fuerte que la de Parquet estándar",
+    "La conversión automática de los datos a CSV para poder leerlos",
+    "Un registro de qué archivos forman la tabla en cada versión",
+    "Un clúster propio para procesar la tabla en paralelo"
+   ],
+   "correcta": 2,
+   "retro": "Con el registro hay escrituras completas o nulas, versiones, esquema vigilado y actualización de filas. Lago + formato de tabla = lakehouse."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Un informe publicado el lunes daba un número y hoy la tabla Delta da otro porque llegó un lote tarde. ¿Cómo se reproduce el número del lunes?",
+   "opciones": [
+    "Volviendo a cargar los archivos del lunes desde la fuente",
+    "Leyendo la versión anterior de la tabla (viaje en el tiempo)",
+    "Borrando el lote que llegó tarde y recalculando el número",
+    "No es posible: el número del lunes se perdió al actualizar la tabla"
+   ],
+   "correcta": 1,
+   "retro": "Cada escritura crea una versión. <code>DeltaTable(ruta, version=0)</code> o <code>versionAsOf</code> en Spark."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "En la arquitectura medallón, ¿qué capa contiene el dato limpio, sin repetidos y con tipos, pero todavía no modelado para el negocio?",
+   "opciones": [
+    "Bronce",
+    "Oro",
+    "Ninguna",
+    "Plata"
+   ],
+   "correcta": 3,
+   "retro": "Bronce es el crudo tal como llegó; plata, el limpio; oro, el modelado para las preguntas del negocio."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "En un modelo estrella de ventas, ¿qué columnas van en la tabla de hechos?",
+   "opciones": [
+    "Las medidas (cantidad, total) y las claves de las dimensiones",
+    "El nombre, la ciudad y el correo electrónico de cada cliente que compró",
+    "La categoría y el precio de lista de cada producto vendido",
+    "El día de la semana, el mes y el trimestre de cada venta"
+   ],
+   "correcta": 0,
+   "retro": "Idea clave 5. Los hechos guardan lo que pasó y se mide; el contexto descriptivo va en las dimensiones."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "La tabla de hechos se resume por día y producto. ¿Cuál de estas preguntas deja de poder responderse?",
+   "opciones": [
+    "Ventas por mes",
+    "Ventas por categoría",
+    "Ventas por canal",
+    "Ventas del año"
+   ],
+   "correcta": 2,
+   "retro": "El canal no está en la tabla resumida: lo que se resume no se recupera. Por eso los hechos se guardan en la granularidad más fina disponible."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Un cliente se muda de ciudad y se quiere que los informes del semestre pasado sigan atribuyendo sus compras a la ciudad anterior. ¿Qué tratamiento de la dimensión corresponde?",
+   "opciones": [
+    "Tipo 1: sobrescribir la ciudad con el valor nuevo",
+    "Borrar al cliente y crearlo de nuevo con otra clave",
+    "No cambiar nada en la dimensión hasta fin de año",
+    "Tipo 2: una versión nueva con fechas de vigencia"
+   ],
+   "correcta": 3,
+   "retro": "El tipo 2 conserva la historia: cada venta se une con la versión vigente ese día. El tipo 1 movería toda su historia a la ciudad nueva."
+  },
+  {
+   "tipo": "mc",
+   "puntos": 2,
+   "enunciado": "Después de construir la tabla de hechos con uniones a las dimensiones, tiene más filas que la tabla de origen. ¿Qué es lo más probable?",
+   "opciones": [
+    "Es normal: las uniones con dimensiones siempre añaden filas",
+    "Una dimensión tiene claves repetidas y cada hecho se multiplicó",
+    "El formato Delta duplica las filas al escribir la tabla",
+    "Faltan particiones en la tabla de hechos para repartir las filas"
+   ],
+   "correcta": 1,
+   "retro": "Si la clave de una dimensión no es única, cada fila de hechos se une con varias. El número crece sin ningún error: hay que cuadrar filas después de cada unión."
+  }
+ ]
+}

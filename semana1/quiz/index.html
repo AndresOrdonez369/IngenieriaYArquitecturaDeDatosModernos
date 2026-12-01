@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz · Semana 1 · Ingeniería y Arquitectura de Datos Modernas</title>
+<link rel="stylesheet" href="../../assets/quiz.css">
+</head>
+<body>
+<nav class="topbar"><div class="wrap">
+  <a class="brand" href="../../">Datos <span>Modernos</span></a>
+  <a class="tab" href="../">← Semana 1</a>
+  <a class="tab" href="?pre">Pre-quiz</a>
+  <a class="tab" href="?final">Quiz final</a>
+</div></nav>
+<main id="quiz"></main>
+<script>
+window.QUIZ = {
+  semana: 1,
+  pre: [
+    { idea: 1, q: 'La tabla <code>pedidos</code> tiene 1 000 filas de 5 ciudades. ¿Cuántas filas devuelve <code>SELECT ciudad, sum(total) OVER (PARTITION BY ciudad) FROM pedidos</code>?',
+      o: ['1 000', '5', '1', 'Da error: falta el GROUP BY'], a: 0,
+      ex: ['Una función ventana no junta filas: devuelve las 1 000, cada una con el total de su ciudad.', 'Cinco filas sería el resultado de un <code>GROUP BY ciudad</code>, que sí resume.', 'Una sola fila saldría de un <code>sum(total)</code> sin grupos ni ventana.', 'Con <code>OVER</code> no hace falta <code>GROUP BY</code>: la ventana define los grupos con <code>PARTITION BY</code>.'] },
+    { idea: 2, q: '¿Qué es una CTE (<code>WITH nombre AS (…)</code>)?',
+      o: ['Una tabla permanente que queda guardada', 'Un resultado intermedio con nombre, dentro de una consulta', 'Un índice para acelerar búsquedas', 'Una función de agregación'], a: 1,
+      ex: ['No queda guardada: existe solo mientras se ejecuta esa consulta.', 'Le pones nombre a un paso y lo usas después como si fuera una tabla.', 'Un índice es una estructura física de la base; una CTE es solo una forma de escribir la consulta.', 'Las funciones de agregación son <code>sum</code>, <code>avg</code>, <code>count</code>…'] },
+    { idea: 3, q: 'Una consulta usa 3 de las 50 columnas de una tabla enorme. ¿En qué formato de archivo el motor lee menos datos?',
+      o: ['CSV', 'JSON', 'Parquet', 'Da igual: siempre se lee todo'], a: 2,
+      ex: ['CSV guarda fila por fila: para llegar a 3 columnas hay que pasar por las 50.', 'JSON también guarda registro por registro, y además repite los nombres de los campos.', 'Parquet guarda columna por columna: se leen solo las 3 que pide la consulta.', 'No da igual: el formato decide cuánto hay que leer, y leer es lo que más tiempo toma.'] },
+    { idea: 4, q: 'En un proceso <b>ELT</b>, ¿dónde ocurre la transformación?',
+      o: ['En el sistema de origen', 'En un servidor intermedio, antes de cargar', 'Dentro del destino, después de cargar el dato crudo', 'En el tablero que consulta los datos'], a: 2,
+      ex: ['La fuente solo entrega los datos; no se le pide que los limpie.', 'Eso es ETL: transformar antes de cargar.', 'E-L-T: se extrae, se carga crudo y se transforma adentro, normalmente con SQL.', 'Transformar en el tablero es justo lo que un pipeline quiere evitar.'] },
+    { idea: 5, q: 'Que un pipeline sea <b>idempotente</b> significa que…',
+      o: ['nunca falla', 'ejecutarlo dos veces deja el mismo resultado que ejecutarlo una', 'procesa los datos en paralelo', 'se ejecuta solo, sin intervención'], a: 1,
+      ex: ['Puede fallar. Lo que garantiza es que volver a ejecutarlo es seguro.', 'Como el botón del ascensor: pulsarlo cinco veces no llama cinco ascensores.', 'Eso es procesamiento distribuido, el tema de la Semana 2.', 'Eso es estar automatizado u orquestado, que es otra propiedad.'] },
+    { q: '¿Cuál de estas es una pregunta típicamente <b>analítica</b> (OLAP)?',
+      o: ['Registrar el pedido 48 213', 'Consultar el saldo del cliente 77', 'Ventas por mes y por canal de los últimos dos años', 'Cambiar la dirección de un cliente'], a: 2,
+      ex: ['Registrar una venta es una operación transaccional: una fila, muy rápido.', 'Buscar un cliente concreto también es transaccional.', 'Mira muchas filas a la vez para resumirlas: eso es analítica.', 'Actualizar un registro es transaccional.'] },
+    { q: 'Un pedido tiene un <code>cliente_id</code> que no existe en la tabla <code>clientes</code>. ¿Qué chequeo de calidad lo detecta?',
+      o: ['Unicidad', 'Completitud', 'Integridad referencial', 'Frescura'], a: 2,
+      ex: ['Unicidad detecta filas o claves repetidas.', 'Completitud detecta valores vacíos; aquí el valor existe, pero no apunta a nadie.', 'Verifica que la clave exista en la otra tabla.', 'Frescura mide si los datos llegaron a tiempo.'] },
+    { q: 'En un pipeline orquestado, la tarea B depende de la tarea A. Si A falla definitivamente, ¿qué pasa con B?',
+      o: ['Se ejecuta con los datos de ayer', 'Se omite', 'Se ejecuta primero', 'Se reintenta hasta que funcione'], a: 1,
+      ex: ['Un orquestador no sustituye datos por su cuenta.', 'Lo que depende de una tarea fallida no corre: así no se cargan datos incompletos.', 'B necesita el resultado de A; no puede ir antes.', 'La que se reintenta es A. B ni siquiera empieza.'] },
+  ],
+  final: [
+    { idea: 1, q: 'Calculas la variación mensual de ventas <b>por ciudad</b> con <code>lag(ventas) OVER (ORDER BY mes)</code> y olvidas el <code>PARTITION BY ciudad</code>. ¿Qué ocurre?',
+      o: ['Da un error de sintaxis', 'Devuelve una fila por ciudad', 'Compara cada fila con la anterior aunque sea de otra ciudad, sin avisar', 'Todas las variaciones salen vacías'], a: 2,
+      ex: ['La consulta es válida: por eso es peligroso.', 'Una ventana nunca reduce el número de filas.', 'Sin partición hay una sola ventana para toda la tabla. Sale un número, y está mal.', 'Solo la primera fila de toda la tabla queda vacía.'] },
+    { idea: 1, q: 'Para obtener los 3 productos más vendidos de cada ciudad se calcula <code>row_number()</code> en una CTE y se filtra afuera. ¿Por qué no se escribe <code>WHERE row_number() OVER (…) &lt;= 3</code> directamente?',
+      o: ['Porque <code>row_number</code> no acepta comparaciones', 'Porque el <code>WHERE</code> se evalúa antes que las funciones ventana', 'Porque sería más lento', 'Porque <code>row_number</code> solo funciona con <code>GROUP BY</code>'], a: 1,
+      ex: ['El valor es un número normal y se compara sin problema, pero en otro paso.', 'Primero se filtran las filas y después se calculan las ventanas; al llegar al <code>WHERE</code> el puesto aún no existe.', 'No es un asunto de velocidad: directamente no está permitido.', 'Las ventanas no necesitan <code>GROUP BY</code>.'] },
+    { idea: 2, q: 'Una consulta con subconsultas anidadas y la misma consulta con CTE devuelven lo mismo. ¿Cuál es la ventaja segura de la versión con CTE?',
+      o: ['Siempre es más rápida', 'Usa menos memoria', 'Cada paso tiene nombre, se prueba solo y se define una sola vez', 'Guarda los resultados intermedios en disco'], a: 2,
+      ex: ['No siempre: un motor moderno suele llegar a un plan parecido. Hay que medir.', 'No hay garantía de eso.', 'La ganancia es de lectura y mantenimiento: la lógica vive en un solo lugar.', 'Una CTE no guarda nada: existe solo durante la consulta.'] },
+    { idea: 3, q: 'En el plan, la lectura del Parquet muestra <code>Projections: canal, total</code> y <code>Filters: fecha &gt;= 2025-12-01</code>. ¿Qué significa?',
+      o: ['Leyó todo el archivo y filtró al final', 'Leyó solo esas columnas y aplicó el filtro durante la lectura', 'Creó un índice sobre <code>fecha</code>', 'Ordenó el archivo por <code>canal</code>'], a: 1,
+      ex: ['Si el filtro estuviera al final aparecería en una caja superior del plan, no en la lectura.', 'Menos columnas y menos filas desde el primer paso: eso es leer menos.', 'El plan describe una lectura; no se creó ninguna estructura.', 'El ordenamiento aparece arriba, como último paso.'] },
+    { idea: 3, q: 'Alguien propone particionar la tabla de un millón de pedidos por <code>pedido_id</code>. ¿Qué pasaría?',
+      o: ['Las consultas por fecha serían mucho más rápidas', 'Se crearía un millón de carpetas con archivos diminutos', 'El archivo pesaría la mitad', 'Nada: es equivalente a particionar por mes'], a: 1,
+      ex: ['Un filtro por fecha no podría descartar ninguna carpeta.', 'Es el problema de los archivos pequeños: abrir tantos archivos cuesta más que leerlos.', 'El particionado no comprime los datos.', 'Por mes son 24 carpetas útiles para filtrar; por identificador es una por fila.'] },
+    { idea: 4, q: 'Descubres que una regla de limpieza estuvo mal durante tres meses. ¿Qué ventaja da haber trabajado en <b>ELT</b>?',
+      o: ['El error no pudo haber ocurrido', 'El dato crudo está guardado y se puede volver a transformar sin pedirle nada a la fuente', 'Los datos transformados se corrigen solos', 'No hace falta volver a ejecutar nada'], a: 1,
+      ex: ['ELT no evita errores de lógica.', 'Como el crudo quedó en el destino, se corrige la regla y se vuelve a transformar.', 'Nada se corrige solo: hay que volver a ejecutar la transformación.', 'Sí hay que ejecutar de nuevo; lo que no hace falta es volver a extraer.'] },
+    { idea: 5, q: 'Una carga hecha con <code>INSERT</code> simple se ejecuta dos veces por error. ¿Qué pasa?',
+      o: ['El motor detecta las filas repetidas y las descarta', 'La segunda ejecución falla con un error', 'Las filas se duplican y no aparece ningún error', 'La tabla queda vacía'], a: 2,
+      ex: ['Sin una clave declarada, el motor no sabe que son las mismas filas.', 'Solo fallaría si la tabla tuviera una clave primaria; un <code>INSERT</code> ingenuo no la tiene.', 'En el NB02 las ventas del día pasaron de 163 389,84 a 326 779,68 sin un solo aviso.', 'Un <code>INSERT</code> solo añade.'] },
+    { idea: 5, q: 'El orquestador reintenta una tarea que falló. ¿Cuándo es seguro ese reintento?',
+      o: ['Siempre', 'Cuando la tarea es idempotente', 'Cuando la tarea es rápida', 'Nunca: hay que avisar a una persona'], a: 1,
+      ex: ['Si la tarea falló a la mitad y no es idempotente, el reintento duplica lo ya hecho.', 'Si repetirla deja el mismo resultado, reintentar no puede dañar nada.', 'La velocidad no tiene que ver con la seguridad del reintento.', 'Los reintentos existen justamente para los fallos pasajeros, sin despertar a nadie.'] },
+    { q: 'Entran 15 300 filas al pipeline. Hay 300 repetidas y 400 rechazadas. ¿Cuántas deben llegar a la tabla limpia para que la cuenta cierre?',
+      o: ['15 300', '15 000', '14 900', '14 600'], a: 3,
+      ex: ['Eso ignora las repetidas y las rechazadas.', 'Quita las 300 repetidas pero olvida las 400 rechazadas.', 'Quita las rechazadas pero olvida las repetidas.', '15 300 − 300 − 400 = 14 600. Si no cierra, el pipeline pierde filas en silencio.'] },
+    { q: 'Llega un lote tarde con 200 pedidos nuevos y 100 correcciones de pedidos ya cargados. Con una carga por clave (upsert), ¿qué ocurre?',
+      o: ['Se insertan 300 filas nuevas', 'Se rechaza todo el lote por llegar tarde', 'Se insertan las nuevas y se actualizan las que ya existían', 'Se borra el día completo y queda solo el lote'], a: 2,
+      ex: ['Insertar las correcciones como nuevas duplicaría esos pedidos.', 'Llegar tarde no es un motivo de rechazo: es la realidad de los datos.', 'La clave decide: si el pedido existe se actualiza; si no, se inserta.', 'Se perderían los pedidos del día que no vienen en el lote.'] },
+  ],
+};
+</script>
+<script src="../../assets/quiz.js"></script>
+</body>
+</html>

@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guía de estudio · Semana 1 · ¿De dónde sale el número?</title>
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<nav class="topbar"><div class="wrap">
+  <a class="brand" href="../../">Datos <span>Modernos</span></a>
+  <a class="tab" href="../">← Semana 1</a>
+  <a class="tab" href="../slides/">Slides</a>
+  <a class="tab on" href="./">Guía</a>
+</div></nav>
+
+<main class="wrap guide" style="padding-top:44px;padding-bottom:40px">
+<p class="kicker">Guía de estudio · Semana 1</p>
+<h1>¿De dónde sale el número?</h1>
+<p class="lead">SQL avanzado y tu primer pipeline de datos, explicados paso a paso y con ejemplos que se pueden resolver a mano.</p>
+
+<div class="card" style="margin:26px 0">
+  <h3>Cómo usar esta guía</h3>
+  <ol class="how" style="margin:0">
+    <li><b>Lee</b> un capítulo completo, sin saltar la sección «Primero, la necesidad».</li>
+    <li><b>Practica</b> el ejemplo con números en papel antes de mirar el resultado.</li>
+    <li><b>Lee el código</b> y compáralo con el del notebook de ese tema.</li>
+    <li><b>Comprueba</b> con las preguntas del final y con el quiz.</li>
+  </ol>
+</div>
+
+<h3>Contenido</h3>
+<ol class="toc">
+  <li><a href="#bases">Antes de empezar: las bases que vamos a usar</a></li>
+  <li><a href="#c1">Capítulo 1 · Consultas por pasos: la CTE</a></li>
+  <li><a href="#c2">Capítulo 2 · Funciones ventana</a></li>
+  <li><a href="#c3">Capítulo 3 · Optimizar es leer menos</a></li>
+  <li><a href="#c4">Capítulo 4 · ETL y ELT</a></li>
+  <li><a href="#c5">Capítulo 5 · Calidad e idempotencia</a></li>
+  <li><a href="#c6">Capítulo 6 · Automatizar y orquestar</a></li>
+  <li><a href="#bolsillo">Fórmulas de bolsillo</a></li>
+  <li><a href="#glosario">Glosario</a></li>
+  <li><a href="#listo">¿Listo? Comprueba lo que aprendiste</a></li>
+</ol>
+
+<!-- ===================== BASES ===================== -->
+<p class="chapter" id="bases">Antes de empezar</p>
+<h2>Las bases que vamos a usar</h2>
+<p>No hace falta ser experto en SQL para esta semana, pero sí tener claras cuatro ideas.</p>
+
+<h3>1. Una tabla, una fila, una granularidad</h3>
+<p>Una tabla es una lista de filas con las mismas columnas. Lo primero que se pregunta de cualquier tabla es <b>qué representa una fila</b>. A eso se le llama <b>granularidad</b>. En <code>pedidos</code>, una fila es una línea de venta: un cliente compró cierta cantidad de un producto en un momento.</p>
+<table class="mini">
+  <tr><th>pedido</th><th>ciudad</th><th>total</th></tr>
+  <tr><td>1</td><td>Quito</td><td>20</td></tr><tr><td>2</td><td>Quito</td><td>35</td></tr><tr><td>3</td><td>Cuenca</td><td>10</td></tr><tr><td>4</td><td>Quito</td><td>15</td></tr>
+  <tr><td>5</td><td>Manta</td><td>40</td></tr><tr><td>6</td><td>Cuenca</td><td>30</td></tr><tr><td>7</td><td>Manta</td><td>5</td></tr><tr><td>8</td><td>Quito</td><td>30</td></tr>
+</table>
+<p class="small muted">Esta tabla de ocho pedidos es la que usamos en toda la guía.</p>
+
+<h3>2. El orden en que el motor lee una consulta</h3>
+<p>Una consulta se escribe en un orden y se ejecuta en otro. Recordarlo evita muchos errores:</p>
+<div class="formula">FROM / JOIN  →  WHERE  →  GROUP BY  →  HAVING  →  funciones ventana  →  SELECT  →  ORDER BY  →  LIMIT</div>
+<p>Por eso no se puede usar en el <code>WHERE</code> una columna calculada con una ventana: cuando se evalúa el <code>WHERE</code>, la ventana todavía no existe.</p>
+
+<h3>3. <code>GROUP BY</code> resume</h3>
+<pre class="sql">SELECT ciudad, sum(total) AS total
+FROM pedidos
+GROUP BY ciudad</pre>
+<table class="mini"><tr><th>ciudad</th><th>total</th></tr><tr><td>Quito</td><td>100</td></tr><tr><td>Cuenca</td><td>40</td></tr><tr><td>Manta</td><td>45</td></tr></table>
+<p>Ocho filas se convirtieron en tres. Todo lo que aparece en el <code>SELECT</code> debe estar en el <code>GROUP BY</code> o dentro de una función de agregación (<code>sum</code>, <code>avg</code>, <code>count</code>, <code>min</code>, <code>max</code>).</p>
+
+<h3>4. <code>JOIN</code> une tablas por una clave</h3>
+<p>Una <b>clave</b> es la columna que identifica una fila (<code>cliente_id</code> en <code>clientes</code>). Un <code>JOIN</code> empareja las filas de dos tablas que comparten el valor de la clave. Si la clave se repite en ambas tablas, las filas se multiplican: después de cada <code>JOIN</code>, cuenta las filas.</p>
+
+<!-- ===================== C1 ===================== -->
+<p class="chapter" id="c1">Capítulo 1 · Idea clave 2</p>
+<h2>Consultas por pasos: la CTE</h2>
+
+<h3>Primero, la necesidad</h3>
+<p>Pregunta de negocio: <b>¿cuántos clientes gastan más que el promedio de su propia ciudad?</b> No se responde en un paso. Hay que saber cuánto gastó cada cliente, después el promedio de cada ciudad, y al final comparar. Con subconsultas anidadas la consulta funciona, pero se lee de adentro hacia afuera y la misma lógica aparece escrita dos veces.</p>
+
+<h3>Idea clave</h3>
+<div class="note"><p><b>Una CTE es un resultado intermedio con nombre.</b> <code>WITH nombre AS (consulta)</code> y después se usa como si fuera una tabla. Existe solo mientras corre esa consulta.</p></div>
+<p>Es como una receta: «primero prepara la salsa; luego úsala». Nadie escribe la receta de la salsa en medio de cada frase.</p>
+
+<h3>En forma general</h3>
+<div class="formula">WITH paso_1 AS ( SELECT ... ),
+     paso_2 AS ( SELECT ... FROM paso_1 )
+SELECT ... FROM paso_2</div>
+
+<h3>En SQL</h3>
+<pre class="sql">WITH gasto_cliente AS (            -- paso 1: gasto de cada cliente
+    SELECT c.cliente_id, c.ciudad, sum(p.total) AS gasto
+    FROM pedidos p JOIN clientes c USING (cliente_id)
+    GROUP BY c.cliente_id, c.ciudad
+),
+promedio_ciudad AS (               -- paso 2: promedio por ciudad
+    SELECT ciudad, avg(gasto) AS gasto_promedio
+    FROM gasto_cliente
+    GROUP BY ciudad
+)
+SELECT count(*)                    -- paso 3: comparar
+FROM gasto_cliente g
+JOIN promedio_ciudad pc USING (ciudad)
+WHERE g.gasto > pc.gasto_promedio</pre>
+<p><b>Resultado en el NB01:</b> 4 154 de 20 000 clientes, el 20,8 %. Mucho menos de la mitad, porque unos pocos clientes compran muchísimo y suben el promedio. La media no es la mediana.</p>
+
+<h3>Tres ventajas, y una que no es</h3>
+<ul>
+  <li>Se lee de arriba hacia abajo.</li>
+  <li>Cada paso se puede probar solo: <code>SELECT * FROM gasto_cliente LIMIT 5</code>.</li>
+  <li>Cada definición se escribe una sola vez: si cambia qué es «gasto», se corrige en un lugar.</li>
+  <li><b>No</b> es una garantía de velocidad. Un motor moderno suele llegar al mismo plan con las dos formas de escribirla. Para saber cuál es más rápida hay que medir.</li>
+</ul>
+
+<!-- ===================== C2 ===================== -->
+<p class="chapter" id="c2">Capítulo 2 · Idea clave 1</p>
+<h2>Funciones ventana</h2>
+
+<h3>Primero, la necesidad</h3>
+<p>Estas tres preguntas tienen algo en común: necesitan el <b>detalle</b> y, al mismo tiempo, un cálculo sobre <b>otras filas</b>.</p>
+<ul>
+  <li>Los tres productos más vendidos de <em>cada</em> ciudad.</li>
+  <li>Cuánto creció <em>cada</em> mes respecto al anterior.</li>
+  <li>Cada cuánto vuelve a comprar <em>cada</em> cliente.</li>
+</ul>
+<p><code>GROUP BY</code> no sirve porque colapsa las filas. <code>LIMIT 3</code> tampoco: devuelve tres filas en total, no tres por ciudad.</p>
+
+<h3>Idea clave</h3>
+<div class="note"><p><b>Una función ventana calcula un valor para cada fila mirando a sus vecinas, sin juntarlas.</b> El número de filas no cambia.</p></div>
+<p>Una carrera con varias categorías: todos corren y nadie desaparece; a cada corredor se le anota en el dorsal su puesto dentro de su categoría.</p>
+
+<h3>En forma general</h3>
+<div class="formula">funcion() OVER ( PARTITION BY grupo
+                 ORDER BY orden
+                 ROWS BETWEEN inicio AND fin )</div>
+<table>
+  <tr><th>Pieza</th><th>Qué decide</th><th>Si falta</th></tr>
+  <tr><td><code>PARTITION BY</code></td><td>Los grupos. El cálculo vuelve a empezar en cada uno.</td><td>Toda la tabla es un solo grupo.</td></tr>
+  <tr><td><code>ORDER BY</code></td><td>El orden dentro del grupo: quién es «la anterior».</td><td>No hay «anterior» ni «acumulado».</td></tr>
+  <tr><td><code>ROWS BETWEEN</code></td><td>El marco: qué vecinas entran en el cálculo.</td><td>Con <code>ORDER BY</code>, desde el inicio del grupo hasta la fila actual.</td></tr>
+</table>
+
+<h3>Ejemplo con números</h3>
+<p>La misma tabla de ocho pedidos, con el total de su ciudad en cada fila:</p>
+<pre class="sql">SELECT pedido, ciudad, total,
+       sum(total) OVER (PARTITION BY ciudad) AS total_ciudad
+FROM pedidos</pre>
+<table class="mini">
+  <tr><th>pedido</th><th>ciudad</th><th>total</th><th>total_ciudad</th></tr>
+  <tr><td>1</td><td>Quito</td><td>20</td><td class="hl">100</td></tr><tr><td>2</td><td>Quito</td><td>35</td><td class="hl">100</td></tr>
+  <tr><td>3</td><td>Cuenca</td><td>10</td><td class="hl">40</td></tr><tr><td>4</td><td>Quito</td><td>15</td><td class="hl">100</td></tr>
+  <tr><td>5</td><td>Manta</td><td>40</td><td class="hl">45</td></tr><tr><td>6</td><td>Cuenca</td><td>30</td><td class="hl">40</td></tr>
+  <tr><td>7</td><td>Manta</td><td>5</td><td class="hl">45</td></tr><tr><td>8</td><td>Quito</td><td>30</td><td class="hl">100</td></tr>
+</table>
+<p>Siguen las ocho filas. Ahora se puede calcular, fila por fila, qué porcentaje de las ventas de su ciudad representa cada pedido: <code>total / total_ciudad</code>.</p>
+
+<h3>Las funciones que más se usan</h3>
+<p>Ventas mensuales de dos ciudades. Completa las columnas en papel antes de mirar.</p>
+<table class="mini">
+  <tr><th>ciudad</th><th>mes</th><th>ventas</th><th>row_number (ventas desc)</th><th>lag(ventas)</th><th>acumulado</th><th>media móvil (2)</th></tr>
+  <tr><td>Cuenca</td><td>ene</td><td>40</td><td>4</td><td>NULL</td><td>40</td><td>40</td></tr>
+  <tr><td>Cuenca</td><td>feb</td><td>55</td><td>2</td><td>40</td><td>95</td><td>47,5</td></tr>
+  <tr><td>Cuenca</td><td>mar</td><td>50</td><td>3</td><td>55</td><td>145</td><td>52,5</td></tr>
+  <tr><td>Cuenca</td><td>abr</td><td>70</td><td>1</td><td>50</td><td>215</td><td>60</td></tr>
+  <tr><td>Quito</td><td>ene</td><td>100</td><td>3</td><td>NULL</td><td>100</td><td>100</td></tr>
+  <tr><td>Quito</td><td>feb</td><td>90</td><td>4</td><td>100</td><td>190</td><td>95</td></tr>
+  <tr><td>Quito</td><td>mar</td><td>120</td><td>2</td><td>90</td><td>310</td><td>105</td></tr>
+  <tr><td>Quito</td><td>abr</td><td>150</td><td>1</td><td>120</td><td>460</td><td>135</td></tr>
+</table>
+<p>Todas tienen <code>PARTITION BY ciudad</code>: por eso en enero de Quito el acumulado vuelve a empezar y el <code>lag</code> es <code>NULL</code>. En las <a href="../slides/#9">slides</a> puedes ver cada ventana moverse fila por fila.</p>
+<table>
+  <tr><th>Función</th><th>Para qué</th></tr>
+  <tr><td><code>row_number()</code></td><td>Numerar sin repetir: top N por grupo, deduplicar, último estado.</td></tr>
+  <tr><td><code>rank()</code> / <code>dense_rank()</code></td><td>Puestos con empates: 1, 2, 2, 4 y 1, 2, 2, 3.</td></tr>
+  <tr><td><code>lag()</code> / <code>lead()</code></td><td>Traer el valor de la fila anterior o siguiente: variaciones, tiempo entre eventos.</td></tr>
+  <tr><td><code>sum()</code>, <code>avg()</code> con marco</td><td>Acumulados y medias móviles.</td></tr>
+</table>
+
+<h3>Tres patrones para memorizar</h3>
+<pre class="sql">-- 1. Top 3 por grupo: calcular el puesto en una CTE y filtrar afuera
+WITH o AS (
+    SELECT *, row_number() OVER (PARTITION BY ciudad ORDER BY ventas DESC) AS puesto
+    FROM ventas_producto
+)
+SELECT * FROM o WHERE puesto <= 3
+
+-- 2. Variación contra el periodo anterior
+SELECT mes, ventas, ventas / lag(ventas) OVER (ORDER BY mes) - 1 AS variacion
+FROM ventas_mes
+
+-- 3. Quedarse con la fila más reciente de cada grupo (también sirve para deduplicar)
+WITH o AS (
+    SELECT *, row_number() OVER (PARTITION BY cliente_id ORDER BY fecha DESC) AS n
+    FROM pedidos
+)
+SELECT * FROM o WHERE n = 1</pre>
+
+<div class="note red"><p><b>Dos errores que no dan error.</b> Olvidar <code>PARTITION BY</code>: el primer mes de una ciudad se compara con el último de otra. Confiar en los primeros valores de una media móvil: el primer día de una «media de 7 días» promedia un solo día, y el motor no avisa.</p></div>
+
+<h3>Practica</h3>
+<details><summary>Con la tabla de ocho pedidos: ¿qué devuelve <code>row_number() OVER (PARTITION BY ciudad ORDER BY total DESC)</code> para el pedido 4?</summary><p>Los pedidos de Quito ordenados de mayor a menor total son: 35 (pedido 2), 30 (pedido 8), 20 (pedido 1) y 15 (pedido 4). El pedido 4 recibe el <b>4</b>.</p></details>
+<details><summary>¿Cuántas filas devuelve un top 2 por ciudad sobre esa tabla?</summary><p>Hay tres ciudades y todas tienen al menos dos pedidos: <b>6 filas</b>.</p></details>
+
+<!-- ===================== C3 ===================== -->
+<p class="chapter" id="c3">Capítulo 3 · Idea clave 3</p>
+<h2>Optimizar es leer menos</h2>
+
+<h3>Primero, la necesidad</h3>
+<p>Una consulta correcta que tarda una hora no sirve para un tablero. Y en la nube, además, se paga por los datos que se leen. El tiempo de una consulta analítica se va, sobre todo, en <b>leer</b>.</p>
+
+<h3>Idea clave</h3>
+<div class="note"><p><b>Hay tres formas de leer menos: menos columnas, menos filas y menos archivos.</b></p></div>
+<table>
+  <tr><th>Leer menos…</th><th>Cómo</th><th>Analogía</th></tr>
+  <tr><td>columnas</td><td>Un formato <b>columnar</b> (Parquet) guarda cada columna por separado: se leen solo las que pide la consulta.</td><td>Un supermercado ordenado por pasillos: vas directo a las bebidas.</td></tr>
+  <tr><td>filas</td><td>Parquet guarda el mínimo y el máximo de cada bloque: los bloques que no cumplen el filtro se saltan (<em>filter pushdown</em>).</td><td>Las etiquetas de cada estante: no revisas los que no son.</td></tr>
+  <tr><td>archivos</td><td><b>Particionar</b>: una carpeta por valor (por ejemplo, por mes). El motor no abre las carpetas que el filtro descarta.</td><td>Archivadores por año: no abres el de 2019 para buscar 2025.</td></tr>
+</table>
+
+<h3>Ejemplo con números (NB01, un millón de pedidos)</h3>
+<table>
+  <tr><th></th><th>CSV</th><th>Parquet</th><th>Parquet particionado por mes</th></tr>
+  <tr><td>Tamaño del archivo</td><td>48,6 MB</td><td>16,9 MB</td><td>24 carpetas</td></tr>
+  <tr><td>Ventas de diciembre por canal</td><td>≈ 129 ms</td><td>≈ 10 ms</td><td>≈ 5 ms</td></tr>
+  <tr><td>Qué leyó el motor</td><td>Las 7 columnas de todas las filas</td><td>2 columnas, con el filtro de fecha en la lectura</td><td>1 de 24 carpetas</td></tr>
+</table>
+<p class="small muted">Los milisegundos cambian en cada máquina. Lo que se mantiene es la proporción.</p>
+
+<h3>Leer el plan</h3>
+<p><code>EXPLAIN</code> muestra lo que el motor piensa hacer. Se lee de abajo hacia arriba: abajo se leen los datos, arriba se entrega el resultado. Dos palabras confirman que se leyó menos:</p>
+<ul>
+  <li><b>Projections</b>: las columnas que se leyeron. Deben ser pocas.</li>
+  <li><b>Filters</b> dentro de la lectura: el filtro se aplicó al leer, no después.</li>
+</ul>
+
+<h3>Cinco reglas prácticas</h3>
+<ol>
+  <li>Evita <code>SELECT *</code>: pide solo las columnas que usas.</li>
+  <li>Filtra lo antes posible, y antes de unir tablas.</li>
+  <li>Guarda los datos analíticos en un formato columnar.</li>
+  <li>Particiona por columnas con pocos valores distintos que aparezcan en los filtros (fecha, región). Nunca por un identificador: un millón de carpetas con archivos diminutos es peor que no particionar.</li>
+  <li>Mide antes y después: tiempo y plan. Sin esos dos datos no hay mejora, hay opinión.</li>
+</ol>
+
+<!-- ===================== C4 ===================== -->
+<p class="chapter" id="c4">Capítulo 4 · Idea clave 4</p>
+<h2>ETL y ELT</h2>
+
+<h3>Primero, la necesidad</h3>
+<p>Los datos para analizar no nacen en el lugar donde se analizan. Nacen en la caja de la tienda, en la app, en un sistema contable. Y llegan <b>sucios</b> (formatos distintos, valores imposibles), <b>repetidos</b> (la fuente reenvía filas) y <b>tarde</b> (una tienda sin conexión). Un <b>pipeline</b> es el proceso que los trae y los convierte en una tabla confiable, todos los días.</p>
+
+<h3>Las tres letras</h3>
+<table>
+  <tr><th>Letra</th><th>Qué hace</th><th>En la cocina</th></tr>
+  <tr><td><b>E</b> · Extraer</td><td>Copiar de la fuente sin corregir nada. Todo como texto.</td><td>Comprar los ingredientes.</td></tr>
+  <tr><td><b>T</b> · Transformar</td><td>Reparar formatos, quitar repetidos, apartar lo inválido, dar tipos.</td><td>Lavar, pelar y picar.</td></tr>
+  <tr><td><b>L</b> · Cargar</td><td>Escribir en la tabla de destino.</td><td>Guardar en la nevera, con etiqueta.</td></tr>
+</table>
+<p><b>¿Por qué extraer sin corregir?</b> Porque si guardas el dato crudo, siempre puedes volver a transformarlo cuando descubras un error. Si lo «arreglas» al leerlo, el original se perdió.</p>
+
+<h3>Idea clave</h3>
+<div class="note"><p><b>ETL y ELT no se diferencian en el resultado, sino en dónde ocurre la transformación y en qué se conserva.</b></p></div>
+<table>
+  <tr><th></th><th>ETL</th><th>ELT</th></tr>
+  <tr><td>Dónde se transforma</td><td>Fuera del destino, antes de cargar</td><td>Dentro del destino, después de cargar</td></tr>
+  <tr><td>Qué se guarda</td><td>Solo el dato transformado</td><td>El crudo y el transformado</td></tr>
+  <tr><td>Si cambia una regla</td><td>Hay que volver a extraer de la fuente</td><td>Se vuelve a transformar el crudo guardado</td></tr>
+  <tr><td>Con qué se escribe</td><td>Un programa (Python, una herramienta visual)</td><td>SQL dentro del almacén</td></tr>
+  <tr><td>Cuándo conviene</td><td>Datos sensibles que no deben llegar crudos; destinos con poca capacidad; flujos continuos</td><td>Almacenamiento barato y motor potente: el caso habitual en la nube</td></tr>
+</table>
+<p><b>Verdura picada o entera.</b> ETL es comprar la verdura ya lavada y picada: ocupa menos, pero mañana no puedes pedirla en otro corte. ELT es guardarla entera y cortarla cuando sabes qué plato vas a preparar.</p>
+<p>En el NB02 hicimos las dos cosas para el mismo día y dieron el mismo número: 4 852 pedidos y 163 389,84 en ventas.</p>
+
+<!-- ===================== C5 ===================== -->
+<p class="chapter" id="c5">Capítulo 5 · Idea clave 5, primera mitad</p>
+<h2>Calidad e idempotencia</h2>
+
+<h3>Los cuatro chequeos de calidad</h3>
+<table>
+  <tr><th>Chequeo</th><th>Pregunta</th><th>En el NB02 (de 15 300 filas crudas)</th></tr>
+  <tr><td>Unicidad</td><td>¿Hay filas o claves repetidas?</td><td>300 filas enviadas dos veces</td></tr>
+  <tr><td>Completitud</td><td>¿Falta un valor obligatorio?</td><td>141 pedidos sin cliente</td></tr>
+  <tr><td>Validez</td><td>¿El valor está en el rango y formato esperados?</td><td>93 totales no positivos; 2 251 fechas en otro formato; 1 507 canales mal escritos</td></tr>
+  <tr><td>Integridad referencial</td><td>¿La clave existe en la otra tabla?</td><td>177 clientes que no existen</td></tr>
+</table>
+<p>Cada problema pide una de tres respuestas: <b>reparar</b> lo que tiene arreglo (la fecha, el canal), <b>quitar lo que sobra</b> (la copia repetida) y <b>rechazar</b> lo que no se puede usar (un pedido sin cliente), guardándolo aparte <b>con su motivo</b>.</p>
+
+<h3>La cuenta que debe cerrar</h3>
+<div class="formula">filas que entran  =  filas limpias  +  repetidas que sobran  +  rechazadas
+     15 300        =     14 600      +          300           +     400</div>
+<p>Si la cuenta no cierra, el pipeline está perdiendo filas en silencio. En el notebook esta igualdad es un <code>assert</code>: no se revisa a ojo, se prueba en cada corrida.</p>
+
+<h3>Primero, la necesidad de la idempotencia</h3>
+<p>Los pipelines se vuelven a ejecutar todo el tiempo: falló a medias, alguien pulsó dos veces, el orquestador reintentó. Con una carga hecha con <code>INSERT</code> simple, la segunda corrida duplicó las ventas del día de 163 389,84 a 326 779,68, <b>sin ningún error</b>.</p>
+
+<h3>Idea clave</h3>
+<div class="note"><p><b>Una operación es idempotente si hacerla una vez o muchas deja el mismo resultado.</b> El botón del ascensor: pulsarlo cinco veces no llama cinco ascensores.</p></div>
+
+<h3>Dos formas de lograrlo</h3>
+<pre class="sql">-- 1. Insertar o actualizar por clave (upsert). En otros motores: MERGE
+INSERT INTO ventas
+SELECT * FROM limpio_pedidos
+ON CONFLICT (pedido_id) DO UPDATE SET total = excluded.total   -- ... y el resto de columnas
+
+-- 2. Borrar y volver a escribir el tramo completo, en una transacción
+--    (en un lago de datos: sobrescribir la partición del día)</pre>
+<p>Lo que nunca es idempotente es un <code>INSERT</code> que solo añade.</p>
+
+<h3>Carga incremental y datos tardíos</h3>
+<p>Reprocesar todo cada día no escala. Un pipeline <b>incremental</b> procesa solo lo nuevo, y para eso necesita memoria: una tabla de control con los archivos ya procesados (o una <b>marca de agua</b>: la última fecha cargada).</p>
+<p>Cuando llegó el lote tarde del 2 de diciembre, con 200 pedidos nuevos y 100 correcciones, el pipeline procesó un solo archivo: 205 filas insertadas, 95 actualizadas, ninguna duplicada. (No fueron exactamente 200 y 100 porque cinco de los pedidos corregidos habían sido rechazados en la primera carga y ahora entraron como nuevos.) Las ventas del día 2 pasaron de 165 243,09 a 172 880,81.</p>
+<p>Que un número cambie después de publicado no es un defecto; el defecto sería no poder explicarlo. Para eso sirve una columna de auditoría como <code>cargado_en</code>.</p>
+
+<!-- ===================== C6 ===================== -->
+<p class="chapter" id="c6">Capítulo 6 · Idea clave 5, segunda mitad</p>
+<h2>Automatizar y orquestar</h2>
+
+<h3>Primero, la necesidad</h3>
+<p>Un pipeline que alguien ejecuta a mano cada mañana no es un pipeline: es una tarea pendiente. Un <b>orquestador</b> sabe qué tareas existen, cuál depende de cuál, a qué hora corren, qué hacer si una falla, y deja un registro.</p>
+
+<h3>Idea clave</h3>
+<div class="note"><p><b>Un pipeline es un grafo dirigido sin ciclos (DAG):</b> las tareas son los nodos y las dependencias son las flechas.</p></div>
+<div class="formula">extraer → validar → transformar → cargar → reporte</div>
+<p>Como una receta: no puedes hornear antes de mezclar, pero sí precalentar el horno mientras mezclas.</p>
+
+<h3>Las tres reglas de todo orquestador</h3>
+<ol>
+  <li>Una tarea corre solo cuando todas sus dependencias terminaron bien.</li>
+  <li>Si falla, se reintenta un número limitado de veces.</li>
+  <li>Si falla definitivamente, todo lo que depende de ella se omite.</li>
+</ol>
+
+<h3>Dos fallos, dos resultados (NB02)</h3>
+<table>
+  <tr><th>Fallo</th><th>Qué pasó</th><th>Lección</th></tr>
+  <tr><td><b>Pasajero:</b> la fuente no respondió</td><td><code>extraer</code> terminó bien al segundo intento; el resto corrió normal.</td><td>Los reintentos existen para esto.</td></tr>
+  <tr><td><b>Permanente:</b> la fuente renombró <code>total</code> a <code>monto</code></td><td><code>validar</code> falló 3 de 3 intentos; <code>transformar</code>, <code>cargar</code> y <code>reporte</code> se omitieron; la tabla quedó intacta.</td><td>Detenerse con un mensaje claro es el resultado correcto.</td></tr>
+</table>
+<div class="note gold"><p><b>Las dos mitades de la idea 5 van juntas.</b> Reintentar solo es seguro si la tarea es idempotente. Si la carga ingenua fallara a la mitad, el reintento duplicaría la mitad ya cargada.</p></div>
+
+<h3>En la industria</h3>
+<p><b>Apache Airflow</b> (creado en Airbnb en 2014) es el orquestador más extendido; Dagster y Prefect siguen las mismas tres reglas. El pipeline se declara en Python:</p>
+<pre class="py">@dag(schedule="0 6 * * *",            # every day at 06:00 (cron syntax)
+     default_args={"retries": 2})    # rule 2
+def ventas_diarias():
+    ...
+    extraer() >> validar() >> transformar() >> cargar() >> reporte()   # rule 1</pre>
+<p>La expresión <code>0 6 * * *</code> se llama <b>cron</b>: minuto 0, hora 6, todos los días. Y la «T» del ELT se suele escribir con <b>dbt</b>: modelos SQL (como tus CTE) versionados en Git, con los chequeos de calidad declarados en un archivo.</p>
+
+<!-- ===================== BOLSILLO ===================== -->
+<p class="chapter" id="bolsillo">Para tener a mano</p>
+<h2>Fórmulas de bolsillo</h2>
+<div class="formula">-- CTE
+WITH paso AS (SELECT ...) SELECT ... FROM paso
+
+-- Ventana
+funcion() OVER (PARTITION BY grupo ORDER BY orden ROWS BETWEEN a AND b)
+
+-- Marcos más usados
+ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW      -- acumulado
+ROWS BETWEEN 6 PRECEDING AND CURRENT ROW              -- media móvil de 7 filas
+
+-- Top N por grupo
+WITH o AS (SELECT *, row_number() OVER (PARTITION BY g ORDER BY x DESC) AS n FROM t)
+SELECT * FROM o WHERE n <= N
+
+-- Variación
+valor / lag(valor) OVER (ORDER BY periodo) - 1
+
+-- Cuadre de un pipeline
+entran = limpias + repetidas + rechazadas
+
+-- Carga idempotente
+INSERT ... ON CONFLICT (clave) DO UPDATE SET ...      -- o MERGE</div>
+
+<!-- ===================== GLOSARIO ===================== -->
+<p class="chapter" id="glosario">Vocabulario</p>
+<h2>Glosario</h2>
+<dl class="glos">
+  <dt>Granularidad</dt><dd>Lo que representa una fila de la tabla.</dd>
+  <dt>OLTP / OLAP</dt><dd>Uso transaccional (registrar una operación a la vez) y uso analítico (resumir muchas filas).</dd>
+  <dt>CTE</dt><dd>Resultado intermedio con nombre dentro de una consulta: <code>WITH … AS</code>.</dd>
+  <dt>Función ventana</dt><dd>Cálculo sobre filas vecinas que no reduce el número de filas.</dd>
+  <dt>Partición (ventana)</dt><dd>Grupo de filas dentro del cual se calcula la ventana.</dd>
+  <dt>Marco</dt><dd>Tramo de filas vecinas que entra en el cálculo de la fila actual.</dd>
+  <dt>Formato columnar</dt><dd>Archivo que guarda los datos columna por columna (Parquet).</dd>
+  <dt>Partición (almacenamiento)</dt><dd>Carpeta con las filas que comparten un valor, por ejemplo un mes.</dd>
+  <dt>Plan de ejecución</dt><dd>Los pasos que el motor sigue para resolver una consulta.</dd>
+  <dt>Pipeline</dt><dd>Proceso repetible que lleva datos de una fuente a un destino.</dd>
+  <dt>ETL / ELT</dt><dd>Transformar antes de cargar, o cargar el crudo y transformar dentro del destino.</dd>
+  <dt>Idempotencia</dt><dd>Ejecutar una operación varias veces deja el mismo resultado que ejecutarla una.</dd>
+  <dt>Upsert / MERGE</dt><dd>Insertar si la clave no existe y actualizar si existe.</dd>
+  <dt>Carga incremental</dt><dd>Procesar solo los datos nuevos desde la última corrida.</dd>
+  <dt>Marca de agua</dt><dd>El punto (fecha o identificador) hasta donde ya se cargó.</dd>
+  <dt>DAG</dt><dd>Grafo dirigido sin ciclos: las tareas de un pipeline y sus dependencias.</dd>
+  <dt>Orquestador</dt><dd>Programa que ejecuta el DAG según un horario, con reintentos y registro.</dd>
+  <dt>Cron</dt><dd>Notación para horarios: <code>0 6 * * *</code> es «todos los días a las 06:00».</dd>
+</dl>
+
+<!-- ===================== LISTO ===================== -->
+<p class="chapter" id="listo">Cierre</p>
+<h2>¿Listo? Comprueba lo que aprendiste</h2>
+<div class="note"><p><b>La semana en un minuto.</b> Un número sale de una consulta, la consulta lee una tabla y la tabla la llena un pipeline. Las CTE y las ventanas permiten hacer preguntas que un <code>GROUP BY</code> no responde. Una consulta es rápida cuando lee poco. Y un pipeline es confiable cuando cuenta sus filas, se puede repetir sin duplicar y se detiene solo cuando algo no cuadra.</p></div>
+<details><summary>1. ¿Qué diferencia hay entre <code>GROUP BY ciudad</code> y <code>OVER (PARTITION BY ciudad)</code>?</summary><p>El primero devuelve una fila por ciudad. El segundo conserva todas las filas y a cada una le añade un cálculo sobre las filas de su ciudad.</p></details>
+<details><summary>2. ¿Por qué el top 3 por ciudad se filtra en una consulta exterior?</summary><p>Porque el <code>WHERE</code> se evalúa antes que las ventanas. El puesto se calcula en una CTE y se filtra después.</p></details>
+<details><summary>3. Una consulta usa 2 de 40 columnas y filtra un mes de 36. Nombra tres formas de que lea menos.</summary><p>Formato columnar (2 columnas en lugar de 40), filtro aplicado en la lectura (se saltan bloques) y partición por mes (se abre 1 de 36 carpetas).</p></details>
+<details><summary>4. Un compañero dice que ELT «es lo mismo que ETL con las letras cambiadas». ¿Qué le respondes?</summary><p>El resultado puede ser el mismo, pero en ELT el dato crudo queda guardado en el destino y la transformación se hace adentro. Si una regla cambia, se retransforma sin volver a la fuente.</p></details>
+<details><summary>5. ¿Cómo compruebas que un pipeline es idempotente?</summary><p>Con la prueba de la doble corrida: se ejecuta dos veces seguidas y se compara el número de filas y los totales. Deben ser idénticos.</p></details>
+<details><summary>6. Un reintento resolvió el fallo de la mañana. ¿Qué tipo de fallo era? ¿Y si hubiera fallado las tres veces con el mismo mensaje?</summary><p>Pasajero (red, fuente ocupada). Si falla siempre igual es permanente: reintentar no lo arregla y lo correcto es que el pipeline se detenga y avise.</p></details>
+<div class="btns" style="margin-top:22px"><a class="btn teal" href="../quiz/?final">Hacer el quiz final</a><a class="btn alt" href="../">Volver a la semana</a></div>
+</main>
+
+<footer><div class="wrap"><p>Ingeniería y Arquitectura de Datos Modernas · UIDE / EIG Campus · Los datos de «Tiendas Killa» son ficticios.</p></div></footer>
+<script src="../../assets/hl.js"></script>
+</body>
+</html>

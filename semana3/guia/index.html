@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guía de estudio · Semana 3 · ¿Quién responde por este dato?</title>
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<nav class="topbar"><div class="wrap">
+  <a class="brand" href="../../">Datos <span>Modernos</span></a>
+  <a class="tab" href="../">← Semana 3</a>
+  <a class="tab" href="../slides/">Slides</a>
+  <a class="tab on" href="./">Guía</a>
+</div></nav>
+
+<main class="wrap guide" style="padding-top:44px;padding-bottom:40px">
+<p class="kicker">Guía de estudio · Semana 3</p>
+<h1>¿Quién responde por este dato?</h1>
+<p class="lead">Arquitecturas modernas para sistemas analíticos e inteligentes: gobierno de datos y flujo hacia cada consumidor, paso a paso.</p>
+
+<div class="card" style="margin:26px 0">
+  <h3>Cómo usar esta guía</h3>
+  <ol class="how" style="margin:0">
+    <li><b>Lee</b> un capítulo completo, empezando por «Primero, la necesidad».</li>
+    <li><b>Practica</b> el ejemplo antes de mirar el resultado.</li>
+    <li><b>Lee el código</b> y compáralo con el del notebook de ese tema.</li>
+    <li><b>Comprueba</b> con las preguntas del final y con el quiz.</li>
+  </ol>
+</div>
+
+<h3>Contenido</h3>
+<ol class="toc">
+  <li><a href="#rec">Recorderis: el curso en una página</a></li>
+  <li><a href="#c1">Capítulo 1 · El catálogo y la clasificación</a></li>
+  <li><a href="#c2">Capítulo 2 · El linaje</a></li>
+  <li><a href="#c3">Capítulo 3 · Data fabric y data mesh</a></li>
+  <li><a href="#c4">Capítulo 4 · Contratos de datos</a></li>
+  <li><a href="#c5">Capítulo 5 · Flujo de datos y sistemas inteligentes</a></li>
+  <li><a href="#bolsillo">Fórmulas de bolsillo</a></li>
+  <li><a href="#glosario">Glosario</a></li>
+  <li><a href="#listo">¿Listo? Comprueba lo que aprendiste</a></li>
+</ol>
+
+<p class="chapter" id="rec">Antes de empezar</p>
+<h2>Recorderis: el curso en una página</h2>
+<table>
+  <tr><th>Semana</th><th>Pregunta</th><th>Lo que ya sabes hacer</th></tr>
+  <tr><td><b>1</b></td><td>¿De dónde sale el número?</td><td>Preguntar con CTE y ventanas; leer menos; un pipeline que cuadra sus filas, se puede repetir y se detiene cuando la fuente cambia.</td></tr>
+  <tr><td><b>2</b></td><td>¿Aguantaría cien veces más datos?</td><td>Procesar repartido con Spark; guardar por capas en un lago con tablas Delta; modelar con hechos y dimensiones.</td></tr>
+  <tr><td><b>3</b></td><td>¿Quién responde por él?</td><td>Saber qué hay, de dónde viene, qué es sensible y qué promete cada tabla; llevar el dato a cada consumidor en el estado que necesita.</td></tr>
+</table>
+
+<!-- C1 -->
+<p class="chapter" id="c1">Capítulo 1 · Idea clave 1</p>
+<h2>El catálogo y la clasificación</h2>
+<h3>Primero, la necesidad</h3>
+<p>En una organización real hay cientos de tablas. La pregunta más frecuente de un analista no es técnica: «¿existe una tabla con esto, cuál es la buena y a quién le pregunto?». Sin un catálogo, la respuesta vive en la cabeza de dos personas, que algún día se van.</p>
+<h3>Idea clave</h3>
+<div class="note"><p><b>Un catálogo es el inventario de los datos. Los metadatos técnicos se recogen solos; los de negocio los escribe una persona.</b></p></div>
+<p>El catálogo de una biblioteca: sin él, los libros existen igual, pero nadie los encuentra ni sabe cuál es la edición buena.</p>
+<table>
+  <tr><th>Metadatos técnicos (se escanean)</th><th>Metadatos de negocio (los escribe una persona)</th></tr>
+  <tr><td>Tablas, columnas y tipos, filas, tamaño, última actualización, capa</td><td>Qué significa, dominio, responsable, para qué se puede usar</td></tr>
+  <tr><td>Cambian en cada corrida</td><td>Cambian poco</td></tr>
+</table>
+<p>En el NB05, el escaneo encontró 8 tablas, 43 columnas y 126 172 filas. Buscar «email» mostró que el correo de los clientes estaba en tres tablas, una de ellas en la capa oro, usada por Marketing: el dato viajó por el pipeline sin que nadie lo decidiera.</p>
+
+<h3>Clasificar: dónde están los datos personales</h3>
+<p>La Ley Orgánica de Protección de Datos Personales del Ecuador exige medidas técnicas y organizativas para protegerlos, y la Superintendencia ya multó por no tenerlas. La primera medida posible es <b>saber dónde están</b>.</p>
+<p>Clasificar es revisar <b>una muestra del contenido</b> de cada columna (no su nombre, que podría ser <code>campo7</code>) con reglas:</p>
+<table>
+  <tr><th>Dato</th><th>Regla</th></tr>
+  <tr><td>Correo</td><td>forma <code>algo@dominio.ec</code></td></tr>
+  <tr><td>Celular ecuatoriano</td><td><code>09</code> seguido de 8 dígitos</td></tr>
+  <tr><td>Cédula</td><td>10 dígitos, provincia 01–24, tercer dígito menor que 6 y <b>dígito verificador</b> válido</td></tr>
+</table>
+<p><b>Por qué el verificador.</b> De 1 000 números de factura de 10 dígitos, la regla «10 dígitos» los marcó todos como cédulas; con el verificador pasó el 1&nbsp;%. Las reglas automáticas encuentran lo evidente. Lo que no tiene forma fija, como un nombre, lo marca una persona, y la clasificación automática se <b>propone</b> para que alguien la <b>confirme</b>.</p>
+
+<!-- C2 -->
+<p class="chapter" id="c2">Capítulo 2 · Idea clave 2</p>
+<h2>El linaje</h2>
+<h3>Primero, la necesidad</h3>
+<p>El número del tablero sale raro. ¿Dónde se busca? Y CRM anuncia que cambia su sistema: ¿a quién hay que avisar?</p>
+<h3>Idea clave</h3>
+<div class="note"><p><b>El linaje es el mapa de qué tabla se construyó a partir de cuál. Hacia atrás dice de dónde viene un número; hacia adelante, qué se rompe si algo cambia.</b></p></div>
+<p>La trazabilidad del cacao: del lote en el puerto se vuelve a la finca; si una finca tuvo un problema, se sabe qué lotes retirar.</p>
+<h3>Ejemplo (NB05)</h3>
+<div class="formula">crudo_clientes ──► plata_clientes ──► oro_ventas_ciudad, oro_clientes_top
+crudo_pedidos  ──┐
+crudo_productos ─┴► plata_pedidos ──► oro_ventas_categoria, oro_ventas_ciudad, oro_clientes_top</div>
+<ul>
+  <li><b>Hacia atrás</b> desde <code>oro_ventas_categoria</code> (el tablero): <code>plata_pedidos</code>, <code>crudo_pedidos</code>, <code>crudo_productos</code>. No depende de los clientes.</li>
+  <li><b>Hacia adelante</b> desde <code>crudo_clientes</code>: tres tablas, y con el catálogo, a quién avisar: Analítica y Marketing.</li>
+</ul>
+<p><b>No se dibuja a mano.</b> Se extrae del SQL de cada paso del pipeline. Es el principio de <b>OpenLineage</b>: cada vez que una tarea corre, informa qué leyó y qué escribió.</p>
+<h3>Linaje por tabla y por columna</h3>
+<p>El linaje por tabla dice que <code>oro_clientes_top</code> depende de <code>plata_clientes</code>, pero no de qué columnas. Si solo cambia el teléfono, marca como afectadas tablas que no lo usan. El <b>linaje por columna</b> lo resuelve; las herramientas maduras lo obtienen leyendo el SQL con un analizador completo.</p>
+<h3>Catálogo + clasificación + linaje</h3>
+<table>
+  <tr><th>Combinación</th><th>Qué resuelve (NB05)</th></tr>
+  <tr><td>Etiquetas que viajan por el linaje</td><td>El nombre, marcado una vez en la tabla cruda, llegó solo a plata y a oro.</td></tr>
+  <tr><td>Políticas por etiqueta</td><td>Marketing ve un seudónimo estable (<code>***41299e</code>) en lugar del nombre y el correo.</td></tr>
+  <tr><td>Derecho a eliminación</td><td>El cliente aparecía en 3 tablas con datos personales; se borra en el origen, se reconstruye y queda en 0.</td></tr>
+</table>
+<div class="note red"><p><b>Una tensión real.</b> Si las tablas son Delta, las versiones anteriores todavía contienen los datos borrados. El viaje en el tiempo y el derecho a eliminación tiran en sentidos opuestos: hay que limpiar las versiones viejas (<code>VACUUM</code>) y decidir cuánta historia se conserva.</p></div>
+
+<!-- C3 -->
+<p class="chapter" id="c3">Capítulo 3 · Idea clave 3</p>
+<h2>Data fabric y data mesh</h2>
+<h3>Primero, la necesidad</h3>
+<p>Catálogo, clasificación, linaje y políticas no se hacen solos: alguien tiene que construir la plataforma y alguien tiene que responder por cada tabla. Dos propuestas lo ordenan.</p>
+<table>
+  <tr><th></th><th>Data fabric</th><th>Data mesh</th></tr>
+  <tr><td>Pregunta que responde</td><td>¿Con qué tecnología conecto y gobierno?</td><td>¿Quién responde por cada dato?</td></tr>
+  <tr><td>Idea</td><td>Una capa que recorre las fuentes, recoge metadatos y con ellos integra, clasifica y aplica políticas desde el centro</td><td>Cuatro principios (Dehghani): propiedad por dominios, dato como producto, plataforma de autoservicio, gobierno federado</td></tr>
+  <tr><td>Imagen</td><td>Un tejido que conecta lo que ya existe</td><td>Quien conoce los datos responde por ellos</td></tr>
+  <tr><td>Riesgo</td><td>Un catálogo que nadie mantiene; dependencia de un proveedor</td><td>Diez definiciones distintas de «cliente activo»</td></tr>
+</table>
+<div class="note"><p><b>No son rivales.</b> El fabric es tecnología y el mesh es organización. En el NB05, el escaneo automático y las etiquetas heredadas son fabric; el dominio y el responsable de cada tabla, y el contrato publicado por Ventas, son mesh.</p></div>
+<h3>En la industria</h3>
+<table>
+  <tr><th>Pieza</th><th>Microsoft</th><th>Databricks</th><th>Abierto</th></tr>
+  <tr><td>Catálogo</td><td>Catálogo de OneLake (Fabric)</td><td>Unity Catalog</td><td>DataHub, OpenMetadata</td></tr>
+  <tr><td>Clasificación y políticas</td><td>Purview</td><td>Etiquetas y máscaras de columna</td><td></td></tr>
+  <tr><td>Linaje</td><td>Purview y Fabric</td><td>Unity Catalog</td><td>OpenLineage</td></tr>
+  <tr><td>Contratos</td><td>Calidad y productos de datos</td><td>Expectativas de calidad</td><td>Open Data Contract Standard</td></tr>
+</table>
+<p>En noviembre de 2026 Microsoft anunció que su solución de gobierno de datos pasa a ser <b>Microsoft Fabric</b>, que el gobierno de datos de Purview tiene soporte hasta noviembre de 2027 y que Purview sigue para seguridad y cumplimiento. Los conceptos son los mismos; cambió la caja. Por eso en clase se construyeron sin producto.</p>
+
+<!-- C4 -->
+<p class="chapter" id="c4">Capítulo 4 · Idea clave 4</p>
+<h2>Contratos de datos</h2>
+<h3>Primero, la necesidad</h3>
+<p>Ventas produce <code>plata_pedidos</code> y otros equipos la usan. Ventas no sabe qué asumen los demás y los demás se enteran de un cambio cuando su tablero sale raro. El fallo peligroso es el que no da error.</p>
+<h3>Idea clave</h3>
+<div class="note"><p><b>Un contrato de datos es un acuerdo escrito entre quien produce una tabla y quienes la consumen, que se verifica automáticamente en cada corrida, antes de publicar.</b></p></div>
+<p>La ficha técnica de un lote de exportación, comprobada en el puerto antes de embarcar.</p>
+<pre class="yml">tabla: plata_pedidos
+version: 1.0.0
+dominio: Ventas
+responsable: Equipo Comercial
+esquema:
+  pedido_id: {tipo: BIGINT, requerido: true, unico: true}
+  canal:     {tipo: VARCHAR, valores: [tienda, app, web]}
+  total:     {tipo: DOUBLE, rango: [0, 1000]}
+volumen:  {filas_minimas: 40000}
+frescura: {max_horas_desde_ultimo_dato: 36}</pre>
+<h3>Cuatro tipos de promesa</h3>
+<table>
+  <tr><th>Tipo</th><th>Qué promete</th></tr>
+  <tr><td>Esquema</td><td>Las columnas, con su tipo; ninguna inesperada</td></tr>
+  <tr><td>Calidad</td><td>Sin vacíos, único, valores permitidos, rangos (las cuatro familias de la Semana 1)</td></tr>
+  <tr><td>Volumen</td><td>Un mínimo de filas</td></tr>
+  <tr><td>Frescura</td><td>El último dato no tiene más de cierto número de horas</td></tr>
+</table>
+<h3>Tres cambios en la fuente (NB05)</h3>
+<table>
+  <tr><th>Cambio</th><th>¿El pipeline da error?</th><th>Qué pasa con el número</th><th>Qué lo detecta</th></tr>
+  <tr><td>El total llega en centavos</td><td>No</td><td>× 100: de 2 389 543,68 a 238 954 368,00</td><td>Rango de <code>total</code></td></tr>
+  <tr><td>Se renombra <code>canal</code></td><td>Sí</td><td>No se calcula</td><td>El propio pipeline (y el esquema)</td></tr>
+  <tr><td>La fuente deja de enviar</td><td>No</td><td>Baja 12,9 % como si cayeran las ventas</td><td>Frescura: último dato hace 104 h</td></tr>
+</table>
+<p>Lo firma quien produce, con lo que necesitan quienes consumen. Un cambio que rompe el contrato se publica como <b>versión nueva</b> (2.0.0), anunciada con plazo: es la idea de «dato como producto» del mesh. La estructura usada sigue, simplificada, el <b>Open Data Contract Standard</b> de la Linux Foundation AI &amp; Data.</p>
+
+<!-- C5 -->
+<p class="chapter" id="c5">Capítulo 5 · Idea clave 5</p>
+<h2>Flujo de datos y sistemas inteligentes</h2>
+<h3>Primero, la necesidad</h3>
+<p>Los mismos pedidos los consumen un tablero, operaciones, un científico de datos y una aplicación. Cada uno pide algo distinto.</p>
+<table>
+  <tr><th>Consumidor</th><th>Latencia</th><th>¿Dato completo?</th><th>Arquitectura habitual</th></tr>
+  <tr><td>Tablero de gerencia</td><td>horas</td><td>sí</td><td>lote diario</td></tr>
+  <tr><td>Analista</td><td>un día</td><td>sí</td><td>lote, sobre el modelo estrella</td></tr>
+  <tr><td>Operaciones</td><td>minutos</td><td>provisional sirve</td><td>micro-lotes o flujo continuo</td></tr>
+  <tr><td>Ciencia de datos</td><td>días</td><td>sí, y tal como era en cada fecha</td><td>tabla correcta a la fecha, versionada</td></tr>
+  <tr><td>Aplicación</td><td>segundos</td><td>no</td><td>flujo continuo</td></tr>
+</table>
+<p>El hospital: el laboratorio entrega resultados completos al día siguiente; el monitor de cuidados intensivos, un dato provisional cada segundo.</p>
+
+<h3>Lote completo o incremental</h3>
+<p>En diciembre (NB06), recalcular todo cada noche leyó 671 790 filas; procesar solo el día nuevo, guiado por una <b>marca de agua</b>, leyó 1 414. Mismo resultado.</p>
+
+<h3>Los datos que llegan tarde</h3>
+<p>Cada registro tiene dos fechas: cuándo <b>ocurrió</b> (tiempo del evento) y cuándo <b>llegó</b> (tiempo de procesamiento). El 3,9&nbsp;% llegó con 1 a 5 días de retraso. Dos decisiones:</p>
+<ol>
+  <li>Lo nuevo se decide por la <b>llegada</b>, para no saltarse nada.</li>
+  <li>Un día queda abierto durante un <b>plazo de tolerancia</b>; lo que llega dentro del plazo actualiza el número (carga idempotente) y lo que llega después se aparta.</li>
+</ol>
+<table class="mini"><tr><th>días de tolerancia</th><th>pedidos fuera</th><th>% de las ventas</th></tr>
+<tr><td>0</td><td>46</td><td>3,05</td></tr><tr><td>1</td><td>35</td><td>1,97</td></tr><tr><td class="hl">3</td><td class="hl">21</td><td class="hl">1,14</td></tr><tr><td>5</td><td>0</td><td>0</td></tr></table>
+<p>Más tolerancia, más completitud, y el número tarda más en cerrarse. «Tiempo real» casi nunca es el dato definitivo al instante: es un número provisional rápido que se corrige.</p>
+
+<h3>CDC: copiar solo los cambios</h3>
+<p>En lugar de copiar la tabla de clientes completa (2 013 filas), se copian las altas, modificaciones y bajas (77). La copia queda idéntica y además queda un <b>registro de cambios</b> que alimenta las dimensiones tipo 2. Las herramientas profesionales leen el registro interno de la base de origen en lugar de comparar fotos.</p>
+
+<h3>La tabla para ciencia de datos y la fuga temporal</h3>
+<div class="note"><p><b>Todo lo que describe a un cliente en una fecha de corte tiene que ser anterior a esa fecha.</b> Si se cuela información posterior, hay fuga temporal: la tabla «sabe» la respuesta.</p></div>
+<pre class="sql">-- Correct as of the cutoff date: only orders BEFORE 2025-10-01
+LEFT JOIN pedidos p ON p.cliente_id = c.cliente_id AND p.fecha < '2025-10-01'
+
+-- Leaky: the whole year, including October, which is the label
+LEFT JOIN pedidos p ON p.cliente_id = c.cliente_id</pre>
+<p>Con fuga, la correlación de «días desde la última compra» con la etiqueta subió de 0,49 a 0,61, y el 58,2&nbsp;% de los clientes tenía días <b>negativos</b>. Un modelo construido con esa tabla parecería excelente en las pruebas y fallaría en producción. <b>El error no es del modelo, es de la tabla</b>: es responsabilidad de ingeniería de datos. La regla práctica es estructural: toda característica lleva un filtro <code>fecha &lt; corte</code> explícito, y se revisa en el código.</p>
+
+<h3>Reproducir el análisis</h3>
+<p>La tabla de características se guarda en Delta. Cuando llegaron 300 pedidos atrasados, 275 clientes cambiaron, pero la versión 0 siguió siendo idéntica a lo analizado. Junto con cada análisis se registra la tabla y su versión.</p>
+
+<h3>Decidir y dejarlo escrito</h3>
+<p>Un <b>registro de decisiones de arquitectura</b> (ADR) deja escrito el contexto, las opciones, la decisión, el costo aceptado y el responsable. Una decisión sin una cifra detrás es una opinión.</p>
+
+<p class="chapter" id="bolsillo">Para tener a mano</p>
+<h2>Fórmulas de bolsillo</h2>
+<div class="formula">Catálogo = metadatos técnicos (escaneo) + metadatos de negocio (personas)
+
+Linaje: hacia atrás → de dónde viene · hacia adelante → qué se rompe y a quién avisar
+
+Fabric = con qué tecnología       Mesh = quién responde
+
+Contrato = esquema + calidad + volumen + frescura, verificado ANTES de publicar
+
+Un día cerrado = evento + días de tolerancia
+
+Característica correcta a la fecha:  ... WHERE fecha < fecha_de_corte
+
+Análisis reproducible = tabla + versión</div>
+
+<p class="chapter" id="glosario">Vocabulario</p>
+<h2>Glosario</h2>
+<dl class="glos">
+  <dt>Catálogo de datos</dt><dd>Inventario de los datos con su significado, responsable y metadatos técnicos.</dd>
+  <dt>Metadatos</dt><dd>Datos sobre los datos: columnas, tipos, filas, dueño, significado.</dd>
+  <dt>Clasificación</dt><dd>Etiquetar columnas según su contenido, por ejemplo como dato personal.</dd>
+  <dt>Dato personal</dt><dd>Información que identifica o puede identificar a una persona.</dd>
+  <dt>Seudónimo</dt><dd>Valor que reemplaza un dato personal de forma estable, sin revelarlo.</dd>
+  <dt>Linaje</dt><dd>Mapa de qué datos se construyeron a partir de cuáles.</dd>
+  <dt>Análisis de impacto</dt><dd>Recorrer el linaje hacia adelante para saber qué se afecta con un cambio.</dd>
+  <dt>Data fabric</dt><dd>Arquitectura que integra y gobierna los datos con una capa tecnológica guiada por metadatos.</dd>
+  <dt>Data mesh</dt><dd>Enfoque organizativo en el que los dominios son dueños de sus datos y los publican como productos.</dd>
+  <dt>Dato como producto</dt><dd>Tabla publicada por un dominio con responsable, documentación y promesas.</dd>
+  <dt>Contrato de datos</dt><dd>Acuerdo verificable sobre el esquema, la calidad, el volumen y la frescura de una tabla.</dd>
+  <dt>Frescura</dt><dd>Qué tan reciente es el último dato disponible.</dd>
+  <dt>Latencia</dt><dd>Tiempo entre que algo ocurre y el dato está disponible.</dd>
+  <dt>Tiempo del evento / de procesamiento</dt><dd>Cuándo ocurrió algo / cuándo llegó al sistema.</dd>
+  <dt>Tolerancia (<em>watermark</em> en flujo)</dt><dd>Tiempo que se acepta esperar datos tardíos antes de cerrar un periodo.</dd>
+  <dt>Marca de agua (incremental)</dt><dd>El punto hasta donde ya se procesó.</dd>
+  <dt>CDC</dt><dd>Captura de cambios: copiar solo altas, modificaciones y bajas.</dd>
+  <dt>Fuga temporal</dt><dd>Usar información posterior a la fecha de corte para describir el pasado.</dd>
+  <dt>Correcto a la fecha</dt><dd>Calculado solo con lo que se sabía en una fecha determinada.</dd>
+  <dt>ADR</dt><dd>Registro de una decisión de arquitectura: contexto, opciones, decisión y costo.</dd>
+</dl>
+
+<p class="chapter" id="listo">Cierre</p>
+<h2>¿Listo? Comprueba lo que aprendiste</h2>
+<div class="note"><p><b>La semana en un minuto.</b> Con muchos datos y muchos equipos, la confianza depende de saber qué hay (catálogo), qué es sensible (clasificación), de dónde viene cada número y qué depende de él (linaje), y qué promete cada tabla (contrato), con la tecnología de un fabric y los responsables de un mesh. Y cada consumidor recibe el dato con el flujo que necesita: lote, incremental o continuo; con un plazo para los datos tardíos; y, para la ciencia de datos, correcto a la fecha y versionado.</p></div>
+<details><summary>1. ¿Qué parte del catálogo no puede llenar un escáner?</summary><p>El significado, el dominio y el responsable de cada tabla.</p></details>
+<details><summary>2. ¿Por qué una regla de clasificación mira el contenido y no el nombre de la columna?</summary><p>Porque el nombre puede no decir nada (<code>campo7</code>) o mentir. El contenido, con reglas como el dígito verificador, sí se puede comprobar.</p></details>
+<details><summary>3. El número del tablero sale raro. ¿Qué dirección del linaje usas?</summary><p>Hacia atrás: para saber de qué tablas sale y dónde buscar.</p></details>
+<details><summary>4. ¿Por qué un contrato con rangos detecta el total en centavos y un pipeline normal no?</summary><p>Porque el cambio no rompe el esquema: el pipeline corre sin error. Solo una promesa sobre los valores (el rango) lo detecta.</p></details>
+<details><summary>5. ¿Qué intercambio decide los días de tolerancia?</summary><p>Completitud contra rapidez de cierre. Lo decide el consumidor.</p></details>
+<details><summary>6. ¿Cómo detectarías una fuga temporal que no produce valores imposibles?</summary><p>Revisando el origen de cada característica (linaje y código): debe tener un filtro anterior a la fecha de corte. Una relación «demasiado buena» con la etiqueta es una señal de alarma.</p></details>
+<div class="btns" style="margin-top:22px"><a class="btn teal" href="../quiz/?final">Hacer el quiz final</a><a class="btn alt" href="../">Volver a la semana</a></div>
+</main>
+
+<footer><div class="wrap"><p>Ingeniería y Arquitectura de Datos Modernas · UIDE / EIG Campus · Los datos de «Tiendas Killa» son ficticios.</p></div></footer>
+<script src="../../assets/hl.js"></script>
+</body>
+</html>

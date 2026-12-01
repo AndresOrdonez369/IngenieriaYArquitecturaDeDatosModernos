@@ -1,0 +1,73 @@
+<p class="author">Autor: Andrés Ordóñez-Bolaños</p>
+<p class="kicker">Ingeniería y Arquitectura de Datos Modernas · Lectura de tendencia · Semana 1</p>
+<h1>¿Murió el ETL?</h1>
+<p class="lead">Las letras cambiaron de orden, la transformación se volvió código y un portátil de 700 dólares ya compite con un clúster. Qué hay de cierto, qué es mercadeo y qué significa para su proyecto.</p>
+<table class="meta">
+<tr><td class="k">Valor</td><td>10 puntos (lectura y encuesta)</td><td class="k">Qué se hace</td><td>Leer y responder la encuesta de tendencia en Canvas</td></tr>
+<tr><td class="k">Tiempo</td><td>Unos 20 minutos</td><td class="k">Cierre</td><td>El indicado en la tarea de Canvas</td></tr>
+</table>
+
+<h2>Por qué importa esta semana</h2>
+<p>Esta semana construyeron un pipeline pequeño: extraer tres archivos sucios, cargarlos crudos, transformarlos con SQL dentro del motor y repetir la carga sin duplicar nada. Sin decirlo, tomaron tres decisiones que hoy están en discusión en toda la industria: transformar <em>después</em> de cargar (ELT), escribir la transformación como SQL por pasos, y hacerlo todo en una sola máquina con DuckDB. Esta lectura revisa qué tan extendida está cada una y dónde se rompen.</p>
+
+<h2>Contexto: de ETL a ELT</h2>
+<p>Durante décadas el orden fue extraer, transformar y cargar. El almacén de datos era caro y limitado, así que solo se le entregaban datos ya limpios y resumidos; la transformación ocurría antes, en un servidor aparte. Cuando el almacenamiento en la nube se abarató y los motores analíticos separaron el cómputo del almacenamiento, el orden se invirtió: se carga el dato crudo y se transforma adentro, con SQL. La ventaja la vieron en el notebook: si una regla de limpieza estaba mal, se corrige y se vuelve a transformar lo guardado, sin pedirle nada a la fuente.</p>
+<p>El ETL no desapareció. Sigue siendo la opción razonable cuando los datos sensibles no deben llegar crudos al destino, o cuando el flujo es continuo. Lo que cambió es cuál de los dos es el punto de partida.</p>
+
+<h2>La tendencia, parte 1: la transformación se volvió código</h2>
+<p>En ELT, la «T» dejó de ser un conjunto de scripts y pasó a ser un proyecto de software: modelos SQL en un repositorio, con pruebas, revisión y versiones. La herramienta que popularizó esa forma de trabajo es dbt. Dos hechos de este año muestran cuánto pesa:</p>
+<ul>
+<li>El 1 de junio de 2026 se completó la fusión de Fivetran (ingesta) y dbt Labs (transformación), anunciada en octubre de 2025. El comunicado habla de más de 100 000 equipos de datos y de la apertura del motor Fusion como dbt Core v2.0, en versión alfa y con licencia Apache 2.0 (Green, 2026b). La extracción, la carga y la transformación quedan así bajo una misma empresa.</li>
+<li>Databricks respondió con el mismo argumento llevado más lejos: Spark Declarative Pipelines, incluido en Apache Spark 4.1, propone declarar el pipeline completo, y no solo cada consulta, para que el motor resuelva dependencias y orden de ejecución (Aslam et al., 2026).</li>
+</ul>
+<p>La palabra común es <strong>declarativo</strong>: se describe <em>qué</em> tabla se quiere y la herramienta decide <em>cómo</em> y <em>cuándo</em> construirla. Es la misma idea de las CTE de esta semana, a la escala de todo el pipeline.</p>
+
+<h2>La tendencia, parte 2: ¿y si una sola máquina basta?</h2>
+<p>En 2023, Jordan Tigani, uno de los ingenieros fundadores de BigQuery, publicó un ensayo con un título provocador: «Big data is dead». Su observación era de uso real: la gran mayoría de los clientes tenía menos de un terabyte de datos en total, y el 90&nbsp;% de las consultas procesaba menos de 100 MB (Tigani, 2023). Si eso es cierto, muchas organizaciones pagan clústeres que no necesitan.</p>
+<p>Tres años después, los motores analíticos que corren en una sola máquina le dan argumentos. En marzo de 2026, el equipo de DuckDB ejecutó pruebas estándar en el portátil más barato de Apple: 8 GB de memoria y 700 dólares. En ClickBench (100 millones de filas, unos 14 GB en Parquet) la corrida en frío tardó 59,73 segundos, frente a 145,08 segundos de una instancia de nube de tamaño medio. También completó TPC-DS a escala 300 en 79 minutos, usando hasta 80 GB de disco como memoria auxiliar (Szárnyas, 2026).</p>
+<div class="box"><div class="lbl">Leer la letra pequeña</div><p>El mismo artículo muestra el otro lado. Con los datos ya en memoria, una instancia de 192 procesadores resolvió la prueba en 4,35 segundos y el portátil en 54,27. Una sola consulta de TPC-DS tardó 51 de los 79 minutos. Y el autor advierte que no recomienda ese equipo para cargas pesadas diarias. Un resultado se entiende completo o no se entiende.</p></div>
+<p>En octubre, el director de Fivetran publicó una comparación parecida entre un teléfono y un servicio de SQL en la nube (Fraser, 2026). Vale como curiosidad, con una reserva: Fivetran vende productos que compiten con el servicio comparado.</p>
+
+<h2>Casos</h2>
+<p>No encontramos un caso documentado y reciente de Ecuador o de la región andina. El más cercano es anterior: Yummy, una empresa de entregas con sede en Caracas y operación en seis países, entre ellos Ecuador, formó a cinco analistas sin experiencia en ingeniería de datos para mantener sus modelos con dbt sobre BigQuery, y reportó la mitad del tiempo de construcción (dbt Labs, 2022). Es un caso publicado por el proveedor y tiene cuatro años: sirve como ilustración, no como evidencia.</p>
+<p>El caso reciente más instructivo va en sentido contrario. En noviembre de 2026, PostHog contó por qué retiraba DuckDB de su producto de almacén cinco meses después de reconstruirlo: con cerca de 2 petabytes y alrededor de un billón de filas, el tamaño de una sola máquina hacía impredecible el costo, algunas escrituras tardaban más de tres minutos y el equipo mantenía una versión propia del motor. Aun así, describen a DuckDB como brillante en una sola máquina (Knofe-Vider, 2026).</p>
+
+<h2>Tensiones y debates</h2>
+<p><strong>Simplicidad contra costo.</strong> La encuesta anual de dbt Labs (363 profesionales, entre finales de 2025 e inicios de 2026) encontró que el 57&nbsp;% reporta mayor gasto en cómputo, mientras solo el 36&nbsp;% vio crecer el presupuesto de su equipo (Green, 2026a). Transformar dentro del almacén es cómodo, y cada consulta se paga.</p>
+<p><strong>Velocidad contra confianza.</strong> En la misma encuesta, la confianza en los datos pasó de ser prioridad para el 66&nbsp;% al 83&nbsp;% en un año, pero solo el 24&nbsp;% prioriza el uso de IA para pruebas y observabilidad de pipelines. La encuesta de Astronomer, con más de 5 800 respuestas de 122 países, reporta que más del 80&nbsp;% ya usa IA para escribir pipelines (Astronomer, 2026). Se produce más rápido de lo que se verifica.</p>
+<p><strong>Quién publica los números.</strong> Casi toda la evidencia de esta lectura viene de empresas con algo que vender. No encontramos una comparación independiente del periodo. Eso no invalida los datos, pero obliga a leerlos como leyeron los suyos esta semana: con el tamaño real y con lo que no se midió.</p>
+
+<h2>Entonces, ¿murió?</h2>
+<p>No. Cambió de orden, de lenguaje y de tamaño por defecto. Lo que sí quedó atrás es la idea de que un pipeline es un script que alguien ejecuta: hoy es código versionado, con pruebas y con un costo que se mide. La pregunta útil ya no es «¿ETL o ELT?», sino la misma del curso: ¿se puede confiar en el número que sale al final?</p>
+
+<h2>Conexión con su proyecto de titulación</h2>
+<ol>
+<li>¿Cuánto pesan en realidad los datos de su proyecto? Mídanlo antes de elegir herramienta.</li>
+<li>¿Dónde ocurre hoy la transformación de esos datos y quién podría repetirla si ustedes no están?</li>
+<li>Si mañana cambia una regla de limpieza, ¿tienen guardado el dato crudo para volver a transformarlo?</li>
+<li>¿Qué parte de su pipeline se verifica sola y qué parte depende de que alguien «mire que se vea bien»?</li>
+</ol>
+
+<h2>Para profundizar</h2>
+<p>El ensayo de Tigani (2023) se lee en quince minutos y es la mejor entrada al debate. El artículo de DuckDB (Szárnyas, 2026) es un buen ejemplo de cómo reportar una medición con sus límites. El de PostHog (Knofe-Vider, 2026) muestra cómo se documenta una decisión de arquitectura que salió mal.</p>
+
+<h2>Referencias</h2>
+<div class="bib">
+<p>Aslam, B., Zhu, R., &amp; Zaharia, M. (2026, 23 de febrero). <em>Spark Declarative Pipelines: Why data engineering needs to become end-to-end declarative</em>. Databricks. https://www.databricks.com/blog/spark-declarative-pipelines-why-data-engineering-needs-become-end-end-declarative</p>
+<p>Astronomer. (2026, 22 de enero). <em>Astronomer releases State of Apache Airflow 2026 report</em> [Comunicado de prensa]. https://astronomer.io/press-releases/astronomer-releases-state-of-apache-airflow-2026-report</p>
+<p>dbt Labs. (2022, 13 de octubre). <em>Yummy &amp; dbt create a new standard for startups in Latin America</em>. https://www.getdbt.com/case-studies/yummy</p>
+<p>Fraser, G. (2026, 7 de octubre). <em>I benchmarked Databricks against my iPhone</em>. Fivetran. https://www.fivetran.com/blog/i-benchmarked-databricks-against-my-iphone</p>
+<p>Green, E. (2026a, 14 de abril). <em>New dbt Labs report finds AI-driven acceleration is outpacing trust and governance</em>. dbt Labs. https://www.getdbt.com/blog/new-dbt-labs-report-finds-ai-driven-acceleration-is-outpacing-trust-and-governance</p>
+<p>Green, E. (2026b, 1 de junio). <em>Fivetran + dbt Labs complete merger to create the data infrastructure for trusted AI agents</em>. dbt Labs. https://www.getdbt.com/blog/fivetran-dbt-labs-complete-merger-to-create-the-data-infrastructure-for-trusted-ai-agents</p>
+<p>Knofe-Vider, B. (2026, 2 de noviembre). <em>Why we're moving our warehouse product off DuckDB</em>. PostHog. https://posthog.com/blog/moving-off-duckdb</p>
+<p>Szárnyas, G. (2026, 11 de marzo). <em>Big data on the cheapest MacBook</em>. DuckDB. https://duckdb.org/2026/03/11/big-data-on-the-cheapest-macbook</p>
+<p>Tigani, J. (2023, 7 de febrero). <em>Big data is dead</em>. MotherDuck. https://motherduck.com/blog/big-data-is-dead/</p>
+</div>
+
+<h2 class="brk">Encuesta de tendencia · Semana 1</h2>
+<p class="small">Cinco preguntas de opción múltiple, una respuesta por pregunta. No hay respuestas correctas: interesa su situación y su criterio después de la lectura.</p>
+<div class="q"><p>1. En su trabajo o en su proyecto, ¿dónde ocurre hoy la mayor parte de la transformación de datos?</p><ol><li>En hojas de cálculo o scripts sueltos</li><li>Antes de cargar, en un proceso aparte (ETL)</li><li>Dentro del almacén o del lago, después de cargar (ELT)</li><li>No lo sé con certeza</li></ol></div>
+<div class="q"><p>2. ¿Qué usa más para preparar datos?</p><ol><li>SQL</li><li>Python (pandas)</li><li>Una herramienta visual, sin código</li><li>Hojas de cálculo</li></ol></div>
+<div class="q"><p>3. Para el volumen de datos de su proyecto de titulación, ¿qué necesita en realidad?</p><ol><li>Una sola máquina con las herramientas de siempre</li><li>Una sola máquina con un motor analítico</li><li>Un clúster o un servicio distribuido</li><li>Aún no lo he medido</li></ol></div>
+<div class="q"><p>4. ¿Cuál le parece el mayor riesgo de un pipeline que «funciona» pero nadie revisa?</p><ol><li>Que duplique datos</li><li>Que pierda filas en silencio</li><li>Que su costo crezca sin control</li><li>Que dependa de una sola persona</li></ol></div>
+<div class="q"><p>5. Después de la lectura y de la clase, ¿qué haría primero en su proyecto?</p><ol><li>Versionar las transformaciones</li><li>Añadir chequeos de calidad</li><li>Automatizar la ejecución</li><li>Medir tiempos y costos</li></ol></div>

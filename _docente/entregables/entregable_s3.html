@@ -1,0 +1,277 @@
+<p class="author">Autor: Andrés Ordóñez-Bolaños</p>
+<p class="kicker">Ingeniería y Arquitectura de Datos Modernas · Semana 3</p>
+<h1>¿Quién responde por este dato?</h1>
+<p class="lead">Entregable práctico de la Semana 3: la arquitectura completa del proyecto, el gobierno de su número y una tabla lista para analítica o inteligencia artificial</p>
+<table class="meta">
+<tr><td class="k">Valor</td><td>70 puntos · componente práctico de la semana</td><td class="k">Se entrega</td><td>Un informe en PDF y el enlace al Colab ejecutado</td></tr>
+<tr><td class="k">Modalidad</td><td>Grupal, sobre el proyecto de titulación</td><td class="k">Dónde</td><td>Directamente en la tarea de la Semana 3 en Canvas</td></tr>
+<tr><td class="k">Cierre</td><td>El indicado en la tarea de Canvas</td><td class="k">Retroalimentación</td><td>Por escrito en Canvas, junto con la nota</td></tr>
+</table>
+
+<h2>Introducción</h2>
+<p>En dos semanas su grupo definió un número, cuadró sus filas, lo volvió repetible, lo llevó a Spark y lo guardó en un lago por capas con un modelo estrella. Falta una pregunta que ninguna consulta responde sola: <strong>¿quién responde por él?</strong></p>
+<p>En clase vimos por qué importa. En el NB05, la fuente empezó a enviar el total en centavos: el número del tablero pasó de 2 389 543,68 a 238 954 368,00 y el pipeline <strong>no dio ni un error</strong>. Cuando la fuente dejó de enviar datos, el número bajó un 12,9&nbsp;% como si las ventas hubieran caído. Solo un contrato de datos detuvo los dos casos. En el NB06, una tabla preparada para ciencia de datos usaba compras posteriores a la fecha de corte: el 58,2&nbsp;% de los clientes tenía «días desde la última compra» negativos, y nada en el código avisaba.</p>
+<p>Esta entrega cierra el recorrido: la arquitectura completa del proyecto con sus decisiones y su costo, el gobierno de su número y una tabla que otro equipo, o un sistema inteligente, pueda usar sin hacerse trampa. La pregunta del curso, <strong>¿confiarían en ese número?</strong>, se responde al final con evidencia de las tres semanas.</p>
+
+<div style="page-break-inside:avoid"><h2>La entrega en una mirada</h2>
+<div class="cards">
+<div><b>PARTE 1</b><span>Punto de partida</span>6 pts</div>
+<div><b>PARTE 2</b><span>Arquitectura y decisiones</span>16 pts</div>
+<div><b>PARTE 3</b><span>Catálogo y linaje</span>14 pts</div>
+<div><b>PARTE 4</b><span>Contrato de datos</span>12 pts</div>
+<div><b>PARTE 5</b><span>Tabla sin fuga</span>10 pts</div>
+<div><b>PARTE 6</b><span>Veredicto</span>6 pts</div>
+<div><b>BITÁCORA</b><span>Predicciones</span>6 pts</div>
+</div></div>
+
+<h2>Objetivo y alcance</h2>
+<p>Al terminar, cada integrante del grupo podrá:</p>
+<ol>
+<li>Dibujar la arquitectura de datos completa de su proyecto y defender tres decisiones con la alternativa descartada y su costo.</li>
+<li>Construir un catálogo que separe los metadatos técnicos de los de negocio, y clasificar los datos sensibles con una regla que no confunda números parecidos.</li>
+<li>Seguir un número hacia atrás hasta sus fuentes y hacia adelante hasta las tablas y los equipos que dependen de ellas.</li>
+<li>Escribir un contrato de datos verificable y mostrar qué lo detecta cuando la fuente cambia.</li>
+<li>Preparar una tabla correcta a la fecha de corte, comprobar que no tiene fuga temporal y dejarla reproducible.</li>
+</ol>
+<p>Cubre la Unidad 3 del sílabo, <em>Arquitecturas modernas para sistemas analíticos e inteligentes</em>: data fabric, integración, interoperabilidad y gobierno de datos distribuidos, y gestión y flujo de datos para sistemas analíticos e inteligentes. Ejercita además la ética en el manejo de datos personales y el pensamiento crítico: decidir sabiendo qué se paga.</p>
+<div class="box gray"><div class="lbl">Lo que no se pide</div><p>No se entrena ningún modelo ni se mide su precisión: la Parte 5 prepara y revisa los datos que un modelo usaría, nada más. Tampoco hace falta una cuenta de Microsoft Purview o Fabric. Todo se construye en Colab con pandas, DuckDB y <code>deltalake</code>, como en el NB05 y el NB06. Si tienen acceso a una de esas plataformas, pueden mostrar la equivalencia en un anexo.</p></div>
+
+<h2>Las cinco ideas de la semana que van a usar</h2>
+<table>
+<tr><th>Idea</th><th>Qué significa</th><th>Dónde la usan</th></tr>
+<tr><td class="k">1. Los metadatos son el producto</td><td>El catálogo dice qué datos hay, de quién son y si se pueden usar. Lo técnico se recoge solo; lo de negocio lo escribe una persona.</td><td>Parte 3</td></tr>
+<tr><td class="k">2. El linaje sigue el número</td><td>Hacia atrás, de dónde viene; hacia adelante, qué se rompe y a quién avisar.</td><td>Partes 3 y 6</td></tr>
+<tr><td class="k">3. Fabric teje, mesh reparte</td><td>Fabric responde con qué tecnología se conectan y gobiernan los datos; mesh, quién responde por cada uno.</td><td>Parte 2</td></tr>
+<tr><td class="k">4. Un contrato es una promesa que se prueba</td><td>Esquema, calidad, volumen y frescura, verificados en cada corrida antes de publicar.</td><td>Parte 4</td></tr>
+<tr><td class="k">5. Cada consumidor pide un flujo distinto</td><td>Latencia, completitud y correctitud a la fecha deciden entre lote y flujo; un sistema inteligente necesita datos sin fuga temporal.</td><td>Partes 2 y 5</td></tr>
+</table>
+
+<h2>Los datos</h2>
+<p>Se trabaja con los mismos datos del proyecto de titulación y con <strong>el mismo número</strong> de la Semana 1, ya corregido. El punto de partida es el lago de la Semana 2: bronce, plata y oro, con plata como tabla Delta.</p>
+<p>Esta semana los datos personales dejan de ser un detalle. El Colab se comparte con un enlace, y cualquiera que lo tenga puede leer sus salidas. Elijan uno de estos caminos y declárenlo en el informe:</p>
+<table>
+<tr><th>Situación del proyecto</th><th>Qué hacer</th></tr>
+<tr><td class="k">Tiene datos personales reales</td><td>No los suban al Colab entregado. Trabajen con una versión seudonimizada (identificadores reemplazados por un código sin relación con la persona) o con datos ficticios de la misma estructura, generados como en la Configuración del NB05. Expliquen cómo la obtuvieron.</td></tr>
+<tr><td class="k">Usa datos públicos o ya anonimizados</td><td>Digan la fuente y qué columnas podrían identificar a alguien al cruzarse con otra tabla (fecha de nacimiento, barrio, institución).</td></tr>
+<tr><td class="k">No tiene datos personales</td><td>Clasifiquen igual sus columnas en público, interno y confidencial, y añadan una tabla ficticia con datos personales para ejercitar el escáner de la Parte 3. Indíquenlo.</td></tr>
+</table>
+<div class="box"><div class="lbl">Tres reglas</div>
+<p><strong>1. El número no cambia de definición.</strong> Es el mismo de las Semanas 1 y 2 y debe dar el mismo valor de referencia.<br>
+<strong>2. Ningún dato personal real a la vista.</strong> Ni en el informe ni en las salidas del Colab. Una cédula o un correo real visibles anulan la Parte 3.<br>
+<strong>3. Cada decisión dice lo que cuesta.</strong> En tiempo, dinero, complejidad o riesgo, y con una cifra cuando la haya.</p></div>
+
+<h2>Qué se entrega</h2>
+<p>Dos cosas, en la <strong>misma tarea de Canvas</strong>:</p>
+<ol>
+<li><strong>El informe en PDF</strong>, de máximo 7 páginas sin contar portada ni anexos, con el nombre <code>S3_Grupo&lt;número&gt;_informe.pdf</code>.</li>
+<li><strong>El enlace al Colab</strong> ejecutado, con todas las salidas visibles. Va en el comentario de la entrega y en la portada del informe.</li>
+</ol>
+<p>Tres pasos antes de subir:</p>
+<ol>
+<li><strong>Ejecutar y guardar.</strong> <em>Entorno de ejecución → Ejecutar todo</em>. Debe terminar sin errores. Guarden.</li>
+<li><strong>Revisar y compartir.</strong> Recorran las salidas buscando datos personales reales. Después, <em>Cualquier persona con el vínculo → Lector</em>, y pruébenlo en una ventana de incógnito.</li>
+<li><strong>Subir</strong> el PDF y pegar el enlace.</li>
+</ol>
+<div class="box gray"><div class="lbl">Después de entregar</div><p>No editen el Colab entregado. Para seguir trabajando hacia la entrega final, usen <em>Archivo → Guardar una copia en Drive</em>.</p></div>
+<p>El código se revisa en el Colab. En el PDF van el diagrama, tablas, el grafo de linaje y fragmentos cortos; el contrato completo va en un anexo. <strong>Todas las cifras del informe deben salir de una salida del Colab.</strong></p>
+
+<h2>Estructura del informe</h2>
+<table class="keep">
+<tr><th>Sección</th><th>Páginas</th><th>Qué no puede faltar</th></tr>
+<tr><td class="k">Portada</td><td>No cuenta</td><td>Grupo, integrantes, proyecto de titulación, enlace al Colab.</td></tr>
+<tr><td class="k">1. Punto de partida</td><td>½</td><td>El número, su valor de referencia y lo corregido de las Semanas 1 y 2.</td></tr>
+<tr><td class="k">2. Arquitectura y decisiones</td><td>2</td><td>Diagrama completo con la franja de gobierno; tres decisiones con su alternativa y su costo.</td></tr>
+<tr><td class="k">3. Catálogo y linaje</td><td>1½</td><td>Catálogo en dos mitades; clasificación con dos reglas comparadas; grafo, linaje hacia atrás y análisis de impacto.</td></tr>
+<tr><td class="k">4. Contrato de datos</td><td>1</td><td>Las promesas del contrato y la tabla de los tres cambios provocados.</td></tr>
+<tr><td class="k">5. Tabla sin fuga</td><td>1</td><td>Consumidor, granularidad y fecha de corte; versión con fuga frente a la correcta; versión registrada.</td></tr>
+<tr><td class="k">6. Veredicto</td><td>1</td><td>Las cinco preguntas con su evidencia y la respuesta final.</td></tr>
+<tr><td class="k">Anexos</td><td>No cuentan</td><td>Contrato completo, bitácora y uso de IA.</td></tr>
+</table>
+
+<div class="parte"><span class="tag">PARTE 1</span><span class="t">Punto de partida</span><span class="pts">6 pts</span></div>
+<p class="intro">Antes de gobernar un número, hay que saber cuál es y cuánto vale hoy.</p>
+<ol>
+<li>Recuerden en dos líneas el número de su proyecto y su definición exacta.</li>
+<li>Presenten una tabla con <strong>lo que corrigieron</strong> por la retroalimentación de las Semanas 1 y 2: semana, comentario recibido, qué hicieron y dónde está en el Colab. Si de alguna semana no hubo nada que corregir, indiquen una mejora propia.</li>
+<li>Muestren el valor del número calculado desde la capa oro de la Semana 2, ya corregida. Esa es la cifra de referencia para toda la entrega.</li>
+</ol>
+<div class="box gray"><div class="lbl">Para la entrega final</div><p>Esta tabla, unida a la de la Semana 2, es casi completa la matriz de cambios que pide la entrega final. Usen desde ahora sus cuatro tipos de respuesta: <em>corregido</em>, <em>mejorado</em>, <em>aclarado</em> o <em>se mantiene</em>, con la razón.</p></div>
+
+<div class="parte"><span class="tag">PARTE 2</span><span class="t">Arquitectura y decisiones</span><span class="pts">16 pts</span></div>
+<p class="intro">Una arquitectura es un conjunto de decisiones con costo. Primero se dibuja; después se defiende.</p>
+<h3>2a · El diagrama completo (6 pts)</h3>
+<p>Un solo diagrama, legible en una página, que muestre el camino de su número de la fuente al consumidor. Debe tener:</p>
+<ol>
+<li><strong>Las fuentes</strong>, la ingesta y las capas bronce, plata y oro, con el formato de cada una.</li>
+<li><strong>Los motores</strong> que transforman (DuckDB, Spark, dbt…) y <strong>la orquestación</strong>: qué dispara cada paso y cada cuánto.</li>
+<li><strong>Los consumidores</strong>, al menos dos, con la latencia que cada uno necesita (por ejemplo, «tablero: cada mañana»; «analista: semanal»).</li>
+<li><strong>La franja de gobierno</strong> que acompaña todo el camino: dónde están el catálogo, el linaje, el contrato y las políticas de acceso.</li>
+<li>Dónde se calcula el número y dónde corren las verificaciones de calidad de la Semana 1 y el contrato de la Parte 4.</li>
+</ol>
+<p>Cada caja lleva la herramienta que usaron en el curso y, entre paréntesis, la que usaría la industria para lo mismo (por ejemplo, «tabla Delta con <code>deltalake</code> (Databricks o Fabric)»). Puede hacerse a mano o en cualquier herramienta.</p>
+<h3>2b · Tres decisiones defendidas (10 pts)</h3>
+<p>Escriban tres registros de decisión de arquitectura, como en clase. Uno sobre <strong>almacenamiento o formato</strong>, uno sobre <strong>el flujo</strong> (lote, incremental o continuo, según lo que pide el consumidor) y uno sobre <strong>el gobierno</strong> (quién responde: un equipo central, cada dominio o una combinación de fabric y mesh). Cada registro, en una tabla corta:</p>
+<table class="keep">
+<tr><th>Campo</th><th>Qué escribir</th></tr>
+<tr><td class="k">Contexto</td><td>La situación del proyecto que obliga a decidir, con una cifra si la hay.</td></tr>
+<tr><td class="k">Opciones</td><td>Al menos dos, nombradas con precisión.</td></tr>
+<tr><td class="k">Decisión</td><td>La elegida, en una frase.</td></tr>
+<tr><td class="k">Lo que cuesta</td><td>Lo que se paga con la opción elegida y lo que se habría pagado con la descartada. Usen al menos una cifra de sus entregas anteriores.</td></tr>
+<tr><td class="k">Cuándo cambiaría</td><td>La condición concreta que los haría revisar la decisión (un volumen, una latencia, un nuevo consumidor).</td></tr>
+</table>
+<div class="box"><div class="lbl">Un detalle que suele fallar</div><p>Una «decisión» sin alternativa real («usamos Parquet porque es mejor») o con un costo que no cuesta nada. Si la alternativa descartada no tiene ninguna ventaja, no era una alternativa. Y un registro que solo vale para cualquier proyecto no vale para el suyo.</p></div>
+
+<div class="parte"><span class="tag">PARTE 3</span><span class="t">Catálogo, clasificación y linaje</span><span class="pts">14 pts</span></div>
+<p class="intro">Como en el NB05: qué hay, qué es sensible y de dónde sale el número.</p>
+<h3>3a · El catálogo (5 pts)</h3>
+<ol>
+<li>Generen con código la <strong>mitad técnica</strong> del catálogo para todas las tablas de su lago: capa, filas, columnas, tipos y fecha de la última actualización.</li>
+<li>Escriban a mano la <strong>mitad de negocio</strong>: dominio, responsable (un rol, no el nombre de una persona), descripción en una frase y quién la consume.</li>
+<li>Añadan al catálogo la <strong>entrada del glosario</strong> de su número: nombre, definición exacta, unidad, tabla de la que sale y responsable.</li>
+<li>Muestren una búsqueda en el catálogo que encuentre algo que no esperaban, como en el NB05 el correo que había llegado a la capa oro. Si no encuentran nada inesperado, muestren la búsqueda y díganlo.</li>
+</ol>
+<h3>3b · La clasificación (4 pts)</h3>
+<ol>
+<li>Escriban un escáner que recorra las columnas y las marque por su contenido, con al menos dos reglas para un mismo tipo de dato: una débil (solo el patrón) y una fuerte (patrón más una validación: dígito verificador de la cédula, lista de valores válidos, dominio de correo).</li>
+<li>Presenten cuántas columnas marca cada regla y el porcentaje de valores que pasan, como el 100&nbsp;% frente al 1&nbsp;% del NB05. Lean el resultado: ¿cuántas falsas alarmas evita la regla fuerte?</li>
+<li>Asignen a cada columna un nivel (público, interno, confidencial o personal) y escriban la política: quién ve cada nivel y cómo (completo, enmascarado o seudonimizado).</li>
+</ol>
+<h3>3c · El linaje (5 pts)</h3>
+<ol>
+<li>Obtengan el linaje <strong>a nivel de tabla</strong> a partir del SQL o del código de su pipeline: de qué tablas lee cada una. Si una parte no se puede extraer con código, declárenla a mano y díganlo.</li>
+<li>Dibujen el grafo, de las fuentes a los consumidores.</li>
+<li><strong>Hacia atrás:</strong> ¿de qué tablas y fuentes depende su número? ¿Hay alguna de la que no dependa, aunque parezca que sí?</li>
+<li><strong>Hacia adelante:</strong> elijan una fuente que podría cambiar y muestren qué tablas se verían afectadas y a qué responsables habría que avisar.</li>
+<li>Marquen una columna sensible en la tabla cruda y muestren que la etiqueta llega sola a cada tabla derivada que la conserva.</li>
+</ol>
+<div class="box"><div class="lbl">Un detalle que suele fallar</div><p>Un linaje dibujado de memoria, que muestra lo que el grupo cree que hace el pipeline y no lo que hace. Si el grafo sale del código, se actualiza cuando el código cambia. Comparen el grafo extraído con el que habrían dibujado: la diferencia suele ser el hallazgo.</p></div>
+
+<div class="parte"><span class="tag">PARTE 4</span><span class="t">Contrato de datos</span><span class="pts">12 pts</span></div>
+<p class="intro">Una promesa que no se prueba es una esperanza. Esta parte la prueba y después la rompe.</p>
+<h3>4a · Escribir el contrato (5 pts)</h3>
+<p>Escriban el contrato de la tabla de la que sale su número, como un diccionario de Python o un archivo YAML, y el código que lo verifica antes de publicar. Debe incluir:</p>
+<ul>
+<li><strong>Esquema:</strong> columnas, tipos y cuáles no admiten nulos.</li>
+<li><strong>Calidad:</strong> la clave única y al menos dos reglas de valores (rango, lista permitida o relación entre columnas).</li>
+<li><strong>Volumen y frescura:</strong> cuántas filas mínimo por corrida y cuántas horas puede tener el último dato.</li>
+<li><strong>Personas:</strong> quién lo produce, quién lo consume y la versión del contrato.</li>
+</ul>
+<p>Cada promesa debe tener una razón del negocio, no un valor elegido al azar. Por ejemplo, el NB05 prometía un total entre 0 y 1 000 dólares porque ningún pedido de Tiendas Killa supera ese monto:</p>
+<pre>CONTRATO = {
+    'tabla': 'plata_pedidos', 'version': '1.0.0',
+    'dominio': 'Ventas', 'responsable': 'Equipo Comercial',
+    'esquema': {
+        'pedido_id': {'tipo': 'BIGINT',  'requerido': True, 'unico': True},
+        'canal':     {'tipo': 'VARCHAR', 'valores': ['tienda', 'app', 'web']},
+        'total':     {'tipo': 'DOUBLE',  'rango': [0, 1_000]},
+        # ... the remaining columns
+    },
+    'volumen': {'filas_minimas': 40_000},
+    'frescura': {'max_horas_desde_ultimo_dato': 36},
+}</pre>
+<p class="small">Es un recorte del contrato del NB05, no una plantilla. Les falta añadir quién consume la tabla, y sus valores deben salir de sus datos.</p>
+<h3>4b · Romperlo a propósito (7 pts)</h3>
+<p>Provoquen tres cambios en una copia de la fuente, uno de cada tipo, y corran el pipeline sin contrato y con contrato:</p>
+<ol>
+<li><strong>Un cambio de esquema</strong>: una columna renombrada, eliminada o con otro tipo.</li>
+<li><strong>Un cambio silencioso de significado</strong>: otra unidad, otra codificación o un código nuevo, sin cambiar nombres ni tipos. Es el que más importa: el pipeline no falla.</li>
+<li><strong>Una fuente que deja de enviar</strong> o envía mucho menos de lo normal.</li>
+</ol>
+<p>Presenten una tabla con una fila por cambio: qué cambiaron, qué pasó sin contrato (¿falló?, ¿cuánto dio el número?, ¿en qué porcentaje cambió?), qué promesa lo detectó y qué decisión se toma (bloquear la publicación o publicar con alerta), y por qué.</p>
+<div class="box"><div class="lbl">Un detalle que suele fallar</div><p>Un contrato que solo verifica el esquema. Detecta el cambio que ya rompía el pipeline y deja pasar los dos que no lo rompen, que son los que llegan al tablero. Si su contrato no detecta el cambio silencioso, ajústenlo y muestren las dos versiones.</p></div>
+
+<div class="parte"><span class="tag">PARTE 5</span><span class="t">Una tabla lista para analítica o IA, sin fuga</span><span class="pts">10 pts</span></div>
+<p class="intro">Como en el NB06: la tabla que usaría un sistema inteligente, correcta a la fecha. Sin entrenar nada.</p>
+<h3>5a · El consumidor y la granularidad (3 pts)</h3>
+<ol>
+<li>Elijan un consumidor de su proyecto: un analista, un científico de datos o una aplicación. Digan qué pregunta quiere responder o anticipar y con qué latencia necesita los datos.</li>
+<li>Completen: «Una fila de esta tabla es <em>una entidad</em> en <em>una fecha de corte</em>». Definan la fecha de corte, al menos tres características calculadas <strong>solo con datos anteriores</strong> al corte y la etiqueta, calculada solo con datos posteriores.</li>
+<li>Digan qué hacen con los registros que llegan tarde: ¿cuántos días de tolerancia esperan antes de cerrar la tabla, y cuántos registros quedan fuera con ese plazo?</li>
+</ol>
+<h3>5b · Con fuga y sin fuga (5 pts)</h3>
+<ol>
+<li>Construyan dos versiones de la tabla: una ingenua, que use todos los datos para calcular las características, y una correcta a la fecha de corte.</li>
+<li>Comparen las dos con cifras: ¿cuántas filas cambian?, ¿alguna característica toma valores imposibles en la versión ingenua (como los días negativos del NB06)?, ¿cuánto se mueve su relación con la etiqueta? Para esto último basta una correlación o una tabla de promedios por grupo.</li>
+<li>Expliquen en dos líneas por qué la versión ingenua engañaría a quien la use.</li>
+</ol>
+<h3>5c · Reproducible (2 pts)</h3>
+<p>Guarden la tabla correcta como tabla Delta, registren su versión junto con el resultado y muestren que, después de añadir registros nuevos, la versión registrada sigue dando lo mismo.</p>
+<div class="box gray"><div class="lbl">Si su proyecto no tiene una dimensión temporal</div><p>La fuga también existe sin fechas: la misma persona, imagen o documento repetido entre los datos de construcción y los de prueba, o un valor calculado con todo el conjunto (un promedio, un máximo) antes de separarlo. Elijan la forma de fuga que aplica a su proyecto, muéstrenla con cifras y prepárenla sin ella. Siguen sin entrenar un modelo: se revisan los datos.</p></div>
+
+<div class="parte"><span class="tag">PARTE 6</span><span class="t">Veredicto</span><span class="pts">6 pts</span></div>
+<p>En una página, la respuesta del curso: <strong>¿confiarían en su número?</strong> Respondan las cinco preguntas en una tabla, cada una con <em>sí</em>, <em>con condiciones</em> o <em>no</em>, y una cifra que la sostenga, tomada de cualquiera de las tres entregas:</p>
+<table class="keep">
+<tr><th>Pregunta</th><th>De dónde sale la evidencia</th></tr>
+<tr><td class="k">¿Es correcto?</td><td>El cuadre de filas y las verificaciones de calidad de la Semana 1.</td></tr>
+<tr><td class="k">¿Es repetible?</td><td>La carga idempotente de la Semana 1 y el <code>MERGE</code> y las versiones de la Semana 2.</td></tr>
+<tr><td class="k">¿Escala?</td><td>El experimento de crecer cien veces y el plan de Spark de la Semana 2.</td></tr>
+<tr><td class="k">¿Se puede rastrear?</td><td>El catálogo y el linaje de la Parte 3.</td></tr>
+<tr><td class="k">¿Quién responde?</td><td>El responsable del catálogo y el contrato de la Parte 4: un rol concreto, no «el equipo».</td></tr>
+</table>
+<p>Cierren con un párrafo: su respuesta a la pregunta del curso y la condición más importante que todavía falta cumplir para que la respuesta sea un sí sin condiciones.</p>
+
+<h2>Bitácora de predicciones (6 pts)</h2>
+<p>Igual que en las semanas anteriores: antes de cada ejecución importante, una celda de texto con lo que esperan (un número o un rango) y por qué; después, qué salió y qué explica la diferencia. Mínimo <strong>cuatro entradas</strong>, y al menos dos sobre algo nuevo de esta semana: cuántas columnas marcará el escáner, cuántas tablas afectará un cambio en la fuente, cuánto dará el número con el cambio silencioso, cuántos valores imposibles tendrá la tabla con fuga.</p>
+<table class="keep">
+<tr><th>Qué íbamos a ejecutar</th><th>Antes de ejecutar: qué esperábamos y por qué</th><th>Después de ejecutar: qué salió y qué lo explica</th></tr>
+<tr><td>Ejemplo: el escáner de cédulas con solo el patrón de 10 dígitos</td><td>«Una sola columna: solo la tabla de clientes tiene cédulas.»</td><td>«Tres columnas. El código de establecimiento y el teléfono sin prefijo también tienen 10 dígitos.»</td></tr>
+</table>
+<div class="box"><div class="lbl">Escríbanla ustedes</div><p>Una predicción redactada por una IA, o escrita después de una primera ejecución, no cuenta. Acertar no da puntos; explicar bien por qué fallaron, sí.</p></div>
+
+<h2>Uso de inteligencia artificial</h2>
+<p>Pueden usar asistentes de IA para escribir o depurar el código y para revisar la redacción. Se pide un anexo de media página con: la herramienta, para qué parte la usaron y <strong>una sugerencia que rechazaron o corrigieron</strong>, y por qué. No peguen datos personales reales en un asistente de IA. Una decisión de arquitectura que nadie del grupo pueda defender no se califica.</p>
+
+<h2>Antes de entregar</h2>
+<ul>
+<li>El Colab se ejecuta completo, sin errores, y el enlace abre en incógnito.</li>
+<li>No hay datos personales reales en el informe ni en las salidas del Colab.</li>
+<li>La portada tiene el enlace y los nombres de todos los integrantes.</li>
+<li>El número tiene el mismo valor de referencia que en la Semana 2, o la diferencia está explicada en la Parte 1.</li>
+<li>El diagrama tiene fuentes, capas, motores, orquestación, dos consumidores y la franja de gobierno.</li>
+<li>Cada decisión tiene una alternativa real, su costo con una cifra y la condición que la haría cambiar.</li>
+<li>El linaje sale del código, y hay un análisis de impacto con los responsables a quienes avisar.</li>
+<li>El contrato detecta los tres cambios provocados, incluido el silencioso.</li>
+<li>La tabla de la Parte 5 tiene fecha de corte, una versión con fuga comparada con cifras y una versión Delta registrada.</li>
+<li>Cada cifra del informe aparece en una salida del Colab.</li>
+<li>La bitácora tiene al menos cuatro entradas escritas antes de ejecutar, y están los anexos del contrato y de IA.</li>
+</ul>
+
+<h2>Ruta de trabajo sugerida</h2>
+<table class="keep">
+<tr><th>Momento</th><th>Qué hacer</th></tr>
+<tr><td class="k">Sábado, después de clase</td><td>Parte 1 y el primer borrador del diagrama de la Parte 2. Abrir un Colab nuevo a partir del NB05.</td></tr>
+<tr><td class="k">Domingo</td><td>Parte 3: catálogo, escáner y linaje. Primeras entradas de la bitácora.</td></tr>
+<tr><td class="k">Lunes</td><td>Parte 4 (contrato y los tres cambios) y Parte 5, a partir del NB06.</td></tr>
+<tr><td class="k">Martes</td><td>Las tres decisiones, con todas las cifras ya a mano, y el veredicto. Ejecutar todo desde cero, revisar la lista y entregar.</td></tr>
+</table>
+
+<h2>Rúbrica</h2>
+<p class="small">Más de la mitad de los puntos dependen de decisiones y lecturas que solo el grupo puede hacer sobre su propio proyecto: las tres decisiones y su costo, la mitad de negocio del catálogo, la política de acceso, el análisis de impacto, la razón de cada promesa del contrato, la fecha de corte, el veredicto y la bitácora.</p>
+<table class="rub">
+<tr><th>Criterio</th><th>Pts</th><th>Excelente</th><th>Aceptable</th><th>Insuficiente</th></tr>
+<tr><td class="k">1 · Punto de partida</td><td class="p">6</td><td><span class="lv">5–6</span>Número y valor de referencia claros; correcciones de las Semanas 1 y 2 en tabla con su evidencia.</td><td><span class="lv">3–4</span>Número claro; correcciones mencionadas sin evidencia o de una sola semana.</td><td><span class="lv">0–2</span>Sin valor de referencia o sin atender la retroalimentación.</td></tr>
+<tr><td class="k">2a · Diagrama</td><td class="p">6</td><td><span class="lv">6</span>Camino completo de fuente a consumidores, con latencias, herramientas y equivalencias, y la franja de gobierno ubicada.</td><td><span class="lv">3–5</span>Diagrama correcto al que le falta el gobierno, la orquestación o los consumidores.</td><td><span class="lv">0–2</span>Lista de herramientas sin flujo, o ilegible.</td></tr>
+<tr><td class="k">2b · Tres decisiones</td><td class="p">10</td><td><span class="lv">9–10</span>Tres registros del proyecto, uno por tema, con alternativa real, costo con cifra y condición de cambio.</td><td><span class="lv">5–8</span>Tres registros; costos sin cifra o alguna alternativa sin ventajas.</td><td><span class="lv">0–4</span>Menos de tres o decisiones genéricas que valen para cualquier proyecto.</td></tr>
+<tr><td class="k">3a · Catálogo</td><td class="p">5</td><td><span class="lv">5</span>Mitad técnica generada con código; mitad de negocio con roles; glosario del número; búsqueda leída.</td><td><span class="lv">3–4</span>Catálogo completo escrito a mano o sin glosario.</td><td><span class="lv">0–2</span>Una lista de tablas sin metadatos de negocio.</td></tr>
+<tr><td class="k">3b · Clasificación</td><td class="p">4</td><td><span class="lv">4</span>Regla débil y fuerte comparadas con porcentajes; niveles y política de acceso razonados.</td><td><span class="lv">2–3</span>Una sola regla o política sin razones.</td><td><span class="lv">0–1</span>Sin escáner, o datos personales reales a la vista.</td></tr>
+<tr><td class="k">3c · Linaje</td><td class="p">5</td><td><span class="lv">5</span>Grafo extraído del código; linaje hacia atrás leído; impacto hacia adelante con responsables; etiqueta heredada.</td><td><span class="lv">3–4</span>Grafo correcto; falta el impacto o la herencia de la etiqueta.</td><td><span class="lv">0–2</span>Grafo dibujado de memoria sin lectura.</td></tr>
+<tr><td class="k">4a · Contrato</td><td class="p">5</td><td><span class="lv">5</span>Esquema, calidad, volumen, frescura y personas, cada promesa con su razón; verificación en código.</td><td><span class="lv">3–4</span>Contrato completo con valores sin justificar.</td><td><span class="lv">0–2</span>Solo esquema, o sin verificación.</td></tr>
+<tr><td class="k">4b · Contrato roto</td><td class="p">7</td><td><span class="lv">6–7</span>Tres cambios, uno de cada tipo; efecto sin contrato medido en el número; promesa que lo detecta; decisión razonada.</td><td><span class="lv">4–5</span>Tres cambios; falta medir el efecto o el silencioso no se detecta.</td><td><span class="lv">0–3</span>Uno o dos cambios, o solo de esquema.</td></tr>
+<tr><td class="k">5 · Tabla sin fuga</td><td class="p">10</td><td><span class="lv">9–10</span>Consumidor y fecha de corte claros; tolerancia decidida; fuga mostrada con cifras y explicada; versión registrada y reproducida.</td><td><span class="lv">5–8</span>Tabla correcta; comparación con fuga superficial o sin versión.</td><td><span class="lv">0–4</span>Sin fecha de corte, sin comparación, o un modelo entrenado en lugar de la revisión de datos.</td></tr>
+<tr><td class="k">6 · Veredicto</td><td class="p">6</td><td><span class="lv">5–6</span>Cinco respuestas con cifra de las tres semanas; responsable concreto; condición pendiente.</td><td><span class="lv">3–4</span>Cinco respuestas, evidencia parcial.</td><td><span class="lv">0–2</span>Opinión sin cifras o «responde el equipo».</td></tr>
+<tr><td class="k">Bitácora</td><td class="p">6</td><td><span class="lv">5–6</span>Cuatro o más predicciones previas, dos sobre temas de la semana, con la diferencia explicada.</td><td><span class="lv">3–4</span>Cuatro entradas, explicaciones superficiales.</td><td><span class="lv">0–2</span>Menos de cuatro o escritas después de ejecutar.</td></tr>
+</table>
+
+<h2>Conclusión</h2>
+<p>Con esta entrega, el número de su proyecto tiene una definición, un camino que se repite, una arquitectura que aguanta crecer, un responsable y una promesa que se verifica sola. Eso es lo que separa un número que salió bien una vez de uno en el que una organización puede confiar. La entrega final no pide nada nuevo: pide estas tres entregas corregidas con la retroalimentación y la respuesta definitiva a la pregunta del curso.</p>
+
+<h2>Bibliografía</h2>
+<div class="bib">
+<p>Bitol. (2026, 8 de septiembre). <em>Open Data Contract Standard v3.2.0</em>. GitHub. https://github.com/bitol-io/open-data-contract-standard/releases</p>
+<p>Dehghani, Z. (2020, 3 de diciembre). <em>Data mesh principles and logical architecture</em>. martinfowler.com. https://martinfowler.com/articles/data-mesh-principles.html</p>
+<p>Kleppmann, M. (2017). <em>Designing data-intensive applications</em>. O'Reilly Media.</p>
+<p>Ley Orgánica de Protección de Datos Personales. (2021). Registro Oficial Quinto Suplemento n.º 459, 26 de mayo de 2021 (Ecuador).</p>
+<p>Microsoft. (2026, 13 de octubre). <em>Learn about Microsoft Purview Unified Catalog</em>. Microsoft Learn. https://learn.microsoft.com/en-us/purview/unified-catalog</p>
+<p>Nygard, M. (2011, 15 de noviembre). <em>Documenting architecture decisions</em>. Cognitect. https://www.cognitect.com/blog/2011/11/15/documenting-architecture-decisions</p>
+<p>OpenLineage. (s. f.). <em>About OpenLineage</em>. Recuperado el 30 de noviembre de 2026, de https://openlineage.io/docs/</p>
+</div>

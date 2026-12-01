@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slides · Semana 2 · ¿Aguantaría cien veces más datos?</title>
+<link rel="stylesheet" href="../../assets/deck.css">
+<style>
+  .smap .bx { fill: #fffdf8; stroke: #10202f; stroke-width: 1.8; }
+  .smap .tx { font: 600 17px Sora, sans-serif; fill: #10202f; text-anchor: middle; }
+  .smap .sm { font: 400 14px 'IBM Plex Sans', sans-serif; fill: #5d6a78; text-anchor: middle; }
+  .smap .ln { stroke: #33475b; stroke-width: 2; fill: none; marker-end: url(#ar2); }
+  .smap .badge circle { fill: #c99209; } .smap .badge text { font: 700 14px Sora, sans-serif; fill: #fff; text-anchor: middle; }
+  .tl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; position: relative; margin-top: 10px; }
+  .tl::before { content: ''; position: absolute; left: 0; right: 0; top: 23px; height: 3px; background: var(--line); }
+  .tl div { position: relative; padding-top: 52px; } .tl div::before { content: ''; position: absolute; left: 0; top: 14px; width: 20px; height: 20px; border-radius: 50%; background: var(--teal); border: 4px solid var(--paper); }
+  .tl b { font-family: var(--head); font-size: 30px; display: block; line-height: 1; } .tl span { font-size: 18px; color: var(--ink-2); }
+  /* Workers widget */
+  #wk { display: flex; gap: 12px; align-items: flex-end; height: 250px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
+  #wk .w { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; }
+  #wk .col { width: 100%; display: flex; flex-direction: column-reverse; gap: 3px; flex: 1; justify-content: flex-start; }
+  #wk .blk { height: 13px; border-radius: 4px; background: var(--silver); transition: background .25s; } #wk .blk.done { background: var(--teal); }
+  #wk .lab { font-family: var(--head); font-size: 13px; font-weight: 600; margin-top: 6px; color: var(--muted); }
+  /* Lazy widget */
+  #lz .order { background: var(--card); border: 1.5px dashed var(--ink); border-radius: 14px; padding: 14px 18px; min-height: 236px; font-family: var(--mono); font-size: 18px; }
+  #lz .order div { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dotted var(--line); animation: drop .3s ease; } @keyframes drop { from { opacity: 0; transform: translateY(-10px); } }
+  #lz .order .t { color: var(--teal-d); } #lzbar { height: 14px; border-radius: 99px; background: #e2dccf; overflow: hidden; margin: 12px 0 6px; } #lzbar i { display: block; height: 100%; width: 0; background: var(--gold); }
+  /* Shuffle widget */
+  #sh { position: relative; height: 290px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
+  #sh .p { position: absolute; top: 34px; bottom: 12px; width: 23%; border: 2px dashed var(--silver); border-radius: 12px; } #sh .pl { position: absolute; top: 8px; width: 23%; text-align: center; font-family: var(--head); font-size: 13px; font-weight: 600; color: var(--muted); }
+  #sh .b { position: absolute; width: 30px; height: 30px; border-radius: 50%; transition: left .9s cubic-bezier(.6, 0, .2, 1), top .9s cubic-bezier(.6, 0, .2, 1), opacity .5s, transform .5s; }
+  #sh .b.out { opacity: 0; transform: scale(.2); }
+  .hb { display: grid; grid-template-columns: 150px 1fr 110px; gap: 10px; align-items: center; margin: 9px 0; font-family: var(--mono); font-size: 18px; }
+  .hb i { display: block; height: 30px; border-radius: 6px; background: var(--teal); width: 0; transition: width 1s ease; } .hb.bad i { background: var(--red); } .fr.on .hb i, .hb.on i { width: var(--w); }
+  .vb { display: flex; align-items: flex-end; gap: 8px; height: 170px; } .vb i { flex: 1; background: var(--teal); border-radius: 5px 5px 0 0; height: var(--h); } .vb i.big { background: var(--red); }
+  /* Crash widget */
+  #cr .files { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; font-family: var(--mono); font-size: 16px; min-height: 212px; }
+  #cr .f { padding: 4px 8px; border-radius: 6px; margin: 3px 0; transition: all .4s; } #cr .f.gone { opacity: .25; text-decoration: line-through; } #cr .f.half { background: var(--red-l); color: #9f2b3b; } #cr .f.log { background: var(--teal-l); color: var(--teal-d); } #cr .f.orph { background: var(--gold-l); color: #7c5a00; }
+  #crsee { font-family: var(--mono); font-size: 34px; font-weight: 600; }
+  /* Versions */
+  .ver { display: flex; gap: 10px; margin: 8px 0 14px; } .ver button { flex: 1; }
+  /* Star */
+  #star .n { fill: #fffdf8; stroke: #10202f; stroke-width: 1.8; transition: all .35s; } #star .hot .n { fill: #fbf0cc; stroke: #c99209; stroke-width: 3; } #star .fact .n { fill: #dff3f1; stroke: #0d8f8a; stroke-width: 2.4; }
+  #star line { stroke: #b9c2cc; stroke-width: 2.5; transition: all .35s; } #star line.hot { stroke: #c99209; stroke-width: 4.5; }
+  #star text { font: 600 16px Sora, sans-serif; text-anchor: middle; fill: #10202f; } #star text.s { font: 400 13px 'IBM Plex Sans', sans-serif; fill: #5d6a78; }
+</style>
+</head>
+<body>
+<div id="stage" data-stations="Repartir|Perezoso|Shuffle|Uniones|Lago y almacén|Tabla Delta|Capas|Modelo estrella">
+
+<section class="slide dark center">
+  <p class="kicker">Ingeniería y Arquitectura de Datos Modernas · Semana 2 · 12 de diciembre de 2026</p>
+  <h1>¿Aguantaría cien veces<br>más datos?</h1>
+  <p class="lead">Procesamiento distribuido con Apache Spark y arquitecturas de almacenamiento analítico.</p>
+  <p style="margin-top:40px;color:#8ea2b5;font-size:18px">Andrés Ordóñez-Bolaños · UIDE / EIG Campus</p>
+</section>
+
+<section class="slide">
+  <p class="kicker">Recorderis de la Semana 1</p>
+  <h2>Lo que ya sabemos del número</h2>
+  <div class="cols c3" style="flex:none">
+    <div class="scard t"><h3>Preguntar</h3><p>CTE para ir por pasos. Ventanas para calcular sin colapsar filas.</p></div>
+    <div class="scard g fr"><h3>Leer menos</h3><p>Columnas, filas, archivos. Parquet: 48,6 → 16,9 MB y unas 13 veces más rápido.</p></div>
+    <div class="scard v fr"><h3>Construir el camino</h3><p>Extraer, cargar, transformar. 15 300 = 14 600 + 300 + 400.</p></div>
+  </div>
+  <div class="cols" style="flex:none;margin-top:20px">
+    <div class="scard r fr"><h3>Idempotencia</h3><p>Dos corridas con <code>INSERT</code>: 163 389,84 → 326 779,68, sin error. Con clave: el mismo número.</p></div>
+    <div class="scard fr"><h3>Orquestar</h3><p>Un grafo de tareas con reintentos. Si la fuente cambia, se detiene y la tabla queda intacta.</p></div>
+  </div>
+  <p class="fr" style="margin-top:22px;font-size:24px">Todo eso ocurrió en <b>una sola máquina</b>, con <b>un millón</b> de filas.</p>
+</section>
+
+<section class="slide center" data-st="0">
+  <p class="kicker">La pregunta de hoy</p>
+  <h2>El negocio creció. Los datos, cien veces.</h2>
+  <div style="margin:18px 0">
+    <div class="hb on"><span>1 millón</span><i style="--w:1%"></i><span>17 MB</span></div>
+    <div class="hb fr"><span>100 millones</span><i style="--w:12%"></i><span>≈ 1,7 GB</span></div>
+    <div class="hb bad fr"><span>10 000 millones</span><i style="--w:100%"></i><span>≈ 170 GB</span></div>
+  </div>
+  <div class="cols fr" style="flex:none">
+    <div class="scard t"><h3>Ya no caben en una máquina</h3><p>¿Cómo se <b>procesan</b>? → Tema 1: Spark.</p></div>
+    <div class="scard g"><h3>Ya no caben en una tabla</h3><p>¿Dónde <b>viven</b> y cómo se organizan? → Tema 2: lago, almacén, lakehouse.</p></div>
+  </div>
+  <p class="small muted fr" style="margin-top:14px">Tamaños estimados en Parquet a partir del archivo del NB01.</p>
+</section>
+
+<section class="slide" data-st="0">
+  <p class="kicker">El mapa de hoy</p>
+  <h2>Dos preguntas: quién hace el trabajo y dónde viven los datos</h2>
+  <svg class="smap grow" viewBox="0 0 1140 430">
+    <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#33475b"/></marker></defs>
+    <text x="20" y="26" class="tx" style="text-anchor:start;fill:#0a6b68">Tema 1 · Quién hace el trabajo</text>
+    <g>
+      <rect x="20" y="44" width="170" height="90" rx="14" fill="#dff3f1" stroke="#0d8f8a" stroke-width="2.2"/><text x="105" y="84" class="tx">Driver</text><text x="105" y="106" class="sm">arma el plan</text>
+      <g class="badge"><circle cx="190" cy="44" r="15"/><text x="190" y="49">2</text></g>
+    </g>
+    <g class="fr">
+      <path class="ln" d="M194 70H296"/><path class="ln" d="M194 89H296"/><path class="ln" d="M194 108H296"/>
+      <rect x="300" y="44" width="150" height="26" rx="8" class="bx"/><rect x="300" y="76" width="150" height="26" rx="8" class="bx"/><rect x="300" y="108" width="150" height="26" rx="8" class="bx"/>
+      <text x="375" y="63" class="sm">ejecutor · partición</text><text x="375" y="95" class="sm">ejecutor · partición</text><text x="375" y="127" class="sm">ejecutor · partición</text>
+      <g class="badge"><circle cx="450" cy="44" r="15"/><text x="450" y="49">1</text></g>
+    </g>
+    <g class="fr">
+      <path class="ln" d="M454 89H556"/>
+      <rect x="560" y="44" width="200" height="90" rx="14" class="bx" stroke-dasharray="6 5"/><text x="660" y="84" class="tx">Shuffle</text><text x="660" y="106" class="sm">mover filas entre particiones</text>
+      <g class="badge"><circle cx="760" cy="44" r="15"/><text x="760" y="49">3</text></g>
+      <path class="ln" d="M764 89H866"/>
+      <rect x="870" y="44" width="250" height="90" rx="14" class="bx"/><text x="995" y="84" class="tx">Uniones y agrupaciones</text><text x="995" y="106" class="sm">la tabla pequeña y el cliente gigante</text>
+      <g class="badge"><circle cx="1120" cy="44" r="15"/><text x="1120" y="49">4</text></g>
+    </g>
+    <g class="fr">
+      <text x="20" y="206" class="tx" style="text-anchor:start;fill:#8a531f">Tema 2 · Dónde viven los datos</text>
+      <rect x="20" y="224" width="170" height="110" rx="14" class="bx"/><text x="105" y="272" class="tx">Archivos</text><text x="105" y="294" class="sm">un lago es una carpeta</text>
+      <g class="badge"><circle cx="190" cy="224" r="15"/><text x="190" y="229">5</text></g>
+    </g>
+    <g class="fr">
+      <path class="ln" d="M194 279H246"/>
+      <rect x="250" y="224" width="150" height="110" rx="14" fill="#f6e7d8" stroke="#b87333" stroke-width="2"/><text x="325" y="272" class="tx">Bronce</text><text x="325" y="294" class="sm">crudo</text>
+      <path class="ln" d="M404 279H446"/>
+      <rect x="450" y="224" width="190" height="110" rx="14" fill="#e9edf1" stroke="#7f8c9b" stroke-width="2"/><text x="545" y="266" class="tx">Plata</text><text x="545" y="288" class="sm">limpio · tabla Delta</text><text x="545" y="308" class="sm">transacciones y versiones</text>
+      <g class="badge"><circle cx="640" cy="224" r="15"/><text x="640" y="229">6</text></g><g class="badge"><circle cx="400" cy="224" r="15"/><text x="400" y="229">7</text></g>
+    </g>
+    <g class="fr">
+      <path class="ln" d="M644 279H686"/>
+      <rect x="690" y="224" width="190" height="110" rx="14" fill="#fbf0cc" stroke="#c99209" stroke-width="2"/><text x="785" y="272" class="tx">Oro</text><text x="785" y="294" class="sm">modelo estrella</text>
+      <g class="badge"><circle cx="880" cy="224" r="15"/><text x="880" y="229">8</text></g>
+      <path class="ln" d="M884 279H926"/>
+      <rect x="930" y="224" width="190" height="110" rx="14" class="bx"/><text x="1025" y="272" class="tx">Preguntas</text><text x="1025" y="294" class="sm">del negocio</text>
+    </g>
+    <g class="fr"><path d="M660 138V220" stroke="#10202f" stroke-width="1.8" stroke-dasharray="5 4"/><text x="670" y="182" class="sm" style="text-anchor:start">Spark lee y escribe en el lago</text></g>
+  </svg>
+</section>
+
+<section class="slide" data-st="0">
+  <p class="kicker">Antes de empezar</p>
+  <h2>¿De dónde partimos?</h2>
+  <div class="cols c46">
+    <div class="scard t"><h3>Pre-quiz · 8 preguntas · 5 minutos</h3><p>No es nota: es tu punto de partida.</p><p><span class="pill p1">Página de la semana → Paso 1</span></p><p class="small muted">Pega tu código de resultado en el chat.</p></div>
+    <div><h3>Al final vas a poder explicar estas cinco ideas</h3>
+      <ol style="margin:8px 0 0;padding-left:26px">
+        <li class="fr"><b>Dividir y repartir:</b> un driver planifica, los ejecutores trabajan sobre particiones.</li>
+        <li class="fr"><b>Spark es perezoso:</b> una transformación describe, una acción ejecuta.</li>
+        <li class="fr"><b>Mover datos es lo caro:</b> el shuffle.</li>
+        <li class="fr"><b>Lago, almacén y lakehouse:</b> cuándo se impone el esquema y qué añade un formato de tabla.</li>
+        <li class="fr"><b>Se modela para la pregunta:</b> capas, hechos, dimensiones y granularidad.</li>
+      </ol></div>
+  </div>
+</section>
+
+<section class="slide" data-st="0">
+  <p class="kicker">Tema 1 · Procesamiento distribuido con Apache Spark</p>
+  <h2>La idea tiene veinte años</h2>
+  <div class="tl">
+    <div><b>2004</b><span>Google publica <b>MapReduce</b>: repartir un cálculo entre miles de máquinas baratas.</span></div>
+    <div class="fr"><b>2006</b><span><b>Hadoop</b> lo vuelve código abierto. Funciona, pero escribe a disco en cada paso.</span></div>
+    <div class="fr"><b>2009</b><span><b>Spark</b> nace en Berkeley: lo mismo, en memoria, con una sola API. Proyecto Apache desde 2014.</span></div>
+    <div class="fr"><b>2020</b><span><b>Spark 3</b>: ejecución adaptativa. El motor corrige el plan mientras corre.</span></div>
+  </div>
+  <div class="analogy fr" style="margin-top:34px"><b>Lo que no cambió:</b> si el trabajo no cabe en una máquina, se parte en trozos y se reparte. Todo lo demás son detalles de cómo repartir bien.</div>
+</section>
+
+<section class="slide" data-st="0" id="s-wk">
+  <span class="idea t1">Idea clave 1</span>
+  <h2>Dividir y repartir</h2>
+  <div class="cols c46">
+    <div>
+      <div class="analogy" style="font-size:19px;margin-bottom:14px"><b>Las cajas del supermercado.</b> Una caja atiende a todos en una sola fila. Con cuatro cajas, cuatro filas avanzan a la vez.</div>
+      <div class="wrow"><span>Ejecutores:</span><button class="wbtn" data-k="1">1</button><button class="wbtn" data-k="2">2</button><button class="wbtn" data-k="4">4</button><button class="wbtn" data-k="8">8</button></div>
+      <div class="wrow"><button class="wbtn pri" id="wkgo">▶ Procesar 48 bloques</button></div>
+      <p style="font-size:26px">Tiempo: <b id="wkt" style="color:var(--teal-d)">—</b></p>
+      <p class="small muted">Cada <b>partición</b> es un trozo de filas. Una <b>tarea</b> es una partición procesada por un ejecutor.</p>
+    </div>
+    <div id="wk"></div>
+  </div>
+</section>
+
+<section class="slide" data-st="0">
+  <p class="kicker">Quién es quién</p>
+  <h2>Un supervisor y muchas manos</h2>
+  <div class="cols c3" style="flex:none">
+    <div class="scard t"><h3>Driver</h3><p>Recibe tu código, arma el <b>plan</b> y reparte las tareas. No procesa los datos.</p><p class="small muted">El supervisor de cajas.</p></div>
+    <div class="scard g fr"><h3>Ejecutores</h3><p>Procesan <b>particiones</b> en paralelo y devuelven resultados.</p><p class="small muted">Las cajas abiertas.</p></div>
+    <div class="scard v fr"><h3>Gestor del clúster</h3><p>Presta y quita máquinas según la carga.</p><p class="small muted">Quien decide cuántas cajas abrir.</p></div>
+  </div>
+  <div class="scard fr" style="margin-top:20px"><h3>En Colab</h3><p><code>local[4]</code>: una sola máquina con 4 hilos que hacen de ejecutores. Particiones, planes y shuffle se comportan igual que en un clúster de cien máquinas; lo que no se ve es la ganancia de tener cien.</p></div>
+  <p class="fr small muted" style="margin-top:12px">NB03: 3 000 000 de pedidos en 4 particiones de 750 000 filas.</p>
+</section>
+
+<section class="slide" data-st="1" id="s-lz">
+  <span class="idea t1">Idea clave 2</span>
+  <h2>Spark es perezoso</h2>
+  <div class="cols" id="lz">
+    <div>
+      <div class="analogy" style="font-size:19px;margin-bottom:12px"><b>El mesero.</b> Anotar el pedido no cocina nada. La cocina empieza cuando el pedido se entrega, y como lo ve completo, se organiza mejor.</div>
+      <p style="font-size:18px;margin-bottom:6px"><b>Transformaciones</b> (describen):</p>
+      <div class="wrow"><button class="wbtn" data-t="filter(fecha ≥ dic)">filter</button><button class="wbtn" data-t="join(clientes)">join</button><button class="wbtn" data-t="groupBy(ciudad, canal)">groupBy</button><button class="wbtn" data-t="orderBy(ventas)">orderBy</button></div>
+      <p style="font-size:18px;margin-bottom:6px"><b>Acción</b> (ejecuta):</p>
+      <div class="wrow"><button class="wbtn pri" id="lzgo">▶ toPandas()</button><button class="wbtn" id="lzre">Reiniciar</button></div>
+    </div>
+    <div>
+      <div class="order" id="lzo"></div>
+      <div id="lzbar"><i></i></div>
+      <p id="lzc" style="font-size:20px;min-height:60px"></p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-st="1">
+  <p class="kicker">Por qué conviene ser perezoso</p>
+  <h2>Spark ve el pedido completo y lo reordena</h2>
+  <div class="cols">
+    <div><h3>Lo que escribimos</h3>
+      <pre class="py" style="font-size:18px">(pedidos
+  .join(clientes, 'cliente_id')    # 1. unir todo
+  .filter(fecha >= '2025-12-01')   # 2. filtrar después
+  .groupBy('ciudad').agg(...))</pre>
+      <p class="small muted" style="margin-top:10px">Unir 3 000 000 de filas para quedarse con un mes.</p></div>
+    <div class="fr"><h3>Lo que Spark ejecuta <span class="small muted">(se lee de abajo hacia arriba)</span></h3>
+      <div style="display:flex;flex-direction:column-reverse;gap:8px">
+        <div class="scard t" style="padding:10px 16px"><b>Filter</b> fecha ≥ 2025-12-01 <span class="pill p1">primero</span></div>
+        <div class="scard" style="padding:10px 16px"><b>BroadcastHashJoin</b> con clientes</div>
+        <div class="scard" style="padding:10px 16px"><b>Exchange</b> + HashAggregate por ciudad</div>
+      </div></div>
+  </div>
+  <div class="analogy fr" style="margin-top:16px"><b>Catalyst</b>, el optimizador, movió el filtro. Es la idea de la semana pasada, <b>optimizar es leer menos</b>, hecha por el motor. <code>explain()</code> te lo muestra.</div>
+</section>
+
+<section class="slide break" data-st="1">
+  <p class="kicker">Práctica en clase · 20 minutos</p>
+  <h1>NB03 · secciones 1 a 4</h1>
+  <p class="lead" style="color:#dff3f1">Spark por dentro: el mismo trabajo en SQL y con la API, la pereza cronometrada, el plan y las particiones.</p>
+  <p style="font-size:24px;margin-top:20px">En nuestra corrida: cuatro transformaciones, <b>96 ms</b>. Una acción, <b>1 666 ms</b>.</p>
+</section>
+
+<section class="slide" data-st="2" id="s-sh">
+  <span class="idea t1">Idea clave 3</span>
+  <h2>Mover datos es lo caro: el shuffle</h2>
+  <div class="cols c46">
+    <div>
+      <div class="wrow"><button class="wbtn" data-m="reset">Datos repartidos</button><button class="wbtn" data-m="filter">filter (sin rojos)</button><button class="wbtn" data-m="group">groupBy color</button></div>
+      <p id="shc" style="font-size:20px;min-height:112px"></p>
+      <table style="font-size:17px"><tr><th>Estrecha</th><th>Ancha</th></tr><tr><td><code>filter</code>, <code>select</code>, <code>withColumn</code></td><td><code>groupBy</code>, <code>join</code>, <code>orderBy</code>, <code>distinct</code></td></tr><tr><td>Sin <code>Exchange</code> en el plan</td><td>Con <code>Exchange</code></td></tr></table>
+    </div>
+    <div id="sh"></div>
+  </div>
+</section>
+
+<section class="slide" data-st="2">
+  <p class="kicker">¿En cuántas particiones se baraja?</p>
+  <h2>Ni muy pocas ni demasiadas</h2>
+  <p class="lead" style="font-size:21px">El mismo <code>groupBy</code> por cliente (20 000 grupos) con distinto <code>spark.sql.shuffle.partitions</code>. NB03, en nuestra corrida:</p>
+  <div style="margin:14px 0">
+    <div class="hb fr"><span>1</span><i style="--w:3.1%"></i><span>190 ms</span></div>
+    <div class="hb fr"><span>8</span><i style="--w:2.9%"></i><span>175 ms</span></div>
+    <div class="hb bad fr"><span>200 <small>(de fábrica)</small></span><i style="--w:17.8%"></i><span>1 083 ms</span></div>
+    <div class="hb bad fr"><span>2 000</span><i style="--w:100%"></i><span>6 092 ms</span></div>
+  </div>
+  <div class="cols fr" style="flex:none">
+    <div class="scard r"><h3>Demasiadas</h3><p>Miles de tareas diminutas: se gasta más en coordinar que en calcular.</p></div>
+    <div class="scard t"><h3>La ayuda de Spark 3</h3><p>La ejecución adaptativa (AQE) junta sola las particiones pequeñas después del shuffle.</p></div>
+  </div>
+</section>
+
+<section class="slide" data-st="3">
+  <p class="kicker">Uniones</p>
+  <h2>La tabla pequeña y el cliente gigante</h2>
+  <div class="cols">
+    <div class="scard t"><h3>Broadcast: copiar la pequeña</h3>
+      <p>Unir 3 000 000 de pedidos con 20 000 clientes no necesita barajar los pedidos: la tabla pequeña se copia a cada ejecutor.</p>
+      <div class="hb on" style="grid-template-columns:120px 1fr 80px;font-size:16px"><span>broadcast</span><i style="--w:50%"></i><span>276 ms</span></div>
+      <div class="hb bad on" style="grid-template-columns:120px 1fr 80px;font-size:16px"><span>sort-merge</span><i style="--w:100%"></i><span>548 ms</span></div>
+      <p class="small muted">Sin broadcast, Spark baraja y ordena las dos tablas.</p></div>
+    <div class="scard r fr"><h3>Sesgo: un cliente pesa como miles</h3>
+      <p>El cliente 1 tiene la cuarta parte de los pedidos. Al repartir por cliente, todo él cae en una partición.</p>
+      <div class="vb"><i style="--h:27%"></i><i style="--h:28%"></i><i style="--h:27%"></i><i class="big" style="--h:100%"></i><i style="--h:28%"></i><i style="--h:27%"></i><i style="--h:28%"></i><i style="--h:27%"></i></div>
+      <p class="small muted" style="margin-top:8px">1 032 621 filas contra 277 228: 3,7 veces más (las otras barras son ilustrativas). El trabajo tarda lo que tarde la partición más grande.</p></div>
+  </div>
+</section>
+
+<section class="slide break" data-st="3">
+  <p class="kicker">Práctica en clase · 20 minutos</p>
+  <h1>NB03 · secciones 5 a 7</h1>
+  <p class="lead" style="color:#dff3f1">Contar los Exchange, medir las particiones de shuffle, prohibir el broadcast, ver el sesgo y usar cache().</p>
+  <p style="font-size:24px;margin-top:20px">Después: descanso de 15 minutos.</p>
+</section>
+
+<section class="slide" data-st="4">
+  <span class="idea">Idea clave 4 · primera mitad</span>
+  <h2>Ya sabemos procesar. ¿Dónde viven los datos?</h2>
+  <div class="cols">
+    <div class="scard t"><span class="pill p1">Almacén · data warehouse</span><h3 style="margin-top:10px">La despensa ordenada</h3><p>El esquema se impone <b>al escribir</b>. Todo entra limpio, tipado y listo para SQL.</p><p class="small muted">Confiable y rápido. Costoso y cerrado.</p></div>
+    <div class="scard b fr"><span class="pill">Lago · data lake</span><h3 style="margin-top:10px">La bodega donde descarga el camión</h3><p>Archivos tal como llegan. El esquema se decide <b>al leer</b>.</p><p class="small muted">Barato y flexible. Sin disciplina, un pantano.</p></div>
+  </div>
+  <div class="tl fr" style="margin-top:8px">
+    <div><b>Años 90</b><span>Almacén de datos: Inmon y Kimball.</span></div>
+    <div><b>2010</b><span>Se acuña «data lake».</span></div>
+    <div><b>2019</b><span>Delta Lake se publica como código abierto.</span></div>
+    <div><b>2021</b><span>El artículo que nombra el <b>lakehouse</b>.</span></div>
+  </div>
+</section>
+
+<section class="slide" data-st="5" id="s-cr">
+  <p class="kicker">Lo que una carpeta de archivos no resuelve</p>
+  <h2>Un proceso reescribe diciembre y se cae a la mitad</h2>
+  <div class="cols" id="cr">
+    <div>
+      <div class="wrow"><button class="wbtn on" data-m="pq">Carpeta de Parquet</button><button class="wbtn" data-m="dl">Tabla Delta</button></div>
+      <div class="files" id="crf"></div>
+      <div class="wrow" style="margin-top:12px"><button class="wbtn pri" id="crgo">▶ Escribir y fallar a la mitad</button><button class="wbtn" id="crre">Reiniciar</button></div>
+    </div>
+    <div>
+      <p style="font-size:19px;margin-bottom:4px">Lo que ve quien consulta diciembre:</p>
+      <div id="crsee"></div>
+      <p id="crc" style="font-size:20px;margin-top:10px;min-height:120px"></p>
+      <div class="analogy" style="font-size:18px"><b>El libro del notario.</b> Lo que no está anotado en el libro, no ocurrió.</div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-st="5" id="s-tt">
+  <span class="idea">Idea clave 4 · segunda mitad</span>
+  <h2>Un formato de tabla convierte la carpeta en tabla</h2>
+  <div class="cols">
+    <div>
+      <p>Archivos Parquet normales <b>+</b> un registro de transacciones (<code>_delta_log</code>). Lago + formato de tabla = <b>lakehouse</b>.</p>
+      <ol style="font-size:20px">
+        <li class="fr"><b>Transacciones:</b> una escritura ocurre completa o no ocurre.</li>
+        <li class="fr"><b>Versiones:</b> ver la tabla como estaba ayer.</li>
+        <li class="fr"><b>Esquema vigilado:</b> rechazar columnas inesperadas.</li>
+        <li class="fr"><b>Actualizar filas:</b> <code>MERGE</code>, la carga idempotente de la Semana 1.</li>
+      </ol>
+      <p class="small muted fr">Delta Lake, Apache Iceberg y Apache Hudi resuelven lo mismo. La lectura de la semana trata de esa competencia.</p>
+    </div>
+    <div class="scard g fr"><h3>Viajar en el tiempo (NB04)</h3>
+      <div class="ver"><button class="wbtn" data-v="0">Versión 0</button><button class="wbtn" data-v="1">Versión 1</button><button class="wbtn" data-v="2">Versión 2</button></div>
+      <p id="tto" style="font-family:var(--mono);font-size:17px;margin-bottom:6px"></p>
+      <div class="big" id="ttn" style="font-size:54px;color:var(--teal-d)"></div>
+      <p id="ttc" style="font-size:19px;margin-top:10px;min-height:86px"></p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-st="6">
+  <span class="idea">Idea clave 5 · primera mitad</span>
+  <h2>El lago se organiza por capas</h2>
+  <div class="cols c3" style="flex:none">
+    <div class="scard b"><div class="big" style="font-size:50px;color:var(--bronze)">Bronce</div><p style="margin-top:8px">El dato crudo, tal como llegó.</p><p class="small muted">Los ingredientes como los dejó el proveedor.</p><p><span class="pill">244 800 filas</span></p></div>
+    <div class="scard fr" style="border-top:5px solid var(--silver)"><div class="big" style="font-size:50px;color:var(--silver)">Plata</div><p style="margin-top:8px">Limpio, sin repetidos, con tipos.</p><p class="small muted">Lavado, pelado y picado.</p><p><span class="pill">240 000 filas</span></p></div>
+    <div class="scard g fr"><div class="big" style="font-size:50px;color:var(--gold)">Oro</div><p style="margin-top:8px">Modelado para las preguntas del negocio.</p><p class="small muted">El plato servido.</p><p><span class="pill p2">hechos y dimensiones</span></p></div>
+  </div>
+  <div class="scard fr" style="margin-top:20px"><h3>Dos reglas</h3><p>Cada capa se construye <b>desde la anterior</b>, y la anterior <b>no se borra</b>: si una regla estaba mal, se reconstruye. Consultar el crudo directamente dio un diciembre inflado: 783 938,56 en lugar de 768 478,43, sin ningún error.</p></div>
+</section>
+
+<section class="slide" data-st="7" id="s-st">
+  <span class="idea">Idea clave 5 · segunda mitad</span>
+  <h2>Se modela para la pregunta: el modelo estrella</h2>
+  <div class="cols c46">
+    <div>
+      <p style="font-size:19px"><b>Hechos:</b> lo que pasó y se mide. <b>Dimensiones:</b> el contexto para filtrar y agrupar.</p>
+      <div class="wrow" style="flex-direction:column;align-items:stretch"><button class="wbtn" data-q="0">Ventas por categoría y trimestre</button><button class="wbtn" data-q="1">Ticket promedio en fin de semana, por canal</button><button class="wbtn" data-q="2">Ventas por ciudad y segmento</button></div>
+      <pre class="sql" id="stsql" style="font-size:15px;min-height:128px"></pre>
+      <p class="small muted">Todas tienen la misma forma: hechos + las dimensiones necesarias + agrupar.</p>
+    </div>
+    <svg id="star" viewBox="0 0 520 430" style="max-height:410px">
+      <line id="l-c" x1="260" y1="215" x2="100" y2="80"/><line id="l-p" x1="260" y1="215" x2="420" y2="80"/><line id="l-f" x1="260" y1="215" x2="260" y2="375"/>
+      <g class="fact"><rect class="n" x="165" y="165" width="190" height="100" rx="14"/><text x="260" y="202">fact_ventas</text><text class="s" x="260" y="224">241 500 filas</text><text class="s" x="260" y="244">canal · cantidad · total</text></g>
+      <g id="d-c"><rect class="n" x="15" y="30" width="170" height="86" rx="14"/><text x="100" y="64">dim_cliente</text><text class="s" x="100" y="86">ciudad · segmento</text><text class="s" x="100" y="104">5 000 filas</text></g>
+      <g id="d-p"><rect class="n" x="335" y="30" width="170" height="86" rx="14"/><text x="420" y="64">dim_producto</text><text class="s" x="420" y="86">producto · categoría</text><text class="s" x="420" y="104">60 filas</text></g>
+      <g id="d-f"><rect class="n" x="160" y="335" width="200" height="86" rx="14"/><text x="260" y="369">dim_fecha</text><text class="s" x="260" y="391">trimestre · fin de semana</text><text class="s" x="260" y="409">365 filas</text></g>
+    </svg>
+  </div>
+</section>
+
+<section class="slide" data-st="7">
+  <p class="kicker">Dos decisiones de modelado que cambian el número</p>
+  <h2>Granularidad y dimensiones que cambian</h2>
+  <div class="cols">
+    <div class="scard t"><h3>La granularidad decide qué se puede preguntar</h3>
+      <p>Resumir por día y producto: <b>241 500 → 21 900</b> filas, 11 veces menos.</p>
+      <p class="fr">Por categoría: responde. <br>Por canal: <span class="pill p4">imposible</span> la columna se perdió al resumir.</p>
+      <p class="small muted fr">Regla clásica: hechos en la granularidad más fina disponible; los resúmenes van encima.</p></div>
+    <div class="scard r fr"><h3>El cliente que más compra se muda en julio</h3>
+      <p>Ventas de Manta de enero a junio:</p>
+      <table style="font-size:18px;margin:0"><tr><td>Original</td><td><b>616 712,39</b></td></tr><tr><td>Tipo 1 · sobrescribir</td><td style="color:var(--red)"><b>505 372,51</b></td></tr><tr><td>Tipo 2 · guardar versiones</td><td><b>616 712,39</b></td></tr></table>
+      <p class="small muted" style="margin-top:8px">Con el tipo 1 un informe ya publicado cambió sin que cambiara ninguna venta.</p></div>
+  </div>
+</section>
+
+<section class="slide break" data-st="7">
+  <p class="kicker">Práctica en clase · 35 minutos</p>
+  <h1>NB04 · Del lago al modelo estrella</h1>
+  <p class="lead" style="color:#dff3f1">Crudo, bronce, plata en Delta, un lote tarde con MERGE, viaje en el tiempo, y oro con hechos y dimensiones.</p>
+  <p style="font-size:24px;margin-top:20px">Fíjate en la sección 3: la mitad de diciembre, entregada como si fuera correcta.</p>
+</section>
+
+<section class="slide" data-st="7">
+  <p class="kicker">Lo que te llevas hoy</p>
+  <h2>Procesar repartido, guardar ordenado</h2>
+  <div class="cols c46">
+    <ol style="font-size:22px;padding-left:28px;margin:0">
+      <li><b>Dividir y repartir:</b> driver, ejecutores, particiones.</li>
+      <li class="fr"><b>Perezoso:</b> la transformación describe, la acción ejecuta.</li>
+      <li class="fr"><b>Shuffle:</b> mover datos entre particiones es lo caro.</li>
+      <li class="fr"><b>Lakehouse:</b> un lago con registro de transacciones.</li>
+      <li class="fr"><b>Modelar para la pregunta:</b> capas, estrella, granularidad.</li>
+    </ol>
+    <div>
+      <div class="scard g fr"><h3>¿Confiarías en este número?</h3><p>Hoy puedes decir qué pasa si los datos crecen cien veces, qué versión de la tabla produjo el número y qué preguntas admite tu modelo.</p></div>
+      <div class="scard t fr" style="margin-top:16px"><h3>Esta semana, en Canvas</h3><p>Lectura de tendencia con su encuesta · test · entregable práctico sobre su proyecto.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide dark center">
+  <p class="kicker">Para cerrar</p>
+  <h1>Quiz final</h1>
+  <p class="lead">Diez preguntas. Las cinco ideas vuelven con otra forma.</p>
+  <p style="margin-top:36px;font-size:26px">Próximo sábado: <b style="color:#f3c969">¿quién responde por este dato?</b></p>
+  <p style="color:#8ea2b5;font-size:18px">Arquitecturas modernas, catálogo, linaje y contratos de datos.</p>
+</section>
+</div>
+
+<script src="../../assets/hl.js"></script>
+<script src="../../assets/deck.js"></script>
+<script>
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ---------- Workers and partitions ---------- */
+(() => {
+  const TOTAL = 48; let k = 1, run = 0;
+  function draw() {
+    $('#wk').innerHTML = Array.from({ length: k }, (_, i) => `<div class="w"><div class="col">${'<div class="blk"></div>'.repeat(TOTAL / k)}</div><div class="lab">ejecutor ${i + 1}</div></div>`).join('');
+    $$('#s-wk .wbtn[data-k]').forEach((b) => b.classList.toggle('on', +b.dataset.k === k));
+    $('#wkt').textContent = '—';
+  }
+  async function go() {
+    const id = ++run; draw();
+    const cols = $$('#wk .col'), per = TOTAL / k;
+    for (let s = 0; s < per; s++) {
+      if (id !== run) return;
+      cols.forEach((c) => c.children[s].classList.add('done'));
+      $('#wkt').textContent = `${s + 1} pasos`;
+      await sleep(70);
+    }
+    $('#wkt').textContent = `${per} pasos${k > 1 ? ` · ${k} veces más rápido que con 1` : ''}`;
+  }
+  $$('#s-wk .wbtn[data-k]').forEach((b) => { b.onclick = () => { run++; k = +b.dataset.k; draw(); }; });
+  $('#wkgo').onclick = go;
+  $('#s-wk').addEventListener('enter', () => { run++; k = 1; draw(); });
+})();
+
+/* ---------- Lazy evaluation ---------- */
+(() => {
+  let n = 0, busy = false;
+  const o = $('#lzo'), bar = $('#lzbar i'), cap = $('#lzc');
+  function reset() { n = 0; busy = false; o.innerHTML = '<span class="muted" style="font-family:var(--body)">El pedido está vacío.</span>'; bar.style.transition = 'none'; bar.style.width = '0'; cap.textContent = 'Pulsa las transformaciones y mira cuánto tarda cada una.'; }
+  $$('#lz .wbtn[data-t]').forEach((b) => { b.onclick = () => {
+    if (busy) return; if (!n) o.innerHTML = ''; n++;
+    o.insertAdjacentHTML('beforeend', `<div><span>${n}. ${b.dataset.t}</span><span class="t">≈ 0 ms</span></div>`);
+    cap.textContent = `${n} transformación${n > 1 ? 'es' : ''} anotada${n > 1 ? 's' : ''}. Spark todavía no leyó ni una fila.`;
+  }; });
+  $('#lzgo').onclick = async () => {
+    if (busy || !n) { if (!n) cap.textContent = 'Primero anota al menos una transformación.'; return; }
+    busy = true; cap.textContent = 'Ahora sí: Spark optimiza el plan, reparte las tareas y lee los 3 000 000 de filas…';
+    bar.style.transition = 'width 1.7s linear'; bar.style.width = '100%'; await sleep(1750);
+    o.insertAdjacentHTML('beforeend', '<div style="font-weight:600"><span>ACCIÓN · toPandas()</span><span style="color:#b07d07">1 666 ms</span></div>');
+    cap.innerHTML = 'En el NB03: describir tardó <b>96 ms</b>; ejecutar, <b>1 666 ms</b>. Todo el trabajo ocurrió en la acción.'; busy = false;
+  };
+  $('#lzre').onclick = reset; $('#s-lz').addEventListener('enter', reset);
+})();
+
+/* ---------- Shuffle ---------- */
+(() => {
+  const box = $('#sh'), colors = ['#d1495b', '#0d8f8a', '#c99209', '#6a5acd'], names = ['rojo', 'verde', 'dorado', 'violeta'];
+  const start = [[0, 1, 2, 3, 1, 0], [2, 0, 3, 1, 2, 3], [1, 2, 0, 3, 0, 2], [3, 1, 2, 0, 1, 3]];
+  const W = 23, GAP = 2.666, left = (p) => 1.3 + p * (W + GAP);
+  box.innerHTML = [0, 1, 2, 3].map((p) => `<div class="pl" style="left:${left(p)}%">partición ${p + 1}</div><div class="p" style="left:${left(p)}%"></div>`).join('');
+  const balls = [];
+  start.forEach((row, p) => row.forEach((c, i) => { const b = document.createElement('div'); b.className = 'b'; b.style.background = colors[c]; box.appendChild(b); balls.push({ el: b, c, p, i }); }));
+  const place = (b, p, i) => { b.el.style.left = `calc(${left(p)}% + ${18 + (i % 3) * 44}px)`; b.el.style.top = `${56 + Math.floor(i / 3) * 44}px`; };
+  const caps = {
+    reset: 'Veinticuatro filas en cuatro particiones. Cada color es un valor de la clave (por ejemplo, un cliente).',
+    filter: 'Estrecha: cada partición descarta sus filas rojas por su cuenta. Nada cruza de una partición a otra.',
+    group: 'Ancha: para agrupar por color, todas las filas del mismo color deben quedar juntas. Hay que barajar: en un clúster, esto viaja por la red.',
+  };
+  function set(m) {
+    $$('#s-sh .wbtn').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
+    $('#shc').textContent = caps[m];
+    const count = [0, 0, 0, 0];
+    balls.forEach((b) => {
+      b.el.classList.toggle('out', m === 'filter' && b.c === 0);
+      if (m === 'group') place(b, b.c, count[b.c]++); else place(b, b.p, b.i);
+    });
+  }
+  $$('#s-sh .wbtn').forEach((b) => { b.onclick = () => set(b.dataset.m); });
+  $('#s-sh').addEventListener('enter', () => set('reset'));
+})();
+
+/* ---------- Crash: Parquet folder vs Delta table ---------- */
+(() => {
+  let mode = 'pq', crashed = false;
+  function draw() {
+    const f = [];
+    if (mode === 'pq') {
+      f.push('<div class="f">mes=2025-11/data_0.parquet</div>');
+      f.push(`<div class="f ${crashed ? 'half' : ''}">mes=2025-12/data_0.parquet ${crashed ? '← reescrito a medias' : ''}</div>`);
+      $('#crsee').innerHTML = crashed ? '<span style="color:var(--red)">10 341 filas</span>' : '20 682 filas';
+      $('#crc').innerHTML = crashed ? 'Ni error ni dato anterior: <b>la mitad de diciembre</b>, entregada como si fuera correcta. Ventas: 783 938,56 → 394 815,72.' : 'El lector toma todos los archivos que encuentre en la carpeta.';
+    } else {
+      f.push('<div class="f log">_delta_log/000.json → «la tabla son estos archivos»</div>');
+      f.push('<div class="f">mes=2025-11/part-000.parquet</div><div class="f">mes=2025-12/part-000.parquet</div>');
+      if (crashed) f.push('<div class="f orph">mes=2025-12/escritura_a_medias.parquet ← nunca se anotó</div>');
+      $('#crsee').innerHTML = '<span style="color:var(--teal-d)">20 276 filas</span>';
+      $('#crc').innerHTML = crashed ? 'La tabla no cambió: el archivo no está en el registro, así que <b>no existe</b>. Quien lea la carpeta a ciegas contaría 40 552.' : 'El lector pregunta primero al registro qué archivos forman la tabla.';
+    }
+    $('#crf').innerHTML = f.join('');
+    $$('#cr .wbtn[data-m]').forEach((b) => b.classList.toggle('on', b.dataset.m === mode));
+  }
+  $$('#cr .wbtn[data-m]').forEach((b) => { b.onclick = () => { mode = b.dataset.m; crashed = false; draw(); }; });
+  $('#crgo').onclick = () => { crashed = true; draw(); }; $('#crre').onclick = () => { crashed = false; draw(); };
+  $('#s-cr').addEventListener('enter', () => { mode = 'pq'; crashed = false; draw(); });
+})();
+
+/* ---------- Time travel ---------- */
+(() => {
+  const v = [
+    ['versión 0 · WRITE', '768 478,43', 'Diciembre tal como se cargó la primera vez: 20 276 filas.'],
+    ['versión 1 · MERGE', '791 630,65', 'Llegó el lote tarde: 500 filas insertadas y 300 actualizadas. Con una línea se puede volver a leer la versión 0.'],
+    ['versión 2 · WRITE (append)', '+ 1 000 filas', 'Llegó un lote con la columna nueva «descuento». Sin pedirlo, la tabla lo rechazó; con evolución de esquema, lo aceptó y las filas anteriores quedan vacías en esa columna.'],
+  ];
+  function set(i) { $('#tto').textContent = v[i][0]; $('#ttn').textContent = v[i][1]; $('#ttc').textContent = v[i][2]; $$('#s-tt .ver .wbtn').forEach((b) => b.classList.toggle('on', +b.dataset.v === i)); }
+  $$('#s-tt .ver .wbtn').forEach((b) => { b.onclick = () => set(+b.dataset.v); });
+  $('#s-tt').addEventListener('enter', () => set(0));
+})();
+
+/* ---------- Star schema questions ---------- */
+(() => {
+  const qs = [
+    { d: ['p', 'f'], sql: 'SELECT pr.categoria, f.trimestre, sum(v.total)\nFROM fact_ventas v\nJOIN dim_producto pr USING (producto_sk)\nJOIN dim_fecha f USING (fecha_id)\nGROUP BY pr.categoria, f.trimestre' },
+    { d: ['f'], sql: 'SELECT v.canal, f.es_fin_de_semana, avg(v.total)\nFROM fact_ventas v\nJOIN dim_fecha f USING (fecha_id)\nGROUP BY v.canal, f.es_fin_de_semana' },
+    { d: ['c'], sql: 'SELECT c.ciudad, c.segmento, sum(v.total)\nFROM fact_ventas v\nJOIN dim_cliente c USING (cliente_sk)\nGROUP BY c.ciudad, c.segmento' },
+  ];
+  const kw = 'select|from|join|using|group\\s+by';
+  function set(i) {
+    ['c', 'p', 'f'].forEach((k) => { const on = i >= 0 && qs[i].d.includes(k); $('#d-' + k).classList.toggle('hot', on); $('#l-' + k).classList.toggle('hot', on); });
+    const el = $('#stsql'); el.textContent = i < 0 ? '-- Elige una pregunta de negocio' : qs[i].sql;
+    el.innerHTML = el.textContent.replace(/[&<>]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m])).replace(new RegExp(`(--[^\\n]*)|\\b(${kw})\\b|\\b([a-z_]+)(?=\\()`, 'gi'), (m, c, k) => `<span class="${c ? 'c' : k ? 'k' : 'f'}">${m}</span>`);
+    $$('#s-st .wbtn').forEach((b) => b.classList.toggle('on', +b.dataset.q === i));
+  }
+  $$('#s-st .wbtn').forEach((b) => { b.onclick = () => set(+b.dataset.q); });
+  $('#s-st').addEventListener('enter', () => set(-1));
+})();
+
+Deck.show(Deck.index);
+</script>
+</body>
+</html>

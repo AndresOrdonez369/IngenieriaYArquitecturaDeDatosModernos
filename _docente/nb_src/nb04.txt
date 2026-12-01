@@ -1,0 +1,518 @@
+@@md
+# NB04 · Del lago al modelo estrella
+
+**Ingeniería y Arquitectura de Datos Modernas · Semana 2 · Tema 2: Arquitecturas modernas de almacenamiento analítico**
+
+En el NB03 vimos cómo se reparte el trabajo. Ahora la otra mitad de la pregunta: **¿dónde viven los datos y cómo se organizan** para que el número siga siendo confiable cuando hay muchos archivos, muchas personas escribiendo y muchas preguntas distintas?
+
+**Qué vas a poder explicar al terminar**
+
+1. Qué diferencia a un **lago**, un **almacén** y un **lakehouse**, y qué le añade un formato de tabla (Delta Lake) a una carpeta de archivos.
+2. Para qué sirven las capas **bronce, plata y oro**.
+3. Cómo se **modela para la pregunta**: hechos, dimensiones y granularidad.
+
+**Cómo se usa.** Ya viene completo y ejecutado. Lee la idea, apuesta en 🔮 *Antes de ejecutar*, ejecuta y compara.
+
+**Herramientas.** El lago es una carpeta (`lago/`). Para consultar usamos DuckDB, que ya conoces, y para las tablas Delta la librería `deltalake`, que lee y escribe el mismo formato que usan Spark y Databricks, sin necesitar un clúster. Al final verás el mismo código en Spark.
+
+@@md
+## 0 · Configuración
+
+Instala `deltalake` y genera los datos de *Tiendas Killa* de 2025: doce archivos CSV, uno por mes, tal como los entregaría el sistema de ventas.
+
+@@code
+# Setup (in Colab, the first line installs the Delta Lake library)
+import subprocess, sys
+subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'deltalake'], check=False)
+
+import os, glob, json, shutil, warnings
+import numpy as np
+import pandas as pd
+import duckdb
+from deltalake import DeltaTable, write_deltalake
+warnings.filterwarnings('ignore')
+
+rng = np.random.default_rng(21)
+shutil.rmtree('lago', ignore_errors=True); os.makedirs('lago/crudo')
+
+ciudades = ['Quito', 'Guayaquil', 'Cuenca', 'Manta', 'Loja', 'Ambato']
+N_CLI, N = 5_000, 240_000
+clientes_df = pd.DataFrame({
+    'cliente_id': np.arange(1, N_CLI + 1),
+    'ciudad': rng.choice(ciudades, N_CLI, p=[0.30, 0.32, 0.13, 0.09, 0.07, 0.09]),
+    'segmento': rng.choice(['hogar', 'negocio'], N_CLI, p=[0.8, 0.2]),
+})
+categorias = ['Abarrotes', 'Bebidas', 'Limpieza', 'Cuidado personal', 'Hogar', 'Mascotas']
+productos_df = pd.DataFrame({
+    'producto_id': np.arange(1, 61),
+    'producto': [f'{c} {i:02d}' for c in categorias for i in range(1, 11)],
+    'categoria': np.repeat(categorias, 10),
+    'precio': np.round(rng.uniform(0.8, 25, 60), 2),
+})
+precio = productos_df['precio'].to_numpy()
+
+def pedidos(n, primer_id, desde='2025-01-01', dias=365):
+    prod, cant = rng.integers(0, 60, n), rng.integers(1, 6, n)
+    peso = rng.pareto(1.5, N_CLI) + 1
+    return pd.DataFrame({
+        'pedido_id': np.arange(primer_id, primer_id + n),
+        'cliente_id': rng.choice(N_CLI, n, p=peso / peso.sum()) + 1,
+        'producto_id': prod + 1,
+        'fecha': pd.Timestamp(desde) + pd.to_timedelta(rng.integers(0, dias, n), unit='D')
+                 + pd.to_timedelta(rng.integers(8 * 3600, 21 * 3600, n), unit='s'),
+        'canal': rng.choice(['tienda', 'app', 'web'], n, p=[0.55, 0.30, 0.15]),
+        'cantidad': cant,
+        'total': np.round(precio[prod] * cant, 2),
+    })
+
+todo = pedidos(N, 1)
+for mes, lote in todo.groupby(todo['fecha'].dt.strftime('%Y-%m')):
+    sucio = pd.concat([lote, lote.sample(frac=0.02, random_state=1)])        # 2 % of rows sent twice
+    sucio['canal'] = np.where(rng.random(len(sucio)) < 0.1, sucio['canal'].str.upper(), sucio['canal'])
+    sucio.to_csv(f'lago/crudo/pedidos_{mes}.csv', index=False)
+
+con = duckdb.connect()
+con.register('clientes', clientes_df); con.register('productos', productos_df)
+
+def q(sql):
+    """Run SQL with DuckDB and return a DataFrame."""
+    return con.sql(sql).df()
+
+def peso_mb(ruta):
+    return sum(os.path.getsize(f) for f in glob.glob(ruta + '/**/*', recursive=True) if os.path.isfile(f)) / 1e6
+
+pd.options.display.float_format = '{:,.2f}'.format
+print(len(os.listdir('lago/crudo')), 'archivos en lago/crudo ·', f"{peso_mb('lago/crudo'):.1f} MB")
+
+@@md
+## 1 · Un lago es una carpeta (y eso es bueno y malo)
+
+**La idea.** Un **lago de datos** es almacenamiento barato donde se guardan archivos tal como llegan. No hay que decidir el esquema antes de guardar: se decide **al leer**. Un **almacén de datos** hace lo contrario: impone el esquema **al escribir**, y por eso todo lo que hay adentro ya está ordenado y tipado.
+
+| | Almacén (*warehouse*) | Lago (*lake*) |
+|---|---|---|
+| El esquema se impone | al escribir | al leer |
+| Qué guarda | tablas limpias | archivos de cualquier tipo |
+| Fortaleza | confiable y rápido para SQL | barato y flexible |
+| Riesgo | costoso y cerrado | sin disciplina se vuelve un pantano |
+
+Analogía: el almacén es una **despensa ordenada**, con cada cosa en su frasco con etiqueta. El lago es la **bodega** donde se descarga el camión: cabe todo, pero hay que saber dónde está cada caja.
+
+Nuestra pregunta de prueba para todo el notebook: **ventas de diciembre por categoría**.
+
+🔮 **Antes de ejecutar.** Los doce CSV traen el 2 % de las filas repetidas. Si consultamos el lago crudo directamente, ¿el total será correcto?
+
+@@code
+crudo = q("""
+SELECT pr.categoria, round(sum(p.total), 2) AS ventas, count(*) AS filas
+FROM read_csv('lago/crudo/pedidos_*.csv') p JOIN productos pr USING (producto_id)
+WHERE p.fecha >= '2025-12-01'
+GROUP BY pr.categoria ORDER BY ventas DESC
+""")
+print(f"Total diciembre desde el crudo: {crudo['ventas'].sum():,.2f}  ({crudo['filas'].sum():,} filas)")
+crudo
+
+@@md
+**Qué deberías ver.** Una respuesta, sin ningún error… y **inflada**: incluye las filas repetidas. El lago crudo acepta cualquier cosa y responde con lo que tenga. Por eso un lago se organiza en capas.
+
+@@md
+## 2 · Capas: bronce, plata y oro
+
+**La idea.** La arquitectura **medallón** organiza el lago en tres capas. Es la cocina de un restaurante:
+
+| Capa | Qué contiene | En la cocina |
+|---|---|---|
+| **Bronce** | El dato crudo, tal como llegó, sin tocar | Los ingredientes como los dejó el proveedor |
+| **Plata** | Limpio, sin repetidos, con tipos y nombres consistentes | Lavado, pelado y picado |
+| **Oro** | Modelado para responder preguntas del negocio | El plato servido |
+
+Cada capa se construye **a partir de la anterior**, y la anterior no se borra: si una regla estaba mal, se reconstruye.
+
+Empezamos por bronce: los mismos datos crudos, pero en **Parquet particionado por mes** (lo que vimos en la Semana 1).
+
+🔮 **Antes de ejecutar.** ¿Cuánto pesará bronce en Parquet frente a los CSV?
+
+@@code
+con.execute("""
+COPY (SELECT *, strftime(fecha, '%Y-%m') AS mes FROM read_csv('lago/crudo/pedidos_*.csv'))
+TO 'lago/bronce' (FORMAT PARQUET, PARTITION_BY (mes), OVERWRITE_OR_IGNORE)
+""")
+print(f"crudo (CSV):      {peso_mb('lago/crudo'):6.1f} MB")
+print(f"bronce (Parquet): {peso_mb('lago/bronce'):6.1f} MB")
+print(sorted(os.listdir('lago/bronce'))[:3], '...')
+
+@@md
+## 3 · Lo que una carpeta de Parquet no resuelve
+
+**La necesidad.** Parquet es un gran formato de **archivo**, pero una carpeta de archivos no es una **tabla**. Falta algo que diga cuáles archivos forman la tabla en este momento.
+
+Simulemos algo que pasa de verdad: un proceso está **reescribiendo diciembre**, borra el archivo viejo, empieza a escribir el nuevo y **se cae a la mitad**.
+
+🔮 **Antes de ejecutar.** Después de la caída, ¿qué verá alguien que consulte las ventas de diciembre: un error, el dato anterior o algo distinto?
+
+@@code
+def ventas_dic_bronce():
+    return con.execute("""SELECT count(*), round(sum(total), 2)
+        FROM read_parquet('lago/bronce/*/*.parquet', hive_partitioning = true) WHERE mes = '2025-12'""").fetchall()[0]
+
+print('Antes de la caída:  ', ventas_dic_bronce())
+archivo = glob.glob('lago/bronce/mes=2025-12/*.parquet')[0]
+dic = pd.read_parquet(archivo)
+os.remove(archivo)                                           # the job deletes the old file...
+dic.iloc[: len(dic) // 2].to_parquet(archivo, index=False)   # ...writes half of the new one, and crashes
+print('Después de la caída:', ventas_dic_bronce())
+dic.to_parquet(archivo, index=False)                         # (we repair it by hand to continue)
+
+@@md
+**Qué deberías ver.** Ni error ni dato anterior: **la mitad de diciembre**, entregada como si fuera correcta. Cualquier tablero que consulte en ese momento publica un número falso.
+
+A una carpeta de archivos le faltan cuatro cosas que un almacén siempre tuvo:
+
+1. **Transacciones**: una escritura ocurre completa o no ocurre.
+2. **Versiones**: poder ver la tabla como estaba ayer.
+3. **Esquema vigilado**: rechazar un lote con columnas inesperadas.
+4. **Actualizar y borrar filas**, no solo añadir archivos.
+
+Eso es lo que añade un **formato de tabla**. Un lago con formato de tabla es un **lakehouse**.
+
+@@md
+## 4 · Plata en Delta Lake: la carpeta se vuelve tabla
+
+**La idea.** **Delta Lake** guarda los datos en archivos Parquet normales y añade una carpeta `_delta_log` con un **registro de transacciones**: una lista ordenada de anotaciones que dicen «desde ahora, la tabla son estos archivos». Regla de oro: **lo que no está en el registro, no existe.**
+
+Construimos plata desde bronce: sin repetidos, con el canal normalizado y con tipos.
+
+@@code
+plata_df = q("""
+SELECT DISTINCT pedido_id, cliente_id, producto_id, fecha, lower(trim(canal)) AS canal, cantidad, total, mes
+FROM read_parquet('lago/bronce/*/*.parquet', hive_partitioning = true)
+""")
+write_deltalake('lago/plata', plata_df, partition_by=['mes'])
+
+print('Filas en bronce:', con.execute("SELECT count(*) FROM read_parquet('lago/bronce/*/*.parquet')").fetchall()[0][0],
+      '→ filas en plata:', len(plata_df))
+print('Dentro de lago/plata:', sorted(os.listdir('lago/plata'))[:3], '...')
+print('Dentro de _delta_log:', os.listdir('lago/plata/_delta_log'))
+
+@@code
+# The first lines of the transaction log: plain JSON that anyone can read
+with open('lago/plata/_delta_log/00000000000000000000.json') as f:
+    for linea in f.readlines()[:4]:
+        accion = json.loads(linea)
+        clave = list(accion)[0]
+        print(clave.ljust(10), str(accion[clave])[:150])
+
+@@md
+**Qué deberías ver.** Las mismas carpetas `mes=…` con archivos Parquet, más `_delta_log` con un archivo `…000.json`. Adentro hay anotaciones: el protocolo, el esquema de la tabla (`metaData`) y una línea `add` por cada archivo que pertenece a la tabla.
+
+### La misma caída, ahora con registro
+
+Repetimos el accidente: un proceso deja un archivo en la carpeta de diciembre pero **se cae antes de anotarlo en el registro**.
+
+🔮 **Antes de ejecutar.** ¿Qué verá quien lea la tabla Delta? ¿Y quien lea la carpeta directamente, ignorando el registro?
+
+@@code
+def plata(version=None):
+    """Register the Delta table (optionally an old version) as the DuckDB view 'plata'."""
+    con.register('plata', DeltaTable('lago/plata', version=version).to_pyarrow_dataset())
+
+def ventas_dic():
+    return con.execute("SELECT count(*), round(sum(total), 2) FROM plata WHERE mes = '2025-12'").fetchall()[0]
+
+plata(); antes = ventas_dic()
+un_archivo = glob.glob('lago/plata/mes=2025-12/*.parquet')[0]
+shutil.copy(un_archivo, 'lago/plata/mes=2025-12/escritura_a_medias.parquet')   # written, but never committed
+
+plata()
+print('Tabla Delta, antes:           ', antes)
+print('Tabla Delta, después:         ', ventas_dic())
+print('Leyendo la carpeta a ciegas:  ', con.execute(
+    "SELECT count(*), round(sum(total), 2) FROM read_parquet('lago/plata/mes=2025-12/*.parquet')").fetchall()[0])
+
+@@md
+**Qué deberías ver.** La tabla Delta no cambió: el archivo huérfano no está en el registro, así que no existe. Quien lee la carpeta a ciegas cuenta diciembre dos veces. Por eso una tabla Delta se lee **siempre a través de su registro** (con Spark, DuckDB, `deltalake`…), nunca como una carpeta suelta.
+
+@@md
+## 5 · Actualizar filas y viajar en el tiempo
+
+**La idea.** Como cada escritura es una anotación nueva en el registro, la tabla tiene **versiones**. Y como el registro puede marcar archivos como retirados y añadir otros, se pueden **actualizar filas**: es el `MERGE`, la carga idempotente de la Semana 1.
+
+Llega un lote tarde de diciembre: 500 pedidos nuevos y 300 correcciones de pedidos que ya estaban.
+
+🔮 **Antes de ejecutar.** ¿Cuántas filas se insertan y cuántas se actualizan? ¿Qué número de versión tendrá la tabla después?
+
+@@code
+nuevos = pedidos(500, N + 1, desde='2025-12-01', dias=31)
+correcciones = plata_df[plata_df['mes'] == '2025-12'].drop(columns='mes').sample(300, random_state=3).copy()
+correcciones['cantidad'] += 1
+correcciones['total'] = np.round(precio[correcciones['producto_id'].to_numpy() - 1] * correcciones['cantidad'], 2)
+tarde = pd.concat([nuevos, correcciones]).astype(plata_df.drop(columns='mes').dtypes.to_dict())
+tarde['mes'] = '2025-12'
+
+r = (DeltaTable('lago/plata')
+     .merge(tarde, predicate='t.pedido_id = s.pedido_id AND t.mes = s.mes', source_alias='s', target_alias='t')
+     .when_matched_update_all()            # the order exists: update it
+     .when_not_matched_insert_all()        # the order is new: insert it
+     .execute())
+print('insertadas:', r['num_target_rows_inserted'], '· actualizadas:', r['num_target_rows_updated'])
+pd.DataFrame(DeltaTable('lago/plata').history())[['version', 'operation', 'timestamp']]
+
+@@code
+plata(version=0); v0 = ventas_dic()
+plata();          v1 = ventas_dic()
+print('Diciembre en la versión 0 (antes del lote tarde):', v0)
+print('Diciembre en la versión 1 (ahora):               ', v1)
+
+@@md
+**Qué deberías ver.** 500 insertadas y 300 actualizadas, y una tabla con dos versiones: `WRITE` (0) y `MERGE` (1). Con una línea se puede leer la tabla **como estaba antes**.
+
+A eso se le llama **viaje en el tiempo**, y resuelve un problema muy concreto: cuando alguien pregunta «¿por qué el informe del lunes decía otra cosa?», se puede reproducir exactamente el número del lunes.
+
+<details><summary><b>Pregunta para pensar:</b> si las versiones viejas se guardan, ¿la tabla crece para siempre?</summary>
+
+Sí, hasta que se limpia. Los archivos retirados siguen en disco para que el viaje en el tiempo funcione. Periódicamente se ejecuta una operación de limpieza (`VACUUM`) que borra los archivos que ya no pertenecen a ninguna versión reciente. Es una decisión: cuántos días de historia se quieren poder reproducir, y cuánto cuesta guardarlos.
+</details>
+
+@@md
+## 6 · El esquema se vigila (y puede evolucionar)
+
+**La idea.** Un lago crudo acepta cualquier archivo. Una tabla Delta **rechaza** una escritura cuyas columnas no coinciden con su esquema. Si el cambio es intencional, se pide explícitamente que el esquema **evolucione**.
+
+El 31 de diciembre el sistema de ventas empieza a enviar una columna nueva: `descuento`.
+
+🔮 **Antes de ejecutar.** ¿Qué pasará al añadir ese lote sin avisar? ¿Y qué valor tendrán en `descuento` los pedidos anteriores cuando se acepte?
+
+@@code
+con_descuento = pedidos(1_000, N + 501, desde='2025-12-31', dias=1).astype(plata_df.drop(columns='mes').dtypes.to_dict())
+con_descuento['descuento'] = np.round(rng.uniform(0, 0.2, 1_000), 2)
+con_descuento['mes'] = '2025-12'
+
+try:
+    write_deltalake('lago/plata', con_descuento, mode='append')
+except Exception as e:
+    print('RECHAZADO →', type(e).__name__ + ':', str(e).split('\n')[0][:110])
+
+write_deltalake('lago/plata', con_descuento, mode='append', schema_mode='merge')    # explicit schema evolution
+plata()
+q("SELECT count(*) AS filas, count(descuento) AS con_descuento, count(*) - count(descuento) AS sin_descuento FROM plata")
+
+@@md
+**Qué deberías ver.** El primer intento falla con un error de esquema: la tabla se protegió. El segundo, con `schema_mode='merge'`, añade la columna; los pedidos anteriores quedan con `descuento` vacío (`NULL`), que es lo honesto: de ellos no se sabe.
+
+Es el mismo fallo de la Semana 1 (la fuente cambió una columna), pero ahora lo detiene **el almacenamiento**, no solo el pipeline.
+
+@@md
+## 7 · Oro: modelar para la pregunta
+
+**La necesidad.** Plata está limpia, pero sigue organizada como la produjo el sistema de ventas. Quien analiza quiere preguntar por categoría, por trimestre, por segmento, por fin de semana. Para eso se construye la capa oro.
+
+**La idea.** El **modelo estrella** separa dos tipos de tablas:
+
+- **Tabla de hechos**: lo que **pasó** y se puede medir. Muchas filas, pocas columnas, casi todas números y claves. Aquí: cada línea de venta.
+- **Dimensiones**: el **contexto** para filtrar y agrupar. Pocas filas, muchas columnas descriptivas. Aquí: cliente, producto y fecha.
+
+Los hechos responden «¿cuánto?»; las dimensiones responden «¿quién, qué, cuándo, dónde?». Dibujado, los hechos quedan en el centro y las dimensiones alrededor: una estrella.
+
+Lo primero que se decide es la **granularidad** de los hechos: qué representa una fila. Aquí: **una línea de pedido**.
+
+@@code
+plata()
+con.execute("""
+CREATE OR REPLACE TABLE dim_cliente AS
+SELECT row_number() OVER (ORDER BY cliente_id) AS cliente_sk, cliente_id, ciudad, segmento FROM clientes;
+
+CREATE OR REPLACE TABLE dim_producto AS
+SELECT row_number() OVER (ORDER BY producto_id) AS producto_sk, producto_id, producto, categoria, precio AS precio_lista FROM productos;
+
+CREATE OR REPLACE TABLE dim_fecha AS
+SELECT CAST(strftime(d, '%Y%m%d') AS INT) AS fecha_id, d::DATE AS fecha, month(d) AS mes, quarter(d) AS trimestre,
+       dayname(d) AS dia_semana, isodow(d) >= 6 AS es_fin_de_semana
+FROM generate_series(DATE '2025-01-01', DATE '2025-12-31', INTERVAL 1 DAY) AS t(d);
+
+CREATE OR REPLACE TABLE fact_ventas AS
+SELECT p.pedido_id,
+       CAST(strftime(p.fecha, '%Y%m%d') AS INT) AS fecha_id,
+       c.cliente_sk, pr.producto_sk, p.canal, p.cantidad, p.total
+FROM plata p
+JOIN dim_cliente  c  USING (cliente_id)
+JOIN dim_producto pr USING (producto_id);
+""")
+q("""SELECT 'fact_ventas' AS tabla, count(*) AS filas FROM fact_ventas UNION ALL SELECT 'dim_cliente', count(*) FROM dim_cliente
+     UNION ALL SELECT 'dim_producto', count(*) FROM dim_producto UNION ALL SELECT 'dim_fecha', count(*) FROM dim_fecha""")
+
+@@md
+**Qué deberías ver.** Una tabla de hechos con cientos de miles de filas y tres dimensiones pequeñas. `fact_ventas` debe tener **las mismas filas que plata**: si un `JOIN` hubiera perdido o multiplicado filas, se vería aquí. (Las columnas `_sk` son **claves sustitutas**: números propios del modelo, independientes de los identificadores del sistema de origen.)
+
+Tres preguntas de negocio. Fíjate en que todas tienen la misma forma: **hechos + las dimensiones que hagan falta + agrupar**.
+
+@@code
+print('1. Ventas por categoría y trimestre')
+display(q("""
+SELECT pr.categoria, f.trimestre, round(sum(v.total), 2) AS ventas
+FROM fact_ventas v JOIN dim_producto pr USING (producto_sk) JOIN dim_fecha f USING (fecha_id)
+GROUP BY ALL ORDER BY pr.categoria, f.trimestre
+""").pivot(index='categoria', columns='trimestre', values='ventas'))
+
+print('2. ¿Se vende distinto el fin de semana? Ticket promedio por canal')
+display(q("""
+SELECT v.canal, f.es_fin_de_semana, count(*) AS lineas, round(avg(v.total), 2) AS ticket_promedio
+FROM fact_ventas v JOIN dim_fecha f USING (fecha_id)
+GROUP BY ALL ORDER BY v.canal, f.es_fin_de_semana
+"""))
+
+print('3. Ventas por ciudad y segmento de cliente')
+display(q("""
+SELECT c.ciudad, c.segmento, round(sum(v.total), 2) AS ventas
+FROM fact_ventas v JOIN dim_cliente c USING (cliente_sk)
+GROUP BY ALL ORDER BY ventas DESC LIMIT 6
+"""))
+
+@@md
+<details><summary><b>Pregunta para pensar:</b> ¿y si guardo todo en una sola tabla ancha, con la ciudad y la categoría repetidas en cada fila?</summary>
+
+Es una alternativa real y muy usada en motores columnares: evita las uniones y es cómoda para quien consulta. El costo: si cambia la categoría de un producto hay que reescribir millones de filas, las definiciones se repiten y es fácil que dos tablas anchas no coincidan. Muchas arquitecturas hacen las dos cosas: el modelo estrella como fuente de verdad y, encima, tablas anchas para tableros concretos.
+</details>
+
+@@md
+## 8 · La granularidad decide qué se puede preguntar
+
+**La idea.** Resumir ahorra espacio, pero **lo que se resume no se recupera**. Construyamos una tabla de hechos más pequeña: ventas por día y producto.
+
+🔮 **Antes de ejecutar.** Con esa tabla resumida, ¿se pueden obtener las ventas por categoría? ¿Y las ventas por canal?
+
+@@code
+con.execute("""
+CREATE OR REPLACE TABLE fact_ventas_diaria AS
+SELECT fecha_id, producto_sk, sum(cantidad) AS cantidad, sum(total) AS total
+FROM fact_ventas GROUP BY ALL
+""")
+n_detalle = con.execute("SELECT count(*) FROM fact_ventas").fetchall()[0][0]
+n_diaria = con.execute("SELECT count(*) FROM fact_ventas_diaria").fetchall()[0][0]
+print(f'fact_ventas: {n_detalle:,} filas  →  fact_ventas_diaria: {n_diaria:,} filas ({n_detalle / n_diaria:.0f} veces menos)')
+
+print('\nPor categoría:', q("""SELECT round(sum(d.total), 2) AS total_bebidas FROM fact_ventas_diaria d
+      JOIN dim_producto pr USING (producto_sk) WHERE pr.categoria = 'Bebidas'""").iloc[0, 0])
+try:
+    q("SELECT canal, sum(total) FROM fact_ventas_diaria GROUP BY canal")
+except Exception as e:
+    print('Por canal:     IMPOSIBLE →', str(e).split('\n')[0][:90])
+
+@@md
+**Qué deberías ver.** La tabla diaria es mucho más pequeña y responde bien por categoría. Por canal, **no puede**: el canal se perdió al resumir. Lo mismo pasaría con cualquier pregunta por cliente.
+
+Por eso la recomendación clásica del modelado dimensional es guardar los hechos en la **granularidad más fina disponible** y resumir después, encima.
+
+@@md
+## 9 · Cuando una dimensión cambia: ¿reescribir la historia?
+
+**La necesidad.** El 1 de julio, el cliente que más compra se muda de ciudad. ¿De qué ciudad son sus compras de marzo?
+
+- **Tipo 1 (sobrescribir):** se cambia la ciudad en la dimensión. Es simple, y **toda su historia se muda con él**.
+- **Tipo 2 (guardar versiones):** se cierra la fila vieja con una fecha de fin y se añade una nueva. Cada venta se une con la versión del cliente que estaba vigente **ese día**.
+
+🔮 **Antes de ejecutar.** Con el tipo 1, ¿cambiarán las ventas del primer semestre de su ciudad original?
+
+@@code
+top = q("""SELECT c.cliente_id, c.ciudad FROM fact_ventas v JOIN dim_cliente c USING (cliente_sk)
+           GROUP BY ALL ORDER BY sum(v.total) DESC LIMIT 1""").iloc[0]
+cli, origen = int(top['cliente_id']), top['ciudad']
+destino = 'Cuenca' if origen != 'Cuenca' else 'Quito'
+print(f'El cliente {cli} se muda de {origen} a {destino} el 1 de julio de 2025.\n')
+
+con.execute(f"""
+-- Type 1: overwrite
+CREATE OR REPLACE TABLE dim_cliente_t1 AS
+SELECT cliente_sk, cliente_id, CASE WHEN cliente_id = {cli} THEN '{destino}' ELSE ciudad END AS ciudad, segmento FROM dim_cliente;
+
+-- Type 2: keep both versions with their validity dates
+CREATE OR REPLACE TABLE dim_cliente_t2 AS
+SELECT cliente_id, ciudad, segmento, DATE '1900-01-01' AS valido_desde,
+       CASE WHEN cliente_id = {cli} THEN DATE '2025-07-01' ELSE DATE '9999-12-31' END AS valido_hasta FROM dim_cliente
+UNION ALL
+SELECT cliente_id, '{destino}', segmento, DATE '2025-07-01', DATE '9999-12-31' FROM dim_cliente WHERE cliente_id = {cli};
+""")
+
+semestre1 = f"""
+SELECT 'original' AS version, round(sum(p.total), 2) AS ventas_{origen}_ene_jun
+FROM plata p JOIN dim_cliente c USING (cliente_id) WHERE c.ciudad = '{origen}' AND p.fecha < '2025-07-01'
+UNION ALL
+SELECT 'tipo 1: sobrescribir', round(sum(p.total), 2)
+FROM plata p JOIN dim_cliente_t1 c USING (cliente_id) WHERE c.ciudad = '{origen}' AND p.fecha < '2025-07-01'
+UNION ALL
+SELECT 'tipo 2: versiones', round(sum(p.total), 2)
+FROM plata p JOIN dim_cliente_t2 c ON p.cliente_id = c.cliente_id AND p.fecha >= c.valido_desde AND p.fecha < c.valido_hasta
+WHERE c.ciudad = '{origen}' AND p.fecha < '2025-07-01'
+"""
+q(semestre1)
+
+@@md
+**Qué deberías ver.** Con el **tipo 1**, las ventas de enero a junio de la ciudad original **bajaron**: un informe ya publicado cambió sin que cambiara ninguna venta. Con el **tipo 2**, el primer semestre queda exactamente como estaba, y las compras posteriores al 1 de julio cuentan para la ciudad nueva.
+
+Ninguno es «el correcto»: depende de la pregunta. Para corregir un error de digitación sirve el tipo 1. Para todo lo que deba poder auditarse en el tiempo, el tipo 2.
+
+@@md
+## 10 · Lo mismo en Spark y Databricks
+
+En este notebook usamos `deltalake` y DuckDB para no depender de un clúster. El formato en disco es el mismo que escribe Spark. En Databricks, o en cualquier Spark con Delta Lake, lo que hiciste se escribe así (no se ejecuta aquí):
+
+```python
+# Silver as a Delta table, partitioned by month
+plata_df.write.format('delta').partitionBy('mes').save('lago/plata')
+
+# Upsert the late batch
+from delta.tables import DeltaTable
+(DeltaTable.forPath(spark, 'lago/plata').alias('t')
+    .merge(tarde.alias('s'), 't.pedido_id = s.pedido_id')
+    .whenMatchedUpdateAll()
+    .whenNotMatchedInsertAll()
+    .execute())
+
+# Time travel and schema evolution
+spark.read.format('delta').option('versionAsOf', 0).load('lago/plata')
+con_descuento.write.format('delta').mode('append').option('mergeSchema', 'true').save('lago/plata')
+```
+
+```sql
+-- And in SQL
+MERGE INTO plata t USING tarde s ON t.pedido_id = s.pedido_id
+WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *;
+SELECT * FROM plata VERSION AS OF 0;
+```
+
+Delta Lake no es el único formato de tabla: **Apache Iceberg** y **Apache Hudi** resuelven lo mismo con un diseño parecido. La lectura de tendencia de esta semana trata de esa competencia.
+
+@@md
+## 11 · Comprueba lo que aprendiste
+
+Responde **leyendo los resultados de arriba**.
+
+1. En la sección 1 la consulta sobre el crudo no dio error. ¿Por qué su total no es confiable?
+2. En la sección 3, ¿qué vio quien consultó diciembre justo después de la caída?
+3. En la sección 4, el archivo huérfano está en la carpeta de la tabla. ¿Por qué la tabla Delta no lo cuenta?
+4. En la sección 5, ¿cómo recuperarías el número de diciembre que se publicó antes del lote tarde?
+5. En la sección 8, ¿qué pregunta dejó de poder responderse y por qué?
+6. En la sección 9, ¿qué tipo de cambio usarías para corregir un nombre de ciudad mal escrito? ¿Y para una mudanza?
+
+<details><summary><b>Ver respuestas</b></summary>
+
+1. Porque el crudo incluye el 2 % de filas repetidas: el lago acepta cualquier cosa y responde con lo que tenga.
+2. La mitad de las filas de diciembre, sin ningún aviso.
+3. Porque no está anotado en el registro de transacciones. Lo que no está en el registro no pertenece a la tabla.
+4. Leyendo la versión 0 de la tabla (viaje en el tiempo).
+5. Las ventas por canal (y cualquiera por cliente): al resumir por día y producto esas columnas desaparecieron.
+6. Tipo 1 para el error de escritura (no hay historia que conservar). Tipo 2 para la mudanza (las ventas pasadas siguen siendo de la ciudad anterior).
+</details>
+
+### Experimento 1 (opcional)
+
+En la sección 5, lee la tabla con `plata(version=0)` y vuelve a ejecutar la sección 7. ¿Qué preguntas de negocio cambian su respuesta? Después vuelve a `plata()`.
+
+### Experimento 2 (opcional)
+
+En la sección 8, crea una tabla de hechos resumida por **mes y canal**. Antes de ejecutar, predice cuántas filas tendrá y escribe dos preguntas que responde y dos que no.
+
+## 🛟 Si algo falla
+
+- **`ModuleNotFoundError: deltalake`**: ejecuta una celda con `!pip install -q deltalake` y reinicia el entorno.
+- **`Table … does not exist` o números distintos a los del notebook**: ejecutaste celdas fuera de orden. La Configuración borra y regenera `lago/`: *Entorno de ejecución → Ejecutar todo*.
+- **Error al escribir en `lago/plata`**: borra la carpeta `lago` desde el panel de archivos y ejecuta todo de nuevo.

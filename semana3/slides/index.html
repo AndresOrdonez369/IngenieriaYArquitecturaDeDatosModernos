@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slides · Semana 3 · ¿Quién responde por este dato?</title>
+<link rel="stylesheet" href="../../assets/deck.css">
+<style>
+  .smap .bx { fill: #fffdf8; stroke: #10202f; stroke-width: 1.8; }
+  .smap .tx { font: 600 17px Sora, sans-serif; fill: #10202f; text-anchor: middle; }
+  .smap .sm { font: 400 14px 'IBM Plex Sans', sans-serif; fill: #5d6a78; text-anchor: middle; }
+  .smap .ln { stroke: #33475b; stroke-width: 2; fill: none; marker-end: url(#ar3); }
+  .smap .badge circle { fill: #c99209; } .smap .badge text { font: 700 14px Sora, sans-serif; fill: #fff; text-anchor: middle; }
+  /* catalog */
+  #ctq { font: inherit; font-size: 20px; padding: 10px 14px; border-radius: 10px; border: 1.5px solid var(--ink); width: 100%; background: #fff; }
+  #ctr tr { transition: opacity .25s; } #ctr tr.off { opacity: .15; } #ctr td { font-size: 14px; padding: 4px 8px; } #ctr th { padding: 5px 8px; }
+  .chip2 { display: inline-block; font-family: var(--mono); font-size: 11.5px; padding: 1px 6px; border-radius: 6px; margin: 1px; background: #ece7db; }
+  .chip2.pii { background: var(--red-l); color: #9f2b3b; font-weight: 600; }
+  /* classify */
+  .cl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .cl .col { background: var(--card); border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; font-family: var(--mono); font-size: 15px; transition: border-color .3s, background .3s; }
+  .cl .col h4 { font-family: var(--head); font-size: 15px; margin: 0 0 6px; } .cl .col div { padding: 2px 0; }
+  .cl .col .tagx { display: block; margin-top: 8px; font-family: var(--head); font-weight: 700; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; opacity: 0; transition: opacity .3s; }
+  .cl .col.hit { border-color: var(--red); background: var(--red-l); } .cl .col.hit .tagx { opacity: 1; color: #9f2b3b; }
+  .cl .col.miss .tagx { opacity: 1; color: var(--teal-d); }
+  /* lineage */
+  #lg .n rect { fill: #fffdf8; stroke: #10202f; stroke-width: 1.6; transition: all .3s; cursor: pointer; } #lg .n text { font: 600 14px 'IBM Plex Mono', monospace; text-anchor: middle; pointer-events: none; fill: #10202f; }
+  #lg .n.up rect { fill: #0d8f8a; stroke: #0d8f8a; } #lg .n.dn rect { fill: #d1495b; stroke: #d1495b; } #lg .n.me rect { fill: #c99209; stroke: #c99209; }
+  #lg .n.up text, #lg .n.dn text, #lg .n.me text { fill: #fff; }
+  #lg path { stroke: #b9c2cc; stroke-width: 2; fill: none; transition: all .3s; } #lg path.up { stroke: #0d8f8a; stroke-width: 3.5; } #lg path.dn { stroke: #d1495b; stroke-width: 3.5; }
+  /* contract */
+  .ck { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; font-size: 17px; padding: 6px 10px; border-bottom: 1px solid var(--line); transition: background .3s; }
+  .ck i { width: 20px; height: 20px; border-radius: 50%; background: var(--teal); display: grid; place-items: center; color: #fff; font-style: normal; font-size: 13px; font-weight: 700; }
+  .ck.bad { background: var(--red-l); } .ck.bad i { background: var(--red); } .ck.na i { background: #b9c2cc; } .ck small { font-family: var(--mono); color: var(--muted); font-size: 14px; }
+  #cnum { font-family: var(--mono); font-size: 36px; font-weight: 600; } #cst { font-family: var(--head); font-weight: 700; font-size: 20px; padding: 10px 14px; border-radius: 12px; margin-top: 10px; }
+  #cst.ok { background: var(--teal-l); color: var(--teal-d); } #cst.no { background: var(--red-l); color: #9f2b3b; } #cst.err { background: var(--gold-l); color: #7c5a00; }
+  /* late */
+  input[type=range] { width: 100%; accent-color: var(--teal); height: 26px; }
+  .days5 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 10px 0; } .days5 div { text-align: center; padding: 10px 4px; border-radius: 10px; font-family: var(--head); font-size: 14px; font-weight: 600; background: #ece7db; transition: background .3s, color .3s; }
+  .days5 .ev { background: var(--gold); color: #fff; } .days5 .open { background: var(--teal-l); color: var(--teal-d); } .days5 .closed { background: var(--ink); color: #fff; }
+  /* leak */
+  #lk { position: relative; height: 130px; margin: 8px 0 4px; }
+  #lk .axis { position: absolute; left: 0; right: 0; top: 64px; height: 3px; background: var(--ink-2); }
+  #lk .cut { position: absolute; left: 75%; top: 10px; bottom: 6px; width: 3px; background: var(--ink); } #lk .cut b { position: absolute; top: -4px; left: 8px; font-family: var(--head); font-size: 14px; white-space: nowrap; }
+  #lk .win { position: absolute; top: 40px; height: 50px; border-radius: 8px; transition: all .6s cubic-bezier(.6, 0, .2, 1); }
+  #lk .feat { background: rgba(13, 143, 138, .28); border: 2px solid var(--teal); } #lk .lab { background: rgba(201, 146, 9, .3); border: 2px solid var(--gold); left: 75%; width: 8.3%; }
+  #lk .mo { position: absolute; top: 96px; font-size: 13px; color: var(--muted); transform: translateX(-50%); font-family: var(--head); }
+  #lk .feat.leak { background: rgba(209, 73, 91, .28); border-color: var(--red); }
+  .hb2 { display: grid; grid-template-columns: 170px 1fr 70px; gap: 10px; align-items: center; margin: 7px 0; font-family: var(--mono); font-size: 16px; }
+  .hb2 i { display: block; height: 22px; border-radius: 5px; background: var(--teal); transition: width .6s; } .hb2 i.r { background: var(--red); }
+</style>
+</head>
+<body>
+<div id="stage" data-stations="El número|Catálogo|Clasificar|Linaje|Contrato|Fabric y mesh|Flujo|A la fecha">
+
+<section class="slide dark center">
+  <p class="kicker">Ingeniería y Arquitectura de Datos Modernas · Semana 3 · 19 de diciembre de 2026</p>
+  <h1>¿Quién responde<br>por este dato?</h1>
+  <p class="lead">Arquitecturas modernas para sistemas analíticos e inteligentes: catálogo, linaje, contratos y el flujo de datos hacia cada consumidor.</p>
+  <p style="margin-top:40px;color:#8ea2b5;font-size:18px">Andrés Ordóñez-Bolaños · UIDE / EIG Campus</p>
+</section>
+
+<section class="slide">
+  <p class="kicker">Recorderis: el curso hasta aquí</p>
+  <h2>Tres semanas, una sola pregunta</h2>
+  <svg class="smap grow" viewBox="0 0 1140 380">
+    <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#33475b"/></marker></defs>
+    <g><rect x="20" y="40" width="340" height="190" rx="18" fill="#dff3f1" stroke="#0d8f8a" stroke-width="2.2"/>
+      <text x="190" y="80" class="tx" style="fill:#0a6b68">Semana 1 · ¿De dónde sale?</text>
+      <text x="190" y="118" class="sm">CTE y ventanas · leer menos</text><text x="190" y="142" class="sm">pipeline que cuadra sus filas</text><text x="190" y="166" class="sm">idempotente y orquestado</text>
+      <text x="190" y="206" class="tx" style="font-size:15px">15 300 = 14 600 + 300 + 400</text></g>
+    <g class="fr"><path class="ln" d="M364 135H396"/>
+      <rect x="400" y="40" width="340" height="190" rx="18" fill="#f6e7d8" stroke="#b87333" stroke-width="2.2"/>
+      <text x="570" y="80" class="tx" style="fill:#8a531f">Semana 2 · ¿Aguanta cien veces?</text>
+      <text x="570" y="118" class="sm">Spark: repartir, perezoso, shuffle</text><text x="570" y="142" class="sm">lago por capas y tabla Delta</text><text x="570" y="166" class="sm">modelo estrella y granularidad</text>
+      <text x="570" y="206" class="tx" style="font-size:15px">96 ms describir · 1 666 ms ejecutar</text></g>
+    <g class="fr"><path class="ln" d="M744 135H776"/>
+      <rect x="780" y="40" width="340" height="190" rx="18" fill="#eae7fb" stroke="#6a5acd" stroke-width="2.6"/>
+      <text x="950" y="80" class="tx" style="fill:#4b3fa3">Semana 3 · ¿Quién responde?</text>
+      <text x="950" y="118" class="sm">catálogo, clasificación, linaje</text><text x="950" y="142" class="sm">contratos de datos</text><text x="950" y="166" class="sm">flujo y datos correctos a la fecha</text>
+      <text x="950" y="206" class="tx" style="font-size:15px">hoy</text></g>
+    <g class="fr"><rect x="20" y="270" width="1100" height="80" rx="16" fill="#fbf0cc" stroke="#c99209" stroke-width="2"/>
+      <text x="570" y="305" class="tx" style="font-size:22px">¿Confiarías en este número?</text>
+      <text x="570" y="332" class="sm">Semana 1: sé de dónde sale · Semana 2: sé que aguanta · Semana 3: sé quién responde y qué promete</text></g>
+  </svg>
+</section>
+
+<section class="slide center" data-st="0">
+  <p class="kicker">La pregunta de hoy</p>
+  <h2>El pipeline funciona. El número llegó al tablero.</h2>
+  <div class="big" style="color:var(--teal-d);margin:10px 0">$ 2 389 543,68</div>
+  <div class="cols c3" style="flex:none;margin-top:12px">
+    <div class="scard t fr"><h3>¿Existe otra tabla con esto?</h3><p>¿Cuál es la buena? ¿A quién le pregunto?</p></div>
+    <div class="scard r fr"><h3>¿Hay datos personales?</h3><p>¿Dónde están? ¿Quién puede verlos?</p></div>
+    <div class="scard g fr"><h3>¿Qué pasa si la fuente cambia?</h3><p>¿Me entero antes o después del tablero?</p></div>
+  </div>
+  <p class="fr lead" style="margin-top:22px">Con muchos datos, muchos equipos y muchos consumidores, el cuello de botella dejó de ser el cómputo: <b>ahora es la confianza</b>.</p>
+</section>
+
+<section class="slide" data-st="0">
+  <p class="kicker">El mapa de hoy</p>
+  <h2>El gobierno acompaña todo el camino</h2>
+  <svg class="smap grow" viewBox="0 0 1140 430">
+    <g><rect x="20" y="20" width="1100" height="92" rx="16" fill="#eae7fb" stroke="#6a5acd" stroke-width="2"/>
+      <text x="570" y="48" class="tx" style="fill:#4b3fa3">Tema 1 · Gobierno: saber qué hay, de dónde viene y qué promete</text>
+      <rect x="60" y="62" width="230" height="38" rx="10" class="bx"/><text x="175" y="87" class="tx" style="font-size:15px">Catálogo</text>
+      <rect x="320" y="62" width="230" height="38" rx="10" class="bx"/><text x="435" y="87" class="tx" style="font-size:15px">Clasificación</text>
+      <rect x="580" y="62" width="230" height="38" rx="10" class="bx"/><text x="695" y="87" class="tx" style="font-size:15px">Linaje</text>
+      <rect x="840" y="62" width="240" height="38" rx="10" class="bx"/><text x="960" y="87" class="tx" style="font-size:15px">Contrato de datos</text>
+      <g class="badge"><circle cx="290" cy="62" r="13"/><text x="290" y="67">2</text></g><g class="badge"><circle cx="550" cy="62" r="13"/><text x="550" y="67">3</text></g>
+      <g class="badge"><circle cx="810" cy="62" r="13"/><text x="810" y="67">4</text></g><g class="badge"><circle cx="1080" cy="62" r="13"/><text x="1080" y="67">5</text></g></g>
+    <g class="fr"><path d="M175 112V150M435 112V150M695 112V150M960 112V150" stroke="#6a5acd" stroke-width="1.6" stroke-dasharray="5 4"/>
+      <rect x="20" y="150" width="180" height="90" rx="14" class="bx"/><text x="110" y="190" class="tx">Fuentes</text><text x="110" y="212" class="sm">CRM, ventas</text>
+      <path class="ln" d="M204 195H246"/>
+      <rect x="250" y="150" width="200" height="90" rx="14" fill="#f6e7d8" stroke="#b87333" stroke-width="2"/><text x="350" y="190" class="tx">Bronce y plata</text><text x="350" y="212" class="sm">Semanas 1 y 2</text>
+      <path class="ln" d="M454 195H496"/>
+      <rect x="500" y="150" width="200" height="90" rx="14" fill="#fbf0cc" stroke="#c99209" stroke-width="2"/><text x="600" y="190" class="tx">Oro</text><text x="600" y="212" class="sm">modelos y tablas</text></g>
+    <g class="fr"><path class="ln" d="M704 175H776"/><path class="ln" d="M704 195H776"/><path class="ln" d="M704 215H776"/>
+      <rect x="780" y="134" width="340" height="38" rx="10" class="bx"/><text x="950" y="159" class="tx" style="font-size:15px">Tablero · lote diario</text>
+      <rect x="780" y="178" width="340" height="38" rx="10" class="bx"/><text x="950" y="203" class="tx" style="font-size:15px">Operaciones · casi en tiempo real</text>
+      <rect x="780" y="222" width="340" height="38" rx="10" class="bx"/><text x="950" y="247" class="tx" style="font-size:15px">Ciencia de datos · correcto a la fecha</text>
+      <g class="badge"><circle cx="1120" cy="178" r="13"/><text x="1120" y="183">7</text></g><g class="badge"><circle cx="1120" cy="222" r="13"/><text x="1120" y="227">8</text></g>
+      <text x="950" y="290" class="tx" style="fill:#0a6b68">Tema 2 · El flujo hacia cada consumidor</text></g>
+    <g class="fr"><rect x="20" y="322" width="680" height="80" rx="14" fill="#fffdf8" stroke="#10202f" stroke-width="1.6" stroke-dasharray="6 5"/>
+      <text x="360" y="356" class="tx">¿Quién hace todo esto? Data fabric (tecnología) y data mesh (responsables)</text>
+      <text x="360" y="380" class="sm">no son rivales: responden preguntas distintas</text>
+      <g class="badge"><circle cx="700" cy="322" r="13"/><text x="700" y="327">6</text></g></g>
+  </svg>
+</section>
+
+<section class="slide" data-st="0">
+  <p class="kicker">Antes de empezar</p>
+  <h2>¿De dónde partimos?</h2>
+  <div class="cols c46">
+    <div class="scard t"><h3>Pre-quiz · 8 preguntas · 5 minutos</h3><p>No es nota: es tu punto de partida.</p><p><span class="pill p1">Página de la semana → Paso 1</span></p></div>
+    <div><h3>Al final vas a poder explicar estas cinco ideas</h3>
+      <ol style="margin:8px 0 0;padding-left:26px">
+        <li class="fr"><b>Los metadatos son el producto:</b> el catálogo dice qué hay y quién responde.</li>
+        <li class="fr"><b>El linaje sigue el número</b> hasta su origen y dice qué se rompe.</li>
+        <li class="fr"><b>Fabric y mesh</b> responden preguntas distintas.</li>
+        <li class="fr"><b>Un contrato de datos</b> es una promesa que se prueba.</li>
+        <li class="fr"><b>Cada consumidor pide un flujo distinto</b>, y la ciencia de datos, datos correctos a la fecha.</li>
+      </ol></div>
+  </div>
+</section>
+
+<section class="slide" data-st="1" id="s-ct">
+  <span class="idea t1">Idea clave 1</span>
+  <h2>Los metadatos son el producto: el catálogo</h2>
+  <div class="cols c46">
+    <div>
+      <div class="analogy" style="font-size:19px;margin-bottom:14px"><b>El catálogo de la biblioteca.</b> Sin él, los libros existen igual, pero nadie los encuentra ni sabe cuál es la edición buena.</div>
+      <input id="ctq" placeholder="Busca: tablero, email, clientes, ventas…" autocomplete="off">
+      <p class="small muted" style="margin-top:10px">El escaneo llenó solo tablas, columnas y filas. El dominio y el responsable los escribió una persona.</p>
+      <p id="ctc" style="font-size:19px;min-height:60px"></p>
+    </div>
+    <table id="ctr"><thead><tr><th>Tabla</th><th>Responsable</th><th>Columnas</th></tr></thead><tbody></tbody></table>
+  </div>
+</section>
+
+<section class="slide" data-st="2" id="s-cl">
+  <p class="kicker">Clasificar</p>
+  <h2>¿Dónde hay datos personales? Se mira el contenido, no el nombre</h2>
+  <div class="wrow"><button class="wbtn pri" id="clgo">▶ Escanear una muestra de cada columna</button><button class="wbtn" id="clre">Reiniciar</button></div>
+  <div class="cl" id="clg"></div>
+  <div class="cols" style="flex:none;margin-top:16px">
+    <div class="scard fr"><h3>La regla de la cédula tiene dígito verificador</h3><p>De 1 000 números de factura de 10 dígitos, «solo 10 dígitos» los marca a todos como cédulas; con el verificador pasa el <b>1&nbsp;%</b>.</p></div>
+    <div class="scard r fr"><h3>Lo que ninguna regla detecta</h3><p>El nombre de una persona no tiene forma fija. Una persona lo marca <b>una vez en el origen</b> y la etiqueta viaja con el linaje.</p></div>
+  </div>
+</section>
+
+<section class="slide" data-st="2">
+  <p class="kicker">Por qué ahora</p>
+  <h2>En Ecuador ya no es opcional</h2>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:18px">
+    <div class="scard"><b style="font-family:var(--head);font-size:26px">Mayo 2021</b><p style="margin-top:6px">Se expide la Ley Orgánica de Protección de Datos Personales.</p></div>
+    <div class="scard fr"><b style="font-family:var(--head);font-size:26px">Nov. 2023</b><p style="margin-top:6px">Reglamento general de la ley.</p></div>
+    <div class="scard fr"><b style="font-family:var(--head);font-size:26px">Dic. 2025</b><p style="margin-top:6px">Primeras multas por infracciones graves: LigaPro y la FEF, por no tener medidas técnicas y organizativas suficientes.</p></div>
+    <div class="scard fr"><b style="font-family:var(--head);font-size:26px">Feb. 2026</b><p style="margin-top:6px">La Superintendencia publica una norma para sistemas de inteligencia artificial.</p></div>
+  </div>
+  <div class="analogy fr" style="margin-top:22px"><b>«Medidas técnicas» en lenguaje de ingeniería de datos:</b> ¿saben qué columnas tienen datos personales? ¿Pueden decir a qué tablas llegó el dato de una persona? ¿Pueden borrarlo en todas? Sin clasificación y sin linaje, no se puede responder.</div>
+  <p class="small muted fr" style="margin-top:10px">Detalles y fuentes en la lectura de tendencia de la semana.</p>
+</section>
+
+<section class="slide" data-st="3" id="s-lg">
+  <span class="idea t1">Idea clave 2</span>
+  <h2>El linaje: el camino del número en ambos sentidos</h2>
+  <div class="cols c64">
+    <svg id="lg" viewBox="0 0 700 380"></svg>
+    <div>
+      <p style="font-size:19px"><b>Pulsa una tabla.</b> <span class="pill p1">hacia atrás</span> de dónde viene · <span class="pill p4">hacia adelante</span> qué depende de ella</p>
+      <p id="lgc" style="font-size:20px;min-height:150px"></p>
+      <div class="analogy" style="font-size:18px"><b>La trazabilidad del cacao.</b> Del lote en el puerto se vuelve a la finca; si una finca tuvo un problema, se sabe qué lotes retirar.</div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-st="3">
+  <p class="kicker">Catálogo + clasificación + linaje</p>
+  <h2>Juntos resuelven problemas que solos no pueden</h2>
+  <div class="cols c3" style="flex:none">
+    <div class="scard r"><h3>Las etiquetas viajan</h3><p>El nombre, marcado a mano en <code>crudo_clientes</code>, llegó solo a <code>plata_clientes</code> y a <code>oro_clientes_top</code>.</p></div>
+    <div class="scard g fr"><h3>Políticas por etiqueta</h3><p>Marketing ve <code>***41299e</code> en lugar del nombre: un seudónimo estable. La regla se aplica a cualquier columna etiquetada.</p></div>
+    <div class="scard v fr"><h3>Derecho a eliminación</h3><p>Un cliente pide que lo borren. Aparecía en <b>3</b> tablas con datos personales. Se borra en el origen, se reconstruye y queda en <b>0</b>.</p></div>
+  </div>
+  <div class="scard fr" style="margin-top:20px"><h3>Una tensión real</h3><p>Si las tablas son Delta, las <b>versiones anteriores</b> todavía tienen los datos del cliente. El viaje en el tiempo de la Semana 2 y el derecho a eliminación tiran en direcciones opuestas: hay que limpiar las versiones viejas (<code>VACUUM</code>).</p></div>
+</section>
+
+<section class="slide break" data-st="3">
+  <p class="kicker">Práctica en clase · 25 minutos</p>
+  <h1>NB05 · secciones 1 a 4 y 7</h1>
+  <p class="lead" style="color:#dff3f1">¿De dónde salió este número? Catálogo, clasificación con dígito verificador, linaje extraído del SQL, etiquetas heredadas y el derecho a eliminación.</p>
+</section>
+
+<section class="slide" data-st="4" id="s-cn">
+  <span class="idea">Idea clave 4</span>
+  <h2>Un contrato de datos es una promesa que se prueba</h2>
+  <div class="cols c46">
+    <div>
+      <div class="wrow"><button class="wbtn" data-m="ok">Día normal</button><button class="wbtn" data-m="cent">Total en centavos</button><button class="wbtn" data-m="ren">Columna renombrada</button><button class="wbtn" data-m="old">Fuente sin datos</button></div>
+      <p style="margin:6px 0 0;font-size:17px">El número del tablero:</p>
+      <div id="cnum"></div>
+      <div id="cst"></div>
+      <p id="cnc" style="font-size:18px;margin-top:10px;min-height:80px"></p>
+    </div>
+    <div class="scard" style="padding:10px 6px"><h3 style="padding:0 10px">plata_pedidos · contrato 1.0.0 · Equipo Comercial</h3><div id="cks"></div></div>
+  </div>
+</section>
+
+<section class="slide" data-st="4">
+  <p class="kicker">Cómo se escribe un contrato</p>
+  <h2>La ficha técnica del lote, comprobada en el puerto</h2>
+  <div class="cols">
+    <pre class="yml" style="font-size:15px">tabla: plata_pedidos
+version: 1.0.0
+dominio: Ventas
+responsable: Equipo Comercial
+esquema:
+  pedido_id:  {tipo: BIGINT, requerido: true, unico: true}
+  canal:      {tipo: VARCHAR, valores: [tienda, app, web]}
+  total:      {tipo: DOUBLE, rango: [0, 1000]}
+volumen:  {filas_minimas: 40000}
+frescura: {max_horas_desde_ultimo_dato: 36}</pre>
+    <div>
+      <ul style="font-size:20px">
+        <li class="fr">Lo firma <b>quien produce</b>, con lo que necesitan <b>quienes consumen</b>.</li>
+        <li class="fr">Se verifica <b>antes de publicar</b> las tablas que dependen de él.</li>
+        <li class="fr">Un cambio que lo rompe es una <b>versión nueva</b> (2.0.0), anunciada con plazo.</li>
+        <li class="fr">Estructura del <b>Open Data Contract Standard</b> (Linux Foundation AI &amp; Data). Su versión 3.2.0 añade indicaciones para agentes de IA.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-st="5">
+  <span class="idea">Idea clave 3</span>
+  <h2>¿Data fabric o data mesh? Responden preguntas distintas</h2>
+  <div class="cols">
+    <div class="scard v"><span class="pill p3">Data fabric</span><h3 style="margin-top:10px">¿Con qué tecnología conecto y gobierno?</h3><p>Una capa que recorre todas las fuentes, recoge sus metadatos y con ellos integra, clasifica y aplica políticas desde el centro.</p><p class="small muted">Un tejido que conecta lo que ya existe.</p></div>
+    <div class="scard g fr"><span class="pill p2">Data mesh</span><h3 style="margin-top:10px">¿Quién responde por cada dato?</h3><p>Cuatro principios (Dehghani): propiedad por dominios, el dato como producto, plataforma de autoservicio y gobierno federado.</p><p class="small muted">Quien conoce los datos responde por ellos.</p></div>
+  </div>
+  <table class="fr" style="margin-top:14px;font-size:17px"><tr><th>En el NB05</th><th>Fabric</th><th>Mesh</th></tr>
+    <tr><td>Escaneo automático, clasificación y etiquetas heredadas</td><td>✔</td><td></td></tr>
+    <tr><td>Dominio y responsable de cada tabla; contrato publicado por Ventas</td><td></td><td>✔</td></tr>
+    <tr><td>Política de enmascaramiento común</td><td>✔</td><td>✔</td></tr></table>
+</section>
+
+<section class="slide" data-st="5">
+  <p class="kicker">Las herramientas cambian; los conceptos se quedan</p>
+  <h2>Lo que construimos, en las plataformas de la industria</h2>
+  <table style="font-size:18px">
+    <tr><th>Pieza</th><th>Microsoft</th><th>Databricks</th><th>Abierto</th></tr>
+    <tr><td>Catálogo</td><td>Catálogo de OneLake (Fabric)</td><td>Unity Catalog</td><td>DataHub, OpenMetadata</td></tr>
+    <tr class="fr"><td>Clasificación y políticas</td><td>Purview: clasificación y protección</td><td>Etiquetas, máscaras de columna</td><td></td></tr>
+    <tr class="fr"><td>Linaje</td><td>Linaje de Purview y Fabric</td><td>Linaje de Unity Catalog</td><td>OpenLineage</td></tr>
+    <tr class="fr"><td>Contratos</td><td>Calidad y productos de datos</td><td>Expectativas de calidad</td><td>Open Data Contract Standard</td></tr>
+  </table>
+  <div class="scard r fr" style="margin-top:14px"><h3>Noticia de noviembre de 2026</h3><p>Microsoft anunció que su solución de gobierno de datos pasa a ser <b>Microsoft Fabric</b>; el gobierno de datos de Purview tiene soporte hasta noviembre de 2027 y Purview sigue para seguridad y cumplimiento. Por eso en clase construimos las piezas sin producto.</p></div>
+</section>
+
+<section class="slide break" data-st="5">
+  <p class="kicker">Práctica en clase · 15 minutos</p>
+  <h1>NB05 · secciones 5, 6 y 8</h1>
+  <p class="lead" style="color:#dff3f1">El contrato de datos contra tres cambios en la fuente. El total en centavos multiplicó el número por cien sin un solo error.</p>
+  <p style="font-size:24px;margin-top:20px">Después: descanso de 15 minutos.</p>
+</section>
+
+<section class="slide" data-st="6">
+  <span class="idea t1">Idea clave 5 · primera mitad</span>
+  <h2>Cada consumidor pide un flujo distinto</h2>
+  <table style="font-size:18px">
+    <tr><th>Consumidor</th><th>Pregunta</th><th>Latencia</th><th>¿Dato completo?</th><th>Arquitectura</th></tr>
+    <tr><td><b>Tablero</b></td><td>¿Cuánto vendimos ayer?</td><td>horas</td><td>sí</td><td>lote diario</td></tr>
+    <tr class="fr"><td><b>Operaciones</b></td><td>¿Cuántos pedidos van hoy?</td><td>minutos</td><td>provisional sirve</td><td>micro-lotes o flujo continuo</td></tr>
+    <tr class="fr"><td><b>Ciencia de datos</b></td><td>¿Qué clientes dejarán de comprar?</td><td>días</td><td>sí, y tal como era en cada fecha</td><td>tabla correcta a la fecha, versionada</td></tr>
+    <tr class="fr"><td><b>Aplicación</b></td><td>¿Qué le muestro a este cliente ahora?</td><td>segundos</td><td>no</td><td>flujo continuo</td></tr>
+  </table>
+  <div class="analogy fr" style="margin-top:10px"><b>El hospital.</b> El laboratorio entrega resultados completos al día siguiente; el monitor de cuidados intensivos muestra un dato cada segundo aunque sea provisional. Nadie los diseña igual.</div>
+  <p class="fr" style="font-size:19px;margin-top:12px">Lote completo contra incremental en diciembre (NB06): mismo resultado, <b>671 790</b> filas leídas contra <b>1 414</b>.</p>
+</section>
+
+<section class="slide" data-st="6" id="s-lt">
+  <p class="kicker">Los datos que llegan tarde</p>
+  <h2>¿Cuánto esperar antes de dar un número por cerrado?</h2>
+  <div class="cols c46">
+    <div>
+      <p style="font-size:19px">Cada pedido tiene dos fechas: cuándo <b>ocurrió</b> y cuándo <b>llegó</b>. El 3,9&nbsp;% llega con 1 a 5 días de retraso.</p>
+      <p style="font-size:19px;margin-bottom:4px">Días de tolerancia: <b id="ltd">3</b></p>
+      <input type="range" id="ltr" min="0" max="5" value="3">
+      <div class="days5" id="ltday"></div>
+      <p class="small muted">Día del pedido, días abiertos a correcciones y día del cierre definitivo.</p>
+    </div>
+    <div>
+      <div class="scard"><h3>Pedidos de diciembre fuera del cierre</h3><div class="big" id="ltn" style="font-size:64px;color:var(--red)"></div><p id="ltp" style="font-size:20px"></p></div>
+      <p id="ltc" style="font-size:19px;margin-top:12px;min-height:84px"></p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-st="6">
+  <p class="kicker">Copiar solo lo que cambió</p>
+  <h2>CDC: captura de cambios</h2>
+  <div class="cols">
+    <div>
+      <p style="font-size:20px">Copiar el CRM completo cada noche funciona con 2 000 clientes; con 20 millones, no. Y no dice <b>qué cambió</b>.</p>
+      <div class="hb2 fr"><span>copia completa</span><i class="r" style="width:100%"></i><span>2 013</span></div>
+      <div class="hb2 fr"><span>solo cambios</span><i style="width:3.8%"></i><span>77</span></div>
+      <p class="small muted fr">Filas movidas en el NB06. La copia del lago quedó idéntica en los dos casos.</p>
+    </div>
+    <div class="scard g fr"><h3>El registro de cambios es el premio</h3>
+      <table style="margin:0;font-size:18px"><tr><td>modificaciones</td><td><b>40</b></td></tr><tr><td>altas</td><td><b>25</b></td></tr><tr><td>bajas</td><td><b>12</b></td></tr></table>
+      <p style="margin-top:10px">Es lo que alimenta las dimensiones tipo 2 de la Semana 2 y lo que permite auditar. Las herramientas profesionales (Debezium, conectores de Fivetran o Azure Data Factory) leen el registro interno de la base de origen.</p></div>
+  </div>
+</section>
+
+<section class="slide" data-st="7" id="s-lk">
+  <span class="idea t1">Idea clave 5 · segunda mitad</span>
+  <h2>Correcto a la fecha: la fuga temporal</h2>
+  <div class="wrow"><button class="wbtn on" data-m="ok">Correcta a la fecha</button><button class="wbtn" data-m="leak">Con fuga</button></div>
+  <div id="lk">
+    <div class="axis"></div><div class="win feat" id="lkf"></div><div class="win lab"></div>
+    <div class="cut"><b>1 de octubre · lo que se sabía</b></div>
+    <span class="mo" style="left:4%">ene</span><span class="mo" style="left:50%">jul</span><span class="mo" style="left:79%">oct</span><span class="mo" style="left:96%">dic</span>
+  </div>
+  <div class="cols c46" style="flex:none">
+    <div><p id="lkc" style="font-size:19px;min-height:110px"></p>
+      <div class="analogy" style="font-size:17px"><b>Preparar el examen con las respuestas del examen.</b> La nota sale altísima y no dice nada.</div></div>
+    <div class="scard"><h3>|correlación| con «compró en octubre»</h3>
+      <div class="hb2"><span>compras_90d</span><i id="lb0"></i><span id="lv0"></span></div>
+      <div class="hb2"><span>gasto_90d</span><i id="lb1"></i><span id="lv1"></span></div>
+      <div class="hb2"><span>dias_desde_ultima</span><i id="lb2"></i><span id="lv2"></span></div>
+      <p class="small muted" id="lkn" style="margin:6px 0 0"></p></div>
+  </div>
+</section>
+
+<section class="slide" data-st="7">
+  <p class="kicker">Reproducir el análisis de ayer</p>
+  <h2>La tabla de ciencia de datos se versiona</h2>
+  <div class="cols">
+    <div class="scard t"><h3>15 de noviembre</h3><p>Se analiza la tabla de características de octubre: versión <b>0</b>, 1 666 clientes.</p></div>
+    <div class="scard r fr"><h3>20 de noviembre</h3><p>Llegan 300 pedidos atrasados de septiembre. La tabla se recalcula: versión <b>1</b>. <b>275</b> clientes cambian y 3 aparecen por primera vez.</p></div>
+  </div>
+  <div class="scard g fr" style="margin-top:18px"><h3>«¿Con qué datos se hizo el análisis del 15?»</h3><p style="font-family:var(--mono);font-size:19px">DeltaTable('lago/caracteristicas_oct', version=0)  →  idéntica: True</p><p>Basta con registrar la tabla y la versión junto con el análisis.</p></div>
+  <div class="analogy fr" style="margin-top:16px"><b>Registro de decisiones (ADR).</b> Lote o flujo, días de tolerancia, cada cuánto se versiona: se escribe qué se decidió, qué se descartó y con qué cifra. Una decisión sin un número detrás es una opinión.</div>
+</section>
+
+<section class="slide break" data-st="7">
+  <p class="kicker">Práctica en clase · 30 minutos</p>
+  <h1>NB06 · Datos listos para sistemas inteligentes</h1>
+  <p class="lead" style="color:#dff3f1">Lote e incremental, datos tardíos y tolerancia, CDC, una tabla con fuga temporal y su versión correcta, y el análisis reproducido.</p>
+  <p style="font-size:24px;margin-top:20px">Fíjate en la sección 5: el 58&nbsp;% de los clientes tiene «días desde la última compra» <b>negativos</b>.</p>
+</section>
+
+<section class="slide" data-st="7">
+  <p class="kicker">Lo que te llevas hoy</p>
+  <h2>Quién responde, y con qué evidencia</h2>
+  <div class="cols c46">
+    <ol style="font-size:22px;padding-left:28px;margin:0">
+      <li><b>Catálogo:</b> los metadatos técnicos se recogen solos; los de negocio, los escribe una persona.</li>
+      <li class="fr"><b>Linaje:</b> hacia atrás para confiar, hacia adelante para avisar.</li>
+      <li class="fr"><b>Fabric y mesh:</b> tecnología y responsables.</li>
+      <li class="fr"><b>Contrato:</b> la promesa que detiene el número en centavos.</li>
+      <li class="fr"><b>Flujo:</b> cada consumidor su latencia; la ciencia de datos, correcta a la fecha.</li>
+    </ol>
+    <div>
+      <div class="scard g fr"><h3>¿Confiarías en este número?</h3><p>Ahora sí puedes responder con evidencia: de dónde sale, que aguanta, quién responde por él y qué promete.</p></div>
+      <div class="scard t fr" style="margin-top:16px"><h3>Esta semana, en Canvas</h3><p>Lectura de tendencia con su encuesta · test · entregable práctico. Y después, la entrega final: las tres entregas corregidas.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide dark center">
+  <p class="kicker">Para cerrar el curso</p>
+  <h1>Quiz final</h1>
+  <p class="lead">Diez preguntas. Las cinco ideas vuelven con otra forma.</p>
+  <p style="margin-top:36px;font-size:26px">Entrega final: <b style="color:#f3c969">¿Confiarías en este número? La versión final.</b></p>
+  <p style="color:#8ea2b5;font-size:18px">Gracias por estas tres semanas.</p>
+</section>
+</div>
+
+<script src="../../assets/hl.js"></script>
+<script src="../../assets/deck.js"></script>
+<script>
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const PII = ['nombre', 'cedula', 'email', 'telefono'];
+
+/* ---------- Catalog search (NB05 data) ---------- */
+(() => {
+  const T = [
+    ['crudo_clientes', 'Equipo CRM', 'cliente_id nombre cedula email telefono ciudad segmento', 'Copia diaria del sistema de clientes'],
+    ['crudo_pedidos', 'Equipo Comercial', 'pedido_id cliente_id producto_id fecha canal cantidad total', 'Líneas de pedido del sistema de ventas'],
+    ['crudo_productos', 'Equipo Comercial', 'producto_id categoria precio', 'Catálogo de productos'],
+    ['plata_clientes', 'Equipo CRM', 'cliente_id nombre cedula email telefono ciudad segmento', 'Clientes con el correo normalizado'],
+    ['plata_pedidos', 'Equipo Comercial', 'pedido_id cliente_id producto_id fecha canal cantidad total categoria', 'Una fila por línea de pedido'],
+    ['oro_ventas_categoria', 'Equipo Comercial', 'categoria mes ventas lineas', 'Fuente del tablero de gerencia'],
+    ['oro_ventas_ciudad', 'Equipo Analítica', 'ciudad ventas', 'Ventas por ciudad del cliente'],
+    ['oro_clientes_top', 'Equipo Marketing', 'cliente_id nombre email ciudad gasto', 'Los 100 clientes de mayor gasto, para campañas'],
+  ];
+  const tb = $('#ctr tbody');
+  tb.innerHTML = T.map(([t, r, c, d]) => `<tr data-s="${(t + ' ' + c + ' ' + d + ' ' + r).toLowerCase()}"><td><b style="font-family:var(--mono);font-size:13.5px">${t}</b></td><td>${r}</td><td>${c.split(' ').map((x) => `<span class="chip2 ${PII.includes(x) ? 'pii' : ''}">${x}</span>`).join('')}</td></tr>`).join('');
+  function run() {
+    const v = $('#ctq').value.trim().toLowerCase(); let n = 0;
+    $$('#ctr tbody tr').forEach((tr) => { const on = !v || tr.dataset.s.includes(v); tr.classList.toggle('off', !on); n += on; });
+    $('#ctc').innerHTML = !v ? '8 tablas en tres capas. Las columnas en rojo contienen datos personales.' : v.includes('email')
+      ? `<b>${n} tablas</b> con correos de clientes, y una está en la capa oro: el correo <b>viajó</b> por el pipeline sin que nadie lo decidiera.`
+      : `<b>${n}</b> tabla${n === 1 ? '' : 's'} coinciden.${v.includes('tablero') ? ' Y ya sabes a quién preguntar.' : ''}`;
+  }
+  $('#ctq').addEventListener('input', run);
+  $('#s-ct').addEventListener('enter', () => { $('#ctq').value = ''; run(); });
+})();
+
+/* ---------- Classification scan ---------- */
+(() => {
+  const C = [
+    ['cedula', ['1712345678', '0923456781', '0102345675'], 'cédula · 100 %'],
+    ['email', ['cliente12@correo…', 'cliente7@correo…', 'cliente40@correo…'], 'correo · 100 %'],
+    ['telefono', ['0987654321', '0991234567', '0976543210'], 'celular · 100 %'],
+    ['nro_factura', ['4827361950', '9153028476', '2209184736'], 'no es cédula · 1 %'],
+  ];
+  const g = $('#clg'); let run = 0;
+  function reset() { run++; g.innerHTML = C.map(([n, v, t]) => `<div class="col"><h4>${n}</h4>${v.map((x) => `<div>${x}</div>`).join('')}<span class="tagx">${t}</span></div>`).join(''); }
+  $('#clgo').onclick = async () => { reset(); const id = run; const cols = $$('#clg .col'); for (let i = 0; i < cols.length; i++) { await sleep(550); if (id !== run) return; cols[i].classList.add(i < 3 ? 'hit' : 'miss'); } };
+  $('#clre').onclick = reset; $('#s-cl').addEventListener('enter', reset);
+})();
+
+/* ---------- Lineage graph ---------- */
+(() => {
+  const P = { crudo_clientes: [20, 50], crudo_pedidos: [20, 170], crudo_productos: [20, 290], plata_clientes: [255, 90], plata_pedidos: [255, 230],
+    oro_ventas_categoria: [490, 40], oro_ventas_ciudad: [490, 170], oro_clientes_top: [490, 300] };
+  const E = [['crudo_clientes', 'plata_clientes'], ['crudo_pedidos', 'plata_pedidos'], ['crudo_productos', 'plata_pedidos'], ['plata_pedidos', 'oro_ventas_categoria'],
+    ['plata_clientes', 'oro_ventas_ciudad'], ['plata_pedidos', 'oro_ventas_ciudad'], ['plata_clientes', 'oro_clientes_top'], ['plata_pedidos', 'oro_clientes_top']];
+  const OWN = { oro_clientes_top: 'Marketing', oro_ventas_ciudad: 'Analítica', oro_ventas_categoria: 'Comercial', plata_clientes: 'CRM', plata_pedidos: 'Comercial' };
+  const W = 190, H = 42, svg = $('#lg');
+  svg.innerHTML = E.map(([a, b], i) => `<path id="e${i}" d="M${P[a][0] + W} ${P[a][1] + H / 2} C${P[a][0] + W + 30} ${P[a][1] + H / 2} ${P[b][0] - 30} ${P[b][1] + H / 2} ${P[b][0]} ${P[b][1] + H / 2}"/>`).join('') +
+    Object.entries(P).map(([t, [x, y]]) => `<g class="n" data-t="${t}"><rect x="${x}" y="${y}" width="${W}" height="${H}" rx="10"/><text x="${x + W / 2}" y="${y + 26}">${t}</text></g>`).join('');
+  const up = (t) => E.filter(([, b]) => b === t).flatMap(([a]) => [a, ...up(a)]);
+  const dn = (t) => E.filter(([a]) => a === t).flatMap(([, b]) => [b, ...dn(b)]);
+  function sel(t) {
+    const U = new Set(t ? up(t) : []), D = new Set(t ? dn(t) : []);
+    $$('#lg .n').forEach((n) => { const k = n.dataset.t; n.classList.toggle('me', k === t); n.classList.toggle('up', U.has(k)); n.classList.toggle('dn', D.has(k)); });
+    E.forEach(([a, b], i) => { const p = $('#e' + i); p.classList.toggle('up', (U.has(a) || a === t) && (U.has(b) || b === t) && b !== a && !D.has(b)); p.classList.toggle('dn', (D.has(b)) && (D.has(a) || a === t)); });
+    if (!t) { $('#lgc').innerHTML = 'Las relaciones no se dibujaron a mano: se extrajeron del SQL de cada paso, como hace OpenLineage cuando el pipeline corre.'; return; }
+    const avisar = [...new Set([...D].map((d) => OWN[d]).filter(Boolean))];
+    $('#lgc').innerHTML = `<b>Viene de:</b> ${U.size ? [...new Set(U)].join(', ') : 'ninguna (es una fuente)'}.<br><b>De ella dependen:</b> ${D.size ? [...new Set(D)].join(', ') : 'ninguna'}.` +
+      (avisar.length ? `<br><b>Hay que avisar a:</b> ${avisar.join(', ')}.` : '') + (t === 'oro_ventas_categoria' ? '<br>El tablero no depende de los clientes.' : '');
+  }
+  $$('#lg .n').forEach((n) => n.addEventListener('click', () => sel(n.dataset.t)));
+  $('#s-lg').addEventListener('enter', () => sel(null));
+})();
+
+/* ---------- Contract checks (NB05 results) ---------- */
+(() => {
+  const checks = ['esquema: todas las columnas, con su tipo', 'pedido_id único y sin vacíos', 'canal en [tienda, app, web]', 'total entre 0 y 1 000', 'al menos 40 000 filas', 'último dato hace ≤ 36 h'];
+  const M = {
+    ok: { n: '2 389 543,68', st: ['ok', '✔ Contrato cumplido · se publica'], bad: {}, c: 'Línea base: el contrato describe la tabla tal como está hoy. 20 de 20 promesas.' },
+    cent: { n: '238 954 368,00', st: ['no', '✘ Contrato incumplido · no se publica'], bad: { 3: '49 779 fuera · máx. 11 940' }, c: 'El pipeline <b>corrió sin ningún error</b> y el número se multiplicó por cien. Solo el rango del contrato lo detuvo.' },
+    ren: { n: '—', st: ['err', '⚠ El pipeline falló al ejecutarse'], bad: { 0: 'falta «canal»' }, na: true, c: 'El caso ruidoso de la Semana 1: el paso de plata pide <code>canal</code> y no la encuentra. El contrato da el mismo diagnóstico en el idioma del negocio.' },
+    old: { n: '2 081 680,06', st: ['no', '✘ Contrato incumplido · no se publica'], bad: { 5: 'hace 104 h' }, c: 'El caso silencioso más común: el número <b>bajó 12,9 %</b> como si las ventas hubieran caído. La frescura lo delata.' },
+  };
+  function set(m) {
+    const x = M[m];
+    $('#cnum').textContent = x.n; $('#cnum').style.color = m === 'ok' ? 'var(--teal-d)' : m === 'ren' ? 'var(--muted)' : 'var(--red)';
+    $('#cst').className = x.st[0]; $('#cst').textContent = x.st[1]; $('#cnc').innerHTML = x.c;
+    $('#cks').innerHTML = checks.map((c, i) => { const b = x.bad[i]; const na = x.na && !b; return `<div class="ck ${b ? 'bad' : na ? 'na' : ''}"><i>${b ? '✘' : na ? '·' : '✔'}</i><span>${c}</span><small>${b || (na ? 'sin evaluar' : 'cumple')}</small></div>`; }).join('');
+    $$('#s-cn .wbtn').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
+  }
+  $$('#s-cn .wbtn').forEach((b) => { b.onclick = () => set(b.dataset.m); });
+  $('#s-cn').addEventListener('enter', () => set('ok'));
+})();
+
+/* ---------- Late data tolerance (NB06 results) ---------- */
+(() => {
+  const R = [[46, 3.05], [35, 1.97], [29, 1.70], [21, 1.14], [8, 0.51], [0, 0]];
+  function set(d) {
+    $('#ltd').textContent = d; $('#ltn').textContent = R[d][0];
+    $('#ltp').textContent = `${R[d][1].toFixed(2).replace('.', ',')} % de las ventas del mes`;
+    $('#ltday').innerHTML = Array.from({ length: 7 }, (_, i) => `<div class="${i === 0 ? 'ev' : i <= d ? 'open' : i === d + 1 ? 'closed' : ''}">${i === 0 ? '1 dic' : `+${i}`}</div>`).join('');
+    $('#ltc').innerHTML = d === 0 ? 'Sin tolerancia: cada noche se cierra el día con lo que llegó. Rápido, y le faltan ventas.'
+      : d === 5 ? 'Con 5 días no queda nada fuera, pero el número definitivo del 1 de diciembre recién existe el 6. <b>La decisión no es técnica: la toma el consumidor.</b>'
+      : `Lo que llega dentro de ${d} día${d > 1 ? 's' : ''} <b>actualiza</b> el número (por eso la carga debe ser idempotente). El cierre definitivo es el día +${d + 1}.`;
+  }
+  $('#ltr').addEventListener('input', (e) => set(+e.target.value));
+  $('#s-lt').addEventListener('enter', () => { $('#ltr').value = 3; set(3); });
+})();
+
+/* ---------- Leakage (NB06 results) ---------- */
+(() => {
+  const V = { ok: [0.46, 0.44, 0.49], leak: [0.50, 0.49, 0.61] };
+  function set(m) {
+    const f = $('#lkf');
+    if (m === 'ok') { f.className = 'win feat'; f.style.left = '50.4%'; f.style.width = '24.6%'; }
+    else { f.className = 'win feat leak'; f.style.left = '0%'; f.style.width = '100%'; }
+    V[m].forEach((v, i) => { $('#lb' + i).style.width = `${v * 140}%`; $('#lb' + i).className = m === 'leak' ? 'r' : ''; $('#lv' + i).textContent = v.toFixed(2).replace('.', ','); });
+    $('#lkc').innerHTML = m === 'ok' ? 'Las características usan solo los 90 días <b>anteriores</b> al corte. La etiqueta (dorado) es octubre: lo que pasó después.'
+      : 'Las características usan <b>todo el año</b>, incluido octubre, que es la respuesta. Mismas columnas, mismos nombres: a simple vista no se distinguen.';
+    $('#lkn').textContent = m === 'leak' ? '58,2 % de los clientes con «días desde la última compra» negativos.' : 'Ningún valor imposible.';
+    $$('#s-lk .wbtn').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
+  }
+  $$('#s-lk .wbtn').forEach((b) => { b.onclick = () => set(b.dataset.m); });
+  $('#s-lk').addEventListener('enter', () => set('ok'));
+})();
+
+Deck.show(Deck.index);
+</script>
+</body>
+</html>

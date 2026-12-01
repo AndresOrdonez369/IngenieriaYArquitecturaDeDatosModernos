@@ -1,0 +1,479 @@
+@@md
+# NB01 · Preguntas que un `GROUP BY` no responde
+
+**Ingeniería y Arquitectura de Datos Modernas · Semana 1 · Tema 1: SQL avanzado y procesamiento analítico**
+
+La pregunta del curso es **¿confiarías en este número?** Hoy empezamos por el principio: de dónde sale un número y cuánto cuesta calcularlo.
+
+**Qué vas a poder explicar al terminar**
+
+1. Por qué un `GROUP BY` resume y una **función ventana** calcula sin perder el detalle.
+2. Cómo una **CTE** convierte una consulta larga en pasos con nombre.
+3. Por qué **optimizar es leer menos**: columnas, filtros y particiones.
+
+**Cómo se usa este notebook.** Ya viene completo y ejecutado. No hay que escribir código: en cada sección lee la idea, **apuesta** en 🔮 *Antes de ejecutar*, ejecuta la celda y compara con *Qué deberías ver*. Las preguntas tienen la respuesta desplegable.
+
+**El caso.** *Tiendas Killa* es una cadena ficticia de tiendas en seis ciudades del Ecuador. Los datos se generan aquí mismo, solo para el curso.
+
+@@md
+## 0 · Configuración
+
+Ejecuta esta celda primero (Shift + Enter). Crea los datos y los carga en **DuckDB**, un motor de SQL analítico que funciona dentro del notebook, sin servidor. El SQL que vas a escribir es el mismo que usarías en Snowflake, BigQuery o Databricks SQL, con diferencias pequeñas.
+
+@@code
+# Setup: imports, synthetic data and an in-memory DuckDB database
+import time, os
+import numpy as np
+import pandas as pd
+import duckdb
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(7)          # fixed seed: everyone gets the same data
+N_CLIENTES, N_PEDIDOS = 20_000, 1_000_000
+
+ciudades = ['Quito', 'Guayaquil', 'Cuenca', 'Manta', 'Loja', 'Ambato']
+clientes_df = pd.DataFrame({
+    'cliente_id': np.arange(1, N_CLIENTES + 1),
+    'ciudad': rng.choice(ciudades, N_CLIENTES, p=[0.30, 0.32, 0.13, 0.09, 0.07, 0.09]),
+    'fecha_registro': pd.Timestamp('2023-01-01') + pd.to_timedelta(rng.integers(0, 365, N_CLIENTES), unit='D'),
+})
+
+categorias = ['Abarrotes', 'Bebidas', 'Limpieza', 'Cuidado personal', 'Hogar', 'Mascotas']
+productos_df = pd.DataFrame({
+    'producto_id': np.arange(1, 61),
+    'categoria': np.repeat(categorias, 10),
+    'producto': [f'{c} {i:02d}' for c in categorias for i in range(1, 11)],
+    'precio': np.round(rng.uniform(0.8, 25, 60), 2),
+})
+
+# Orders: two years, more sales in December, a few very frequent customers
+dias = pd.date_range('2024-01-01', '2025-12-31', freq='D')
+peso_dia = 1 + 0.25 * np.sin(np.arange(len(dias)) / 58) + np.where(dias.month == 12, 0.6, 0) + np.linspace(0, 0.5, len(dias))
+peso_cli = rng.pareto(1.5, N_CLIENTES) + 1
+peso_pro = rng.pareto(2.0, 60) + 1
+prod = rng.choice(60, N_PEDIDOS, p=peso_pro / peso_pro.sum())
+cantidad = rng.integers(1, 6, N_PEDIDOS)
+pedidos_df = pd.DataFrame({
+    'pedido_id': np.arange(1, N_PEDIDOS + 1),
+    'cliente_id': rng.choice(N_CLIENTES, N_PEDIDOS, p=peso_cli / peso_cli.sum()) + 1,
+    'producto_id': prod + 1,
+    'fecha': dias[rng.choice(len(dias), N_PEDIDOS, p=peso_dia / peso_dia.sum())]
+             + pd.to_timedelta(rng.integers(8 * 3600, 21 * 3600, N_PEDIDOS), unit='s'),
+    'canal': rng.choice(['tienda', 'app', 'web'], N_PEDIDOS, p=[0.55, 0.30, 0.15]),
+    'cantidad': cantidad,
+    'total': np.round(productos_df['precio'].to_numpy()[prod] * cantidad, 2),
+})
+
+con = duckdb.connect()                   # in-memory analytical database
+con.execute("CREATE TABLE clientes  AS SELECT * FROM clientes_df")
+con.execute("CREATE TABLE productos AS SELECT * FROM productos_df")
+con.execute("CREATE TABLE pedidos   AS SELECT * FROM pedidos_df")
+
+def q(sql):
+    """Run a SQL query and return the result as a table (DataFrame)."""
+    return con.sql(sql).df()
+
+pd.options.display.float_format = '{:,.2f}'.format
+print('DuckDB', duckdb.__version__)
+q("SELECT 'clientes' AS tabla, count(*) AS filas FROM clientes UNION ALL "
+  "SELECT 'productos', count(*) FROM productos UNION ALL SELECT 'pedidos', count(*) FROM pedidos")
+
+@@md
+## 1 · Mirar antes de preguntar
+
+**La idea.** Antes de cualquier consulta "avanzada" hay que saber qué es una fila. En `pedidos`, **una fila es una línea de venta**: un cliente compró cierta cantidad de un producto en un momento. A eso se le llama la **granularidad** de la tabla, y es lo primero que se pregunta de cualquier tabla.
+
+@@code
+q("SELECT * FROM pedidos ORDER BY fecha LIMIT 5")
+
+@@md
+## 2 · `GROUP BY` resume (y por eso pierde el detalle)
+
+**La idea.** `GROUP BY` toma muchas filas y devuelve **una por grupo**. Es perfecto para un total, pero después del `GROUP BY` las filas originales ya no están.
+
+**El código.** Unimos `pedidos` con `clientes` para saber la ciudad y sumamos.
+
+🔮 **Antes de ejecutar.** La tabla `pedidos` tiene 1 000 000 de filas y hay 6 ciudades. ¿Cuántas filas tendrá el resultado? ¿Qué ciudad crees que vende más?
+
+@@code
+q("""
+SELECT c.ciudad,
+       count(*)               AS pedidos,
+       round(sum(p.total), 2) AS ventas
+FROM pedidos p
+JOIN clientes c USING (cliente_id)   -- same column name on both sides
+GROUP BY c.ciudad
+ORDER BY ventas DESC
+""")
+
+@@md
+**Qué deberías ver.** Seis filas: un millón de pedidos quedó resumido en seis números. Sirve para un tablero, pero no puedes responder con esto «¿cuál fue el pedido más grande de cada ciudad?» ni «¿cuánto creció cada mes?». Para eso hacen falta las dos herramientas de hoy.
+
+<details><summary><b>Pregunta para pensar:</b> ¿por qué el motor no te deja escribir <code>SELECT ciudad, pedido_id, sum(total) … GROUP BY ciudad</code>?</summary>
+
+Porque cada grupo (una ciudad) tiene miles de `pedido_id` distintos y el resultado solo tiene una fila por ciudad: el motor no sabría cuál mostrar. Todo lo que aparece en el `SELECT` debe estar en el `GROUP BY` o dentro de una función de agregación.
+</details>
+
+@@md
+## 3 · CTE: una consulta por pasos con nombre
+
+**La idea.** Pregunta de negocio: **¿cuántos clientes gastan más que el promedio de su propia ciudad?** No se responde en un solo paso: primero hay que saber cuánto gastó cada cliente, después el promedio de cada ciudad, y al final comparar.
+
+Una **CTE** (*Common Table Expression*) es eso: `WITH nombre AS (consulta)`. Le pones nombre a un resultado intermedio y lo usas después como si fuera una tabla. Es como una receta: «primero prepara la salsa; luego úsala».
+
+Primero la versión con **subconsultas anidadas**, para ver el problema:
+
+@@code
+# Version A: nested subqueries. It works, but you have to read it from the inside out.
+t0 = time.perf_counter()
+a = q("""
+SELECT count(*) AS clientes_sobre_el_promedio
+FROM (SELECT c.cliente_id, c.ciudad, sum(p.total) AS gasto
+      FROM pedidos p JOIN clientes c USING (cliente_id)
+      GROUP BY c.cliente_id, c.ciudad) g
+WHERE g.gasto > (SELECT avg(gasto)
+                 FROM (SELECT c2.cliente_id, c2.ciudad, sum(p2.total) AS gasto
+                       FROM pedidos p2 JOIN clientes c2 USING (cliente_id)
+                       GROUP BY c2.cliente_id, c2.ciudad) g2
+                 WHERE g2.ciudad = g.ciudad)   -- correlated: depends on the outer row
+""")
+print(f'{time.perf_counter() - t0:.2f} s')
+a
+
+@@md
+Ahora lo mismo con **CTE**. Se lee de arriba hacia abajo, y el gasto por cliente se escribe **una sola vez**.
+
+🔮 **Antes de ejecutar.** ¿Dará el mismo número? ¿Qué porcentaje de los clientes crees que está por encima del promedio de su ciudad: cerca del 50 %, más o menos?
+
+@@code
+# Version B: the same question as three named steps
+t0 = time.perf_counter()
+b = q("""
+WITH gasto_cliente AS (            -- step 1: how much did each customer spend?
+    SELECT c.cliente_id, c.ciudad, sum(p.total) AS gasto
+    FROM pedidos p JOIN clientes c USING (cliente_id)
+    GROUP BY c.cliente_id, c.ciudad
+),
+promedio_ciudad AS (               -- step 2: average spend per city
+    SELECT ciudad, avg(gasto) AS gasto_promedio
+    FROM gasto_cliente
+    GROUP BY ciudad
+)
+SELECT count(*)                                              AS clientes_sobre_el_promedio,
+       (SELECT count(*) FROM gasto_cliente)                  AS clientes_con_compras,
+       round(100.0 * count(*) / (SELECT count(*) FROM gasto_cliente), 1) AS porcentaje
+FROM gasto_cliente g
+JOIN promedio_ciudad pc USING (ciudad)                       -- step 3: compare
+WHERE g.gasto > pc.gasto_promedio
+""")
+print(f'{time.perf_counter() - t0:.2f} s')
+b
+
+@@md
+**Qué deberías ver.** El mismo conteo en las dos versiones. Y una sorpresa: **bastante menos de la mitad** de los clientes está por encima del promedio. La razón es que unos pocos clientes compran muchísimo y suben el promedio (la media no es la mediana).
+
+<details><summary><b>Pregunta para pensar:</b> si las dos versiones dan lo mismo, ¿por qué preferir la CTE?</summary>
+
+Porque una consulta se lee muchas más veces de las que se escribe. Con CTE cada paso tiene nombre, se puede probar por separado (`SELECT * FROM gasto_cliente LIMIT 5`) y la lógica del gasto existe en un solo lugar: si mañana cambia la definición de «gasto», se corrige una vez. Sobre la velocidad: un motor moderno suele reescribir ambas versiones a un plan parecido, así que no elijas por rendimiento sin medir.
+</details>
+
+@@md
+## 4 · Ventana 1: los tres productos más vendidos de cada ciudad
+
+**La necesidad.** «Top 3 por ciudad» no sale con `GROUP BY` + `LIMIT`: `LIMIT 3` devolvería tres filas en total, no tres por ciudad.
+
+**La idea.** Una **función ventana** calcula un valor para cada fila **mirando a sus vecinas**, sin juntarlas. Tiene tres piezas:
+
+```sql
+funcion() OVER (PARTITION BY grupo  ORDER BY orden)
+```
+
+- `PARTITION BY`: en qué grupos se divide (las «salas»).
+- `ORDER BY`: cómo se ordenan las filas dentro de cada grupo.
+- La función: qué se calcula (`row_number`, `rank`, `lag`, `sum`, `avg`…).
+
+Analogía: una carrera con varias categorías. Todos corren y nadie desaparece; a cada corredor se le escribe en el dorsal **su puesto dentro de su categoría**.
+
+🔮 **Antes de ejecutar.** Hay 6 ciudades. ¿Cuántas filas tendrá el resultado? ¿Crees que el producto número 1 será el mismo en todas?
+
+@@code
+q("""
+WITH ventas AS (                       -- one row per city and product
+    SELECT c.ciudad, pr.producto, round(sum(p.total), 2) AS ventas
+    FROM pedidos p
+    JOIN clientes  c  USING (cliente_id)
+    JOIN productos pr USING (producto_id)
+    GROUP BY c.ciudad, pr.producto
+),
+ordenado AS (                          -- position of each product inside its city
+    SELECT *, row_number() OVER (PARTITION BY ciudad ORDER BY ventas DESC) AS puesto
+    FROM ventas
+)
+SELECT * FROM ordenado WHERE puesto <= 3 ORDER BY ciudad, puesto
+""")
+
+@@md
+**Qué deberías ver.** 18 filas: tres por cada una de las seis ciudades. La columna `puesto` vuelve a empezar en 1 en cada ciudad: ese es el efecto de `PARTITION BY`.
+
+Fíjate en el patrón, porque es el más usado en la industria: **calcular el puesto en una CTE y filtrar afuera**. No se puede escribir `WHERE row_number() … <= 3` directamente, porque el `WHERE` se evalúa antes que las ventanas. (DuckDB, Snowflake, BigQuery y Databricks tienen el atajo `QUALIFY puesto <= 3`.)
+
+<details><summary><b>Pregunta para pensar:</b> ¿qué cambia si usas <code>rank()</code> en lugar de <code>row_number()</code>?</summary>
+
+`row_number()` nunca repite: si dos productos empatan, a uno le toca el 2 y al otro el 3, de forma arbitraria. `rank()` les da el mismo puesto a los empatados y salta el siguiente (1, 2, 2, 4). `dense_rank()` no salta (1, 2, 2, 3). Con `rank() <= 3` podrías obtener más de tres filas por ciudad.
+</details>
+
+@@md
+## 5 · Ventana 2: ¿cuánto creció cada mes? (`LAG`)
+
+**La necesidad.** Para saber cuánto cambió un mes necesitas, en la misma fila, **el valor del mes anterior**. `LAG(columna)` trae el valor de la fila anterior según el orden de la ventana; `LEAD` trae el de la siguiente.
+
+🔮 **Antes de ejecutar.** ¿Qué valor tendrá `mes_anterior` en la primera fila (enero de 2024)? ¿En qué mes esperas el mayor salto?
+
+@@code
+mensual = q("""
+WITH mes AS (
+    SELECT date_trunc('month', fecha)::DATE AS mes, sum(total) AS ventas
+    FROM pedidos GROUP BY 1
+)
+SELECT mes,
+       round(ventas, 2)                                   AS ventas,
+       round(lag(ventas) OVER (ORDER BY mes), 2)          AS mes_anterior,
+       round(100 * (ventas / lag(ventas) OVER (ORDER BY mes) - 1), 1) AS variacion_pct
+FROM mes
+ORDER BY mes
+""")
+mensual
+
+@@code
+# The same result as a chart: bars = sales, labels = change vs previous month
+fig, ax = plt.subplots(figsize=(11, 3.6))
+colores = ['#d9a514' if m.month == 12 else '#0d8f8a' for m in pd.to_datetime(mensual['mes'])]
+ax.bar(pd.to_datetime(mensual['mes']).dt.strftime('%Y-%m'), mensual['ventas'], color=colores)
+for i, v in enumerate(mensual['variacion_pct']):
+    if pd.notna(v):
+        ax.text(i, mensual['ventas'][i], f'{v:+.0f}%', ha='center', va='bottom', fontsize=8)
+ax.set_title('Ventas por mes y variación contra el mes anterior (diciembre en dorado)')
+ax.tick_params(axis='x', rotation=60); ax.spines[['top', 'right']].set_visible(False)
+plt.tight_layout(); plt.show()
+
+@@md
+**Qué deberías ver.** 24 filas (dos años). La primera tiene `mes_anterior` vacío (`NaN`/`NULL`): no hay fila anterior, y por eso tampoco hay variación. Los dos diciembres saltan con fuerza y los eneros caen.
+
+<details><summary><b>Pregunta para pensar:</b> aquí la ventana no tiene <code>PARTITION BY</code>. ¿Qué pasaría si calculas la variación mensual <b>por ciudad</b> y lo olvidas?</summary>
+
+El `LAG` compararía la fila con la anterior de toda la tabla, aunque fuera de otra ciudad: el primer mes de Cuenca se compararía con el último mes de Ambato. El resultado tendría números, no daría error, y estaría mal. Es uno de los errores silenciosos más comunes con ventanas: `PARTITION BY ciudad ORDER BY mes`.
+</details>
+
+@@md
+## 6 · Ventana 3: acumulados y medias móviles (el marco)
+
+**La idea.** Una ventana también puede **sumar o promediar** un tramo de filas alrededor de la actual. Ese tramo se llama **marco** y se escribe con `ROWS BETWEEN`:
+
+- `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` → desde el inicio hasta esta fila: un **acumulado**.
+- `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` → esta fila y las seis anteriores: una **media móvil de 7 días**.
+
+🔮 **Antes de ejecutar.** La línea de la media móvil, ¿será más suave o más quebrada que la de ventas diarias? ¿En cuánto terminará el acumulado respecto al total del mes?
+
+@@code
+diario = q("""
+WITH dia AS (
+    SELECT fecha::DATE AS dia, sum(total) AS ventas
+    FROM pedidos
+    WHERE fecha >= '2025-11-01' AND fecha < '2026-01-01'
+    GROUP BY 1
+)
+SELECT dia,
+       round(ventas, 2) AS ventas,
+       round(avg(ventas) OVER (ORDER BY dia ROWS BETWEEN 6 PRECEDING AND CURRENT ROW), 2) AS media_movil_7d,
+       round(sum(ventas) OVER (PARTITION BY date_trunc('month', dia)
+                               ORDER BY dia ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW), 2) AS acumulado_mes
+FROM dia ORDER BY dia
+""")
+fig, ax = plt.subplots(figsize=(11, 3.4))
+ax.plot(diario['dia'], diario['ventas'], color='#b9c2cc', label='ventas del día')
+ax.plot(diario['dia'], diario['media_movil_7d'], color='#0d8f8a', lw=2.5, label='media móvil 7 días')
+ax.legend(frameon=False); ax.spines[['top', 'right']].set_visible(False)
+ax.set_title('Noviembre y diciembre de 2025'); plt.tight_layout(); plt.show()
+diario.tail(5)
+
+@@md
+**Qué deberías ver.** La media móvil es mucho más suave: cada punto promedia siete días y el ruido diario se cancela. El `acumulado_mes` del 31 de diciembre es exactamente el total de diciembre; como la ventana tiene `PARTITION BY` mes, el acumulado **vuelve a cero** el 1 de diciembre.
+
+<details><summary><b>Pregunta para pensar:</b> los primeros seis días de noviembre, ¿la «media de 7 días» es de verdad de siete días?</summary>
+
+No. El 1 de noviembre solo existe una fila en el marco, el 2 hay dos, y así. El motor promedia lo que hay y no avisa. Si esa cifra va a un informe, o se empieza la serie siete días antes o se dejan vacíos los primeros seis valores.
+</details>
+
+@@md
+## 7 · Dos patrones de trabajo real
+
+### 7.1 La última compra de cada cliente (y deduplicar)
+
+`row_number()` ordenado de la fecha más reciente a la más antigua, y te quedas con el puesto 1. Es **el mismo patrón** que se usa para eliminar duplicados: «de cada grupo de filas repetidas, conserva una».
+
+@@code
+q("""
+WITH ordenado AS (
+    SELECT cliente_id, pedido_id, fecha, total,
+           row_number() OVER (PARTITION BY cliente_id ORDER BY fecha DESC) AS n
+    FROM pedidos
+)
+SELECT count(*) AS clientes, min(fecha) AS ultima_compra_mas_antigua, max(fecha) AS ultima_compra_mas_reciente
+FROM ordenado WHERE n = 1
+""")
+
+@@md
+### 7.2 ¿Cada cuánto vuelve un cliente?
+
+Para cada pedido, los días que pasaron desde el pedido anterior **del mismo cliente**: `LAG` con `PARTITION BY cliente_id`.
+
+🔮 **Antes de ejecutar.** ¿Qué porcentaje de las compras crees que ocurre a 7 días o menos de la compra anterior del mismo cliente?
+
+@@code
+q("""
+WITH con_anterior AS (
+    SELECT cliente_id, fecha,
+           lag(fecha) OVER (PARTITION BY cliente_id ORDER BY fecha) AS compra_anterior
+    FROM pedidos
+),
+dias AS (
+    SELECT date_diff('day', compra_anterior, fecha) AS dias_desde_anterior
+    FROM con_anterior
+    WHERE compra_anterior IS NOT NULL          -- the first purchase has no previous one
+)
+SELECT count(*)                                                    AS recompras,
+       round(median(dias_desde_anterior), 1)                       AS mediana_dias,
+       round(100.0 * avg((dias_desde_anterior <= 7)::INT), 1)      AS pct_en_7_dias_o_menos,
+       round(100.0 * avg((dias_desde_anterior > 30)::INT), 1)      AS pct_mas_de_30_dias
+FROM dias
+""")
+
+@@md
+**Qué deberías ver.** Las `recompras` son menos que el millón de pedidos: la diferencia son las **primeras compras**, que no tienen anterior (una por cliente con compras). Cuenta siempre las filas que salen y explica la diferencia: es el hábito que más errores evita en este curso.
+
+@@md
+## 8 · Optimizar es leer menos
+
+**La idea.** Un motor analítico tarda, sobre todo, por lo que tiene que **leer**. Hay tres formas de leer menos:
+
+1. **Menos columnas.** Un CSV se guarda fila por fila: para sumar una columna hay que pasar por todas. **Parquet** guarda columna por columna: se leen solo las que pide la consulta. Es un supermercado ordenado por pasillos frente a una bodega con todo revuelto.
+2. **Menos filas.** Parquet guarda el mínimo y el máximo de cada bloque: si tu filtro pide diciembre y un bloque solo tiene marzo, se salta completo.
+3. **Menos archivos.** Si los datos están **particionados** en carpetas (una por mes), el motor ni siquiera abre las carpetas que no necesita.
+
+Primero guardamos la misma tabla en los dos formatos.
+
+🔮 **Antes de ejecutar.** Son exactamente los mismos datos. ¿Cuál archivo pesará menos y, a ojo, cuántas veces menos?
+
+@@code
+con.execute("COPY pedidos TO 'pedidos.csv' (HEADER, DELIMITER ',')")
+con.execute("COPY pedidos TO 'pedidos.parquet' (FORMAT PARQUET)")
+mb = lambda f: os.path.getsize(f) / 1e6
+print(f"CSV:     {mb('pedidos.csv'):6.1f} MB")
+print(f"Parquet: {mb('pedidos.parquet'):6.1f} MB   ({mb('pedidos.csv') / mb('pedidos.parquet'):.1f} veces más pequeño)")
+
+@@md
+Ahora la **misma consulta** sobre cada archivo: ventas de diciembre de 2025 por canal. Medimos tres veces y nos quedamos con el tiempo del medio.
+
+🔮 **Antes de ejecutar.** ¿Cuál será más rápida y por cuánto: el doble, diez veces, cien veces?
+
+@@code
+def cronometro(sql, n=3):
+    """Run a query n times and return the median time in milliseconds."""
+    tiempos = []
+    for _ in range(n):
+        t0 = time.perf_counter(); con.execute(sql).fetchall(); tiempos.append(time.perf_counter() - t0)
+    return sorted(tiempos)[n // 2] * 1000
+
+consulta = """
+SELECT canal, round(sum(total), 2) AS ventas
+FROM {origen}
+WHERE fecha >= '2025-12-01' AND fecha < '2026-01-01'
+GROUP BY canal ORDER BY ventas DESC
+"""
+t_csv = cronometro(consulta.format(origen="read_csv('pedidos.csv')"))
+t_par = cronometro(consulta.format(origen="read_parquet('pedidos.parquet')"))
+print(f'CSV:     {t_csv:7.1f} ms')
+print(f'Parquet: {t_par:7.1f} ms   ({t_csv / t_par:.0f} veces más rápido)')
+q(consulta.format(origen="read_parquet('pedidos.parquet')"))
+
+@@md
+**Qué deberías ver.** El mismo resultado, con una diferencia grande de tiempo a favor de Parquet. Los milisegundos exactos cambian en cada máquina; lo que se mantiene es el orden de magnitud. La consulta usa 3 de las 7 columnas: en CSV hay que leer y convertir las 7 del millón de filas; en Parquet se leen 3, ya con su tipo, y se saltan los bloques que no son de diciembre.
+
+### El plan: qué hizo el motor
+
+`EXPLAIN` muestra el plan sin ejecutar la consulta. Se lee **de abajo hacia arriba**: abajo se leen los datos, arriba se entrega el resultado.
+
+@@code
+plan = con.sql("EXPLAIN " + consulta.format(origen="read_parquet('pedidos.parquet')")).fetchall()[0][1]
+print(plan)
+
+@@md
+**Qué buscar en el plan.** En la caja de abajo (la lectura del Parquet) aparecen dos pistas de que el motor leyó menos:
+
+- **Projections** (o *columnas*): solo `canal` y `total`, no las siete (la fecha se usa para filtrar y no viaja más arriba).
+- **Filters**: el filtro de fechas está **dentro** de la lectura, no en un paso posterior. A eso se le llama *empujar el filtro* (*filter pushdown*).
+
+### Particionar: ni siquiera abrir lo que no se necesita
+
+Guardamos la tabla en una carpeta por mes y repetimos la consulta filtrando por la columna de partición.
+
+@@code
+con.execute("""
+COPY (SELECT *, strftime(fecha, '%Y-%m') AS mes FROM pedidos)
+TO 'pedidos_por_mes' (FORMAT PARQUET, PARTITION_BY (mes), OVERWRITE_OR_IGNORE)
+""")
+carpetas = sorted(os.listdir('pedidos_por_mes'))
+print(len(carpetas), 'carpetas:', carpetas[:3], '...', carpetas[-1])
+
+consulta_part = """
+SELECT canal, round(sum(total), 2) AS ventas
+FROM read_parquet('pedidos_por_mes/*/*.parquet', hive_partitioning = true)
+WHERE mes = '2025-12'
+GROUP BY canal ORDER BY ventas DESC
+"""
+t_part = cronometro(consulta_part)
+print(f'\nCSV: {t_csv:.1f} ms  ·  Parquet: {t_par:.1f} ms  ·  Parquet particionado por mes: {t_part:.1f} ms')
+q(consulta_part)
+
+@@md
+**Qué deberías ver.** 24 carpetas (`mes=2024-01` … `mes=2025-12`) y el mismo resultado. Con el filtro `mes = '2025-12'` el motor abre **1 de 24 carpetas**. Con un millón de filas la ganancia frente al Parquet simple puede ser pequeña (o nula: abrir muchos archivos también cuesta); con miles de millones de filas es la diferencia entre segundos y horas. La Semana 2 vuelve sobre esto con Spark.
+
+<details><summary><b>Pregunta para pensar:</b> ¿y si particionas por <code>pedido_id</code>?</summary>
+
+Tendrías un millón de carpetas con un archivo diminuto cada una: el famoso problema de los **archivos pequeños**. Se particiona por columnas con pocos valores distintos que aparecen en los filtros (fecha, país, región), no por identificadores.
+</details>
+
+@@md
+## 9 · Comprueba lo que aprendiste
+
+Responde **leyendo los resultados de arriba**, sin ejecutar nada nuevo.
+
+1. En la sección 2, el resultado tiene 6 filas y en la sección 4 tiene 18. ¿Qué parte de cada consulta decide ese número?
+2. En la sección 5, ¿por qué la primera fila no tiene variación? ¿Es un error?
+3. En la sección 7.2, ¿cuántas primeras compras hubo? (Pista: un millón menos las recompras.)
+4. En la sección 8, ¿qué dos palabras del plan te dicen que el motor leyó menos de lo que hay en el archivo?
+5. Un compañero dice: «las ventanas son un `GROUP BY` más lento». ¿Qué le respondes?
+
+<details><summary><b>Ver respuestas</b></summary>
+
+1. En la 2, el `GROUP BY ciudad` (6 ciudades). En la 4, el filtro `puesto <= 3` sobre una ventana con `PARTITION BY ciudad` (3 × 6).
+2. No es un error: enero de 2024 no tiene mes anterior en los datos, así que `LAG` devuelve `NULL`.
+3. Tantas como clientes con al menos una compra: 1 000 000 menos el valor de `recompras`.
+4. *Projections* (solo algunas columnas) y *Filters* (el filtro aplicado en la lectura).
+5. Que responden preguntas distintas: el `GROUP BY` devuelve una fila por grupo; la ventana conserva todas las filas y les añade un cálculo sobre sus vecinas (puesto, valor anterior, acumulado).
+</details>
+
+### Experimento 1 (opcional)
+
+En la sección 4 cambia `row_number()` por `rank()` y `ventas` por `count(*)` (unidades de pedido en lugar de dinero). ¿Cambia el podio? ¿Aparecen empates?
+
+### Experimento 2 (opcional)
+
+En la sección 8 cambia la consulta por `SELECT * FROM … WHERE fecha >= '2025-12-01'`. Ahora pides **todas** las columnas. Predice qué pasa con la ventaja de Parquet y compruébalo.
+
+## 🛟 Si algo falla
+
+- **`Catalog Error: Table … does not exist`**: no se ejecutó la celda de Configuración. Ejecútala y vuelve.
+- **Se reinició el entorno**: *Entorno de ejecución → Ejecutar todo*.
+- **Los tiempos no coinciden con los de la clase**: es normal, dependen de la máquina. Compara proporciones, no milisegundos.
+- **`IO Error` al escribir archivos**: borra la carpeta `pedidos_por_mes` desde el panel de archivos y ejecuta la celda otra vez.

@@ -1,0 +1,228 @@
+<p class="author">Autor: Andrés Ordóñez-Bolaños</p>
+<p class="kicker">Ingeniería y Arquitectura de Datos Modernas · Semana 2</p>
+<h1>¿Aguantaría cien veces más datos?</h1>
+<p class="lead">Entregable práctico de la Semana 2: el pipeline de su proyecto en Spark, un lago por capas y un modelo estrella para las preguntas del negocio</p>
+<table class="meta">
+<tr><td class="k">Valor</td><td>70 puntos · componente práctico de la semana</td><td class="k">Se entrega</td><td>Un informe en PDF y el enlace al Colab ejecutado</td></tr>
+<tr><td class="k">Modalidad</td><td>Grupal, sobre el proyecto de titulación</td><td class="k">Dónde</td><td>Directamente en la tarea de la Semana 2 en Canvas</td></tr>
+<tr><td class="k">Cierre</td><td>El indicado en la tarea de Canvas</td><td class="k">Retroalimentación</td><td>Por escrito en Canvas, junto con la nota</td></tr>
+</table>
+
+<h2>Introducción</h2>
+<p>La semana pasada su grupo construyó el camino de un número: definió qué se cuenta, escribió consultas que un <code>GROUP BY</code> no resuelve, midió una mejora y armó un pipeline que cuadra sus filas, se puede repetir y se detiene cuando la fuente cambia. Todo eso ocurrió en una sola máquina.</p>
+<p>En clase vimos qué pasa cuando eso deja de alcanzar. Con tres millones de pedidos, cuatro transformaciones de Spark tardaron 96 ms y una sola acción 1 666 ms: el trabajo ocurre cuando se pide el resultado. El mismo <code>groupBy</code> tardó 175 ms con 8 particiones de <em>shuffle</em> y 6 092 ms con 2 000. Y en el lago, una escritura que se cayó a la mitad dejó a la vista la mitad de diciembre en una carpeta de Parquet, mientras que la tabla Delta no cambió.</p>
+<p>Esta entrega lleva su pipeline a ese terreno. La pregunta del curso, <strong>¿confiarían en ese número?</strong>, tiene ahora dos partes nuevas: ¿seguiría saliendo igual si los datos crecieran cien veces?, y ¿dónde y cómo deben vivir esos datos para que muchas personas puedan usarlos sin estropearlo?</p>
+
+<h2>La entrega en una mirada</h2>
+<div class="cards">
+<div><b>PARTE 1</b><span>Punto de partida</span>6 pts</div>
+<div><b>PARTE 2</b><span>El pipeline en Spark</span>16 pts</div>
+<div><b>PARTE 3</b><span>Crecer cien veces</span>12 pts</div>
+<div><b>PARTE 4</b><span>El lago por capas</span>14 pts</div>
+<div><b>PARTE 5</b><span>El modelo estrella</span>12 pts</div>
+<div><b>PARTE 6</b><span>Veredicto</span>4 pts</div>
+<div><b>BITÁCORA</b><span>Predicciones</span>6 pts</div>
+</div>
+
+<h2>Objetivo y alcance</h2>
+<p>Al terminar, cada integrante del grupo podrá:</p>
+<ol>
+<li>Reescribir un pipeline en PySpark y distinguir, en su propio código, las transformaciones de las acciones.</li>
+<li>Leer el plan físico de una consulta y señalar dónde se filtra, dónde hay <em>shuffle</em> y qué tipo de unión se usa.</li>
+<li>Diseñar un experimento de escala que cambie una sola cosa y leer el resultado con su tamaño real.</li>
+<li>Organizar los datos del proyecto en bronce, plata y oro, con una tabla Delta que soporte cargas repetibles y versiones.</li>
+<li>Diseñar un modelo estrella a partir de la granularidad y justificar qué preguntas responde y cuáles no.</li>
+</ol>
+<p>Cubre la Unidad 2 del sílabo, <em>Procesamiento distribuido y arquitecturas analíticas</em>: procesamiento distribuido con Apache Spark y arquitecturas modernas de almacenamiento analítico. Ejercita además el pensamiento crítico: comparar alternativas y medir antes de decidir.</p>
+<div class="box gray"><div class="lbl">Lo que no se pide</div><p>No se entrena ningún modelo ni se usa un clúster en la nube. Todo cabe en un Colab gratuito, con PySpark en modo local, DuckDB y la librería <code>deltalake</code>, como los notebooks NB03 y NB04.</p></div>
+
+<h2>Las cinco ideas de la semana que van a usar</h2>
+<table>
+<tr><th>Idea</th><th>Qué significa</th><th>Dónde la usan</th></tr>
+<tr><td class="k">1. Dividir y repartir</td><td>Un driver arma el plan; los ejecutores procesan particiones en paralelo.</td><td>Partes 2 y 3</td></tr>
+<tr><td class="k">2. Spark es perezoso</td><td>Una transformación describe el trabajo; una acción lo ejecuta.</td><td>Parte 2</td></tr>
+<tr><td class="k">3. Mover datos es lo caro</td><td>Agrupar, unir y ordenar barajan filas entre particiones (<code>Exchange</code> en el plan).</td><td>Partes 2 y 3</td></tr>
+<tr><td class="k">4. Un lakehouse es un lago con registro</td><td>Un formato de tabla añade transacciones, versiones y esquema vigilado a los archivos.</td><td>Parte 4</td></tr>
+<tr><td class="k">5. Se modela para la pregunta</td><td>Capas, hechos y dimensiones; la granularidad decide qué se puede preguntar.</td><td>Partes 4 y 5</td></tr>
+</table>
+
+<h2>Los datos</h2>
+<p>Se trabaja con los mismos datos del proyecto de titulación y con <strong>el mismo número</strong> definido en la Parte 1 de la Semana 1. Si su proyecto usa imágenes, texto, audio o series de tiempo, la tabla de trabajo sigue siendo la de la semana pasada (por ejemplo, el inventario de archivos).</p>
+<p><strong>Para crecer cien veces</strong> (Parte 3) casi ningún grupo tiene datos reales de ese tamaño. Se aceptan dos caminos; elijan uno y declárenlo en el informe:</p>
+<table>
+<tr><th>Camino</th><th>Cómo</th><th>Qué hay que declarar</th></tr>
+<tr><td class="k">Replicar</td><td>Copiar la tabla 10 y 100 veces, dando a cada copia claves nuevas (por ejemplo, <code>pedido_id + k * 10**9</code>) y, si aplica, desplazando las fechas.</td><td>Que las distribuciones son las mismas que las originales: el experimento mide el costo de procesar, no hallazgos nuevos.</td></tr>
+<tr><td class="k">Generar</td><td>Producir datos sintéticos con la misma estructura, como en la Configuración del NB03.</td><td>Cómo se generaron y en qué se parecen y no a los reales.</td></tr>
+</table>
+<p>Si la versión ×100 no cabe en Colab, usen tres tamaños separados por un factor de 10 que sí quepan (por ejemplo ×1, ×10 y ×30) y díganlo. Si sus datos originales pasan de un millón de filas, pueden ir hacia abajo: una muestra del 1&nbsp;%, del 10&nbsp;% y el total.</p>
+<div class="box"><div class="lbl">Tres reglas</div>
+<p><strong>1. El número no cambia de definición.</strong> Es el mismo de la Semana 1, calculado igual en DuckDB y en Spark.<br>
+<strong>2. Cada capa sale de la anterior.</strong> Bronce no se borra; plata se construye desde bronce, oro desde plata.<br>
+<strong>3. Se cambia una sola cosa a la vez.</strong> En cada experimento, una perilla; todo lo demás, fijo.</p></div>
+
+<h2>Qué se entrega</h2>
+<p>Dos cosas, en la <strong>misma tarea de Canvas</strong>:</p>
+<ol>
+<li><strong>El informe en PDF</strong>, de máximo 6 páginas sin contar portada ni anexos, con el nombre <code>S2_Grupo&lt;número&gt;_informe.pdf</code>.</li>
+<li><strong>El enlace al Colab</strong> ejecutado, con todas las salidas visibles. Va en el comentario de la entrega y en la portada del informe.</li>
+</ol>
+<p>Tres pasos antes de subir:</p>
+<ol>
+<li><strong>Ejecutar y guardar.</strong> <em>Entorno de ejecución → Ejecutar todo</em>. Debe terminar sin errores. Guarden.</li>
+<li><strong>Compartir.</strong> <em>Cualquier persona con el vínculo → Lector</em>. Pruébenlo en una ventana de incógnito.</li>
+<li><strong>Subir</strong> el PDF y pegar el enlace.</li>
+</ol>
+<div class="box gray"><div class="lbl">Después de entregar</div><p>No editen el Colab entregado. Para seguir trabajando, usen <em>Archivo → Guardar una copia en Drive</em>.</p></div>
+<p>El código se revisa en el Colab. En el PDF van solo tablas, gráficos, fragmentos cortos del plan y el diagrama del modelo. <strong>Todas las cifras del informe deben salir de una salida del Colab.</strong></p>
+
+<h2>Estructura del informe</h2>
+<table>
+<tr><th>Sección</th><th>Páginas</th><th>Qué no puede faltar</th></tr>
+<tr><td class="k">Portada</td><td>No cuenta</td><td>Grupo, integrantes, proyecto de titulación, enlace al Colab.</td></tr>
+<tr><td class="k">1. Punto de partida</td><td>½</td><td>El número y su definición; qué se corrigió de la Semana 1.</td></tr>
+<tr><td class="k">2. El pipeline en Spark</td><td>1½</td><td>Mismo número en DuckDB y Spark; transformaciones y acciones; plan comentado.</td></tr>
+<tr><td class="k">3. Crecer cien veces</td><td>1</td><td>Diseño del experimento, tabla y gráfico de tiempos, lectura.</td></tr>
+<tr><td class="k">4. El lago por capas</td><td>1½</td><td>Capas con filas y tamaño; decisiones de formato y partición; MERGE, versión anterior y esquema.</td></tr>
+<tr><td class="k">5. El modelo estrella</td><td>1</td><td>Granularidad, diagrama, cuadre de filas, tres consultas y una que no se puede responder.</td></tr>
+<tr><td class="k">6. Veredicto</td><td>½</td><td>Qué se rompería primero al crecer, con evidencia.</td></tr>
+<tr><td class="k">Anexos</td><td>No cuentan</td><td>Bitácora y uso de IA.</td></tr>
+</table>
+
+<div class="parte brk"><span class="tag">PARTE 1</span><span class="t">Punto de partida</span><span class="pts">6 pts</span></div>
+<p class="intro">Antes de escalar algo, hay que saber que funciona.</p>
+<ol>
+<li>Recuerden en dos líneas el número de su proyecto y su definición exacta. Si la retroalimentación de la Semana 1 la objetó, escriban la versión corregida.</li>
+<li>Presenten una tabla corta con <strong>lo que corrigieron</strong> del pipeline de la Semana 1 por la retroalimentación recibida: comentario, qué hicieron, dónde está en el Colab. Si no hubo nada que corregir, indiquen una mejora propia.</li>
+<li>Muestren el valor del número calculado con el pipeline corregido. Esa es la cifra de referencia para toda la entrega.</li>
+</ol>
+<div class="box gray"><div class="lbl">Para la entrega final</div><p>Esta tabla es el primer borrador de la matriz de cambios que les pedirá la entrega final. Hacerla bien ahora les ahorra trabajo después.</p></div>
+
+<div class="parte"><span class="tag">PARTE 2</span><span class="t">El pipeline en Spark</span><span class="pts">16 pts</span></div>
+<p class="intro">Como en el NB03: el mismo trabajo en otro motor, y después lo que pasa por debajo.</p>
+<h3>2a · Reescribir y comprobar (6 pts)</h3>
+<ol>
+<li>Reescriban en PySpark la transformación de su pipeline (de crudo a limpio) y el cálculo de su número. Pueden usar la API de DataFrame, Spark SQL o ambos.</li>
+<li>Demuestren que <strong>el número es idéntico</strong> al calculado en DuckDB en la Parte 1, y que la tabla limpia tiene las mismas filas. Si hay diferencias, encuéntrenlas y explíquenlas (redondeos, tipos de fecha, nulos tratados distinto).</li>
+</ol>
+<h3>2b · Transformaciones y acciones (4 pts)</h3>
+<ol>
+<li>En su código, marquen con un comentario cada línea que sea una <strong>acción</strong>. Cuéntenlas.</li>
+<li>Cronometren la construcción de las transformaciones y la acción final por separado, como en la sección 2 del NB03, y lean la diferencia.</li>
+<li>Si alguna acción se repite sobre el mismo resultado intermedio, usen <code>cache()</code> y midan el efecto. Si no hay ninguna que se repita, díganlo y expliquen por qué entonces no conviene usarlo.</li>
+</ol>
+<h3>2c · Leer el plan (6 pts)</h3>
+<ol>
+<li>Muestren el plan físico (<code>explain()</code>) de la consulta que calcula su número, recortado a lo esencial.</li>
+<li>Señalen en el plan: dónde se aplican los filtros, cuántos <code>Exchange</code> hay y a qué operación corresponde cada uno, y qué tipo de unión usó Spark (<code>BroadcastHashJoin</code> o <code>SortMergeJoin</code>) y por qué.</li>
+<li>Revisen la distribución de la clave por la que agrupan o unen (un <code>groupBy().count()</code> ordenado). ¿Hay sesgo? Presenten el valor más frecuente y su proporción.</li>
+</ol>
+<div class="box"><div class="lbl">Un detalle que suele fallar</div><p>Comparar un número calculado en DuckDB con otro calculado en Spark sobre datos distintos: uno con los repetidos ya quitados y otro no, o fechas leídas como texto en un motor y como fecha en el otro. Antes de comparar números, comparen filas.</p></div>
+
+<div class="parte"><span class="tag">PARTE 3</span><span class="t">Crecer cien veces</span><span class="pts">12 pts</span></div>
+<p class="intro">Una afirmación sobre escala se demuestra con mediciones a varios tamaños.</p>
+<ol>
+<li>Preparen tres tamaños de sus datos separados por un factor de 10 (×1, ×10, ×100, o lo que quepa; ver «Los datos»). Escriban cuántas filas y cuántos MB tiene cada uno.</li>
+<li>Elijan <strong>una sola perilla</strong> para el experimento:
+<ul>
+<li>el número de particiones de <em>shuffle</em> (<code>spark.sql.shuffle.partitions</code>), o</li>
+<li>el formato de entrada (CSV frente a Parquet), o</li>
+<li>el número de hilos de Spark (<code>local[1]</code>, <code>local[2]</code>…).</li>
+</ul></li>
+<li>Para cada tamaño, midan el cálculo de su número con al menos dos valores de la perilla. Usen la mediana de tres corridas. Presenten una tabla y un gráfico.</li>
+<li>Respondan en un párrafo: ¿el tiempo crece en proporción a los datos, más rápido o más lento? ¿El mejor valor de la perilla es el mismo en los tres tamaños? ¿Qué esperarían al pasar a ×1 000?</li>
+</ol>
+<div class="box"><div class="lbl">Un detalle que suele fallar</div><p>Medir la primera corrida, que incluye arrancar Spark, o medir sin una acción (que siempre da casi cero). Y desactivar la ejecución adaptativa sin decirlo: si la apagan para ver el efecto de la perilla, como en el NB03, declárenlo.</p></div>
+<div class="box gray"><div class="lbl">Para pensar</div><p>Colab es una sola máquina con dos núcleos. Lo que miden aquí no es la ganancia de un clúster, sino el costo de cada decisión. Si los tiempos casi no cambian entre tamaños, puede que sus datos sean todavía pequeños para Spark. Ese también es un resultado: díganlo y digan a partir de qué tamaño creen que sí haría falta.</p></div>
+
+<div class="parte"><span class="tag">PARTE 4</span><span class="t">El lago por capas</span><span class="pts">14 pts</span></div>
+<p class="intro">Como en el NB04: bronce, plata y oro, con un accidente provocado.</p>
+<h3>4a · Las tres capas (6 pts)</h3>
+<ol>
+<li>Organicen los datos en <code>lago/bronce</code>, <code>lago/plata</code> y <code>lago/oro</code>. Bronce en Parquet tal como llegó; plata como <strong>tabla Delta</strong> limpia.</li>
+<li>Presenten una tabla con filas y tamaño de cada capa, y la diferencia de filas entre bronce y plata explicada con el cuadre de la Semana 1.</li>
+<li>Justifiquen la <strong>columna de partición</strong> elegida (o la decisión de no particionar) y nombren una alternativa descartada y por qué.</li>
+</ol>
+<h3>4b · Lo que añade el formato de tabla (8 pts)</h3>
+<ol>
+<li><strong>Carga repetible:</strong> carguen un lote nuevo o tardío en plata con <code>MERGE</code> por la clave de la Semana 1. Muestren insertadas y actualizadas.</li>
+<li><strong>Versiones:</strong> muestren el historial de la tabla y el valor de su número en la versión anterior y en la actual.</li>
+<li><strong>Esquema vigilado:</strong> intenten escribir un lote con una columna de más o de menos. Muestren el rechazo y expliquen qué harían en su proyecto: evolucionar el esquema o detener el pipeline.</li>
+</ol>
+<p class="small">Pueden usar la librería <code>deltalake</code> (como en el NB04) o Spark con Delta Lake. Si eligen Spark, indiquen las versiones que usaron.</p>
+<div class="box"><div class="lbl">Un detalle que suele fallar</div><p>Leer una tabla Delta como si fuera una carpeta de Parquet (<code>read_parquet('lago/plata/*/*.parquet')</code>). Esa lectura ignora el registro: cuenta archivos retirados y versiones viejas. Una tabla Delta se lee siempre a través de su registro.</p></div>
+
+<div class="parte"><span class="tag">PARTE 5</span><span class="t">El modelo estrella</span><span class="pts">12 pts</span></div>
+<p class="intro">La capa oro: los datos organizados para las preguntas de su proyecto.</p>
+<ol>
+<li><strong>Granularidad:</strong> completen «Una fila de la tabla de hechos es…» y justifiquen por qué esa y no una más resumida.</li>
+<li><strong>Diagrama:</strong> la tabla de hechos con sus medidas y claves, y al menos dos dimensiones con sus atributos principales. Puede ser hecho a mano o en cualquier herramienta.</li>
+<li><strong>Cuadre:</strong> demuestren que la tabla de hechos tiene las mismas filas que plata. Si no, expliquen la diferencia.</li>
+<li><strong>Tres preguntas</strong> de su proyecto respondidas con hechos y dimensiones, cada una con su resultado y una lectura de dos líneas. Una de ellas debe recalcular su número desde el modelo y dar <strong>el mismo valor</strong>.</li>
+<li><strong>Una pregunta que su modelo no puede responder</strong> y qué tendrían que cambiar para que pudiera.</li>
+<li>Elijan un atributo de una dimensión que pueda cambiar con el tiempo (la ciudad de un cliente, el servicio de un paciente, la categoría de un producto) y digan si lo tratarían como tipo 1 o tipo 2, y por qué.</li>
+</ol>
+<div class="box"><div class="lbl">Un detalle que suele fallar</div><p>Una dimensión con claves repetidas: al unir, cada fila de hechos se multiplica y el número crece sin ningún error. Comprueben que la clave de cada dimensión es única antes de unir.</p></div>
+<div class="box gray"><div class="lbl">Si su proyecto no es tabular</div><p>El modelo se construye sobre el inventario o los metadatos: por ejemplo, hechos «una fila por imagen etiquetada» con dimensiones de fuente, clase y fecha de captura. Lo que importa es que la granularidad esté clara y que el modelo responda preguntas reales del proyecto.</p></div>
+
+<div class="parte"><span class="tag">PARTE 6</span><span class="t">Veredicto</span><span class="pts">4 pts</span></div>
+<p>En media página: <strong>¿aguantaría su número cien veces más datos?</strong> Digan qué se rompería primero (el tiempo, la memoria, el costo, la organización de los archivos, la calidad) y sosténganlo con tres cifras de esta entrega: una del experimento de escala, una del plan y una del lago o del modelo. Cierren con la decisión de arquitectura que tomarían si mañana el volumen creciera de verdad.</p>
+
+<h2>Bitácora de predicciones (6 pts)</h2>
+<p>Igual que la semana pasada: antes de cada ejecución importante, una celda de texto con lo que esperan (un número o un rango) y por qué; después, qué salió y qué explica la diferencia. Mínimo <strong>cuatro entradas</strong>, y al menos dos sobre algo nuevo de esta semana: cuánto tarda una acción, cuántos <code>Exchange</code> tendrá un plan, cómo crece el tiempo con el tamaño, cuántas filas actualizará el <code>MERGE</code>.</p>
+<table class="keep">
+<tr><th>Qué íbamos a ejecutar</th><th>Antes de ejecutar: qué esperábamos y por qué</th><th>Después de ejecutar: qué salió y qué lo explica</th></tr>
+<tr><td>Ejemplo: el cálculo del número con datos ×10</td><td>«Unas 10 veces más tiempo: hay 10 veces más filas.»</td><td>«Solo 3,4 veces. Con ×1 la mayor parte del tiempo era arrancar las tareas, no procesar.»</td></tr>
+</table>
+<div class="box"><div class="lbl">Escríbanla ustedes</div><p>Una predicción redactada por una IA, o escrita después de una primera ejecución, no cuenta. Acertar no da puntos; explicar bien por qué fallaron, sí.</p></div>
+
+<h2>Uso de inteligencia artificial</h2>
+<p>Pueden usar asistentes de IA para escribir o depurar PySpark, SQL y Python. Se pide un anexo de media página con: la herramienta, para qué parte la usaron y <strong>una sugerencia que rechazaron o corrigieron</strong>, y por qué. Un código o un texto que nadie del grupo pueda explicar no se califica.</p>
+
+<h2>Antes de entregar</h2>
+<ul>
+<li>El Colab se ejecuta completo, sin errores, y el enlace abre en incógnito.</li>
+<li>La portada tiene el enlace y los nombres de todos los integrantes.</li>
+<li>El número da lo mismo en DuckDB, en Spark y desde el modelo estrella.</li>
+<li>Las acciones del código están marcadas y el plan está comentado (filtros, <code>Exchange</code>, tipo de unión).</li>
+<li>El experimento de escala cambia una sola perilla y tiene tabla y gráfico.</li>
+<li>Bronce, plata y oro existen; plata es una tabla Delta con <code>MERGE</code>, una versión anterior consultada y un esquema rechazado.</li>
+<li>La tabla de hechos cuadra con plata y hay una pregunta que el modelo no puede responder.</li>
+<li>Cada cifra del informe aparece en una salida del Colab.</li>
+<li>La bitácora tiene al menos cuatro entradas escritas antes de ejecutar, y está el anexo de IA.</li>
+</ul>
+
+<h2>Ruta de trabajo sugerida</h2>
+<table class="keep">
+<tr><th>Momento</th><th>Qué hacer</th></tr>
+<tr><td class="k">Sábado, después de clase</td><td>Parte 1: corregir la Semana 1 y fijar el número de referencia. Abrir un Colab nuevo a partir del NB03.</td></tr>
+<tr><td class="k">Domingo</td><td>Parte 2: el pipeline en Spark y el plan. Primeras entradas de la bitácora.</td></tr>
+<tr><td class="k">Lunes</td><td>Parte 3 (experimento) y Parte 4 (capas y Delta), a partir del NB04.</td></tr>
+<tr><td class="k">Martes</td><td>Parte 5 y veredicto. Ejecutar todo desde cero, revisar la lista y entregar.</td></tr>
+</table>
+
+<h2>Rúbrica</h2>
+<p class="small">De los 70 puntos, 34 dependen de lecturas y decisiones que solo el grupo puede hacer sobre sus propios datos: las correcciones, la lectura del plan, el diseño y la lectura del experimento, las decisiones de partición y esquema, la granularidad y los límites del modelo, el veredicto y la bitácora.</p>
+<table class="rub">
+<tr><th>Criterio</th><th>Pts</th><th>Excelente</th><th>Aceptable</th><th>Insuficiente</th></tr>
+<tr><td class="k">1 · Punto de partida</td><td class="p">6</td><td><span class="lv">5–6</span>Número y definición claros; correcciones de la Semana 1 en tabla con su evidencia; valor de referencia.</td><td><span class="lv">3–4</span>Número claro; correcciones mencionadas sin evidencia.</td><td><span class="lv">0–2</span>Sin número de referencia o sin atender la retroalimentación.</td></tr>
+<tr><td class="k">2a · Reescribir y comprobar</td><td class="p">6</td><td><span class="lv">6</span>Pipeline en Spark; mismo número y mismas filas que en DuckDB, o diferencia encontrada y explicada.</td><td><span class="lv">3–5</span>Pipeline en Spark; la comparación es parcial.</td><td><span class="lv">0–2</span>Sin comparación o números que no coinciden sin explicar.</td></tr>
+<tr><td class="k">2b · Transformaciones y acciones</td><td class="p">4</td><td><span class="lv">4</span>Acciones marcadas y contadas; tiempos separados con su lectura; decisión sobre <code>cache()</code> razonada.</td><td><span class="lv">2–3</span>Acciones marcadas; tiempos sin lectura.</td><td><span class="lv">0–1</span>No se distinguen.</td></tr>
+<tr><td class="k">2c · Leer el plan</td><td class="p">6</td><td><span class="lv">5–6</span>Filtros, cada <code>Exchange</code> y tipo de unión identificados y explicados; sesgo revisado con cifras.</td><td><span class="lv">3–4</span>Plan presente, lectura incompleta.</td><td><span class="lv">0–2</span>Plan pegado sin lectura.</td></tr>
+<tr><td class="k">3 · Crecer cien veces</td><td class="p">12</td><td><span class="lv">10–12</span>Tres tamaños declarados; una perilla; mediana de tres corridas; tabla y gráfico; lectura de la tendencia y extrapolación prudente.</td><td><span class="lv">6–9</span>Mediciones correctas, lectura superficial o dos perillas cambiadas.</td><td><span class="lv">0–5</span>Un solo tamaño, mediciones sin acción o sin lectura.</td></tr>
+<tr><td class="k">4a · Las tres capas</td><td class="p">6</td><td><span class="lv">6</span>Tres capas con filas y tamaño; diferencia explicada; partición justificada con una alternativa descartada.</td><td><span class="lv">3–5</span>Capas presentes; justificación débil.</td><td><span class="lv">0–2</span>Capas incompletas o plata sobreescribe bronce.</td></tr>
+<tr><td class="k">4b · Formato de tabla</td><td class="p">8</td><td><span class="lv">7–8</span><code>MERGE</code> con insertadas y actualizadas; número en dos versiones; esquema rechazado y decisión razonada.</td><td><span class="lv">4–6</span>Dos de las tres pruebas.</td><td><span class="lv">0–3</span>Plata no es una tabla Delta o se lee como carpeta.</td></tr>
+<tr><td class="k">5 · Modelo estrella</td><td class="p">12</td><td><span class="lv">10–12</span>Granularidad justificada; diagrama; cuadre; tres preguntas reales con el número recalculado igual; límite del modelo y tipo de cambio razonados.</td><td><span class="lv">6–9</span>Modelo correcto; faltan el cuadre, el límite o el tipo de cambio.</td><td><span class="lv">0–5</span>Sin granularidad clara o una sola tabla sin dimensiones.</td></tr>
+<tr><td class="k">6 · Veredicto</td><td class="p">4</td><td><span class="lv">4</span>Qué se rompe primero, con tres cifras de la entrega y una decisión de arquitectura.</td><td><span class="lv">2–3</span>Postura clara, evidencia parcial.</td><td><span class="lv">0–1</span>Opinión sin cifras.</td></tr>
+<tr><td class="k">Bitácora</td><td class="p">6</td><td><span class="lv">5–6</span>Cuatro o más predicciones previas, dos sobre temas de la semana, con la diferencia explicada.</td><td><span class="lv">3–4</span>Cuatro entradas, explicaciones superficiales.</td><td><span class="lv">0–2</span>Menos de cuatro o escritas después de ejecutar.</td></tr>
+</table>
+
+<h2>Conclusión</h2>
+<p>Esta entrega no busca el clúster más grande ni el modelo más elegante, sino que puedan decir con cifras qué le pasa a su número cuando los datos crecen, dónde vive cada versión de él y qué preguntas admite. La próxima semana la pregunta cambia de escala otra vez: ya no cuánto aguanta el número, sino quién responde por él.</p>
+
+<h2>Bibliografía</h2>
+<div class="bib">
+<p>Apache Software Foundation. (s. f.). <em>Spark SQL, DataFrames and Datasets guide</em>. Recuperado el 1 de diciembre de 2026, de https://spark.apache.org/docs/latest/sql-programming-guide.html</p>
+<p>Armbrust, M., Ghodsi, A., Xin, R., &amp; Zaharia, M. (2021). Lakehouse: A new generation of open platforms that unify data warehousing and advanced analytics. <em>11th Conference on Innovative Data Systems Research (CIDR '21)</em>.</p>
+<p>Damji, J. S., Wenig, B., Das, T., &amp; Lee, D. (2020). <em>Learning Spark: Lightning-fast data analytics</em> (2.ª ed.). O'Reilly Media.</p>
+<p>Kimball, R., &amp; Ross, M. (2013). <em>The data warehouse toolkit: The definitive guide to dimensional modeling</em> (3.ª ed.). Wiley.</p>
+</div>

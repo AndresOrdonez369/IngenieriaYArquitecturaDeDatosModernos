@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Semana 2 · Procesamiento distribuido y arquitecturas analíticas</title>
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/config.js"></script>
+</head>
+<body>
+<nav class="topbar"><div class="wrap">
+  <a class="brand" href="../">Datos <span>Modernos</span></a>
+  <a class="tab" href="../">Curso</a>
+  <a class="tab" href="../semana1/">Semana 1</a>
+  <a class="tab on" href="./">Semana 2</a>
+  <a class="tab" href="../semana3/">Semana 3</a>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <p class="kicker">UIDE · Ingeniería y Arquitectura de Datos Modernas · Semana 2</p>
+  <h1>¿Aguantaría <em>cien veces</em> más datos?</h1>
+  <p class="lead">Cuando los datos no caben en una máquina, se reparte el trabajo; cuando no caben en una tabla, se diseña dónde viven. La semana tiene dos temas: <b>procesar repartido</b> con Apache Spark y <b>guardar ordenado</b> en un lago por capas.</p>
+  <ul class="facts">
+    <li><b>Docente</b> · Andrés Ordóñez-Bolaños</li>
+    <li><b>Sesión</b> · sábado 12 de diciembre de 2026 · 08:00–11:30 · Teams</li>
+  </ul>
+</div></header>
+
+<section><div class="wrap">
+  <p class="kicker">La semana en cuatro pasos</p>
+  <h2>Haz esto, en este orden</h2>
+  <div class="grid g4">
+    <div class="card t-bronze"><span class="step-n">1</span><h3>Pre-quiz</h3><p>Al empezar la clase. No es nota: es tu punto de partida.</p><div class="btns"><a class="btn teal" href="quiz/?pre">Empezar</a></div></div>
+    <div class="card t-bronze"><span class="step-n">2</span><h3>Proyectos en clase</h3><p>Dos notebooks: Spark por dentro y el lago por capas.</p><div class="btns"><a class="btn alt" href="#proyectos">Ver los notebooks</a></div></div>
+    <div class="card t-bronze"><span class="step-n">3</span><h3>Repasa</h3><p>Las slides de la clase y la guía de estudio.</p><div class="btns"><a class="btn alt" href="slides/">Slides</a><a class="btn alt" href="guia/">Guía</a></div></div>
+    <div class="card t-bronze"><span class="step-n">4</span><h3>Quiz final</h3><p>Las cinco ideas clave vuelven: mide tu avance.</p><div class="btns"><a class="btn teal" href="quiz/?final">Empezar</a></div></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <p class="kicker">Recorderis</p>
+  <h2>De dónde venimos</h2>
+  <div class="note"><p>La semana pasada construimos el camino de un número en una sola máquina: consultas con CTE y ventanas, la regla de <b>leer menos</b>, y un pipeline que cuenta sus filas, se puede repetir sin duplicar y se detiene cuando la fuente cambia. Si quieres repasar: <a href="../semana1/guia/">guía de la Semana 1</a> y <a href="../semana1/#proyectos">sus notebooks</a>. Esta semana ese mismo camino tiene que aguantar cuando los datos crecen.</p></div>
+</div></section>
+
+<section><div class="wrap">
+  <p class="kicker">Las dos preguntas de la semana</p>
+  <div class="grid g2">
+    <div class="card t-teal">
+      <span class="tag">Tema 1 · Procesamiento distribuido con Apache Spark</span>
+      <h3>¿Cómo se reparte un trabajo que no cabe en una máquina?</h3>
+      <p>Un supervisor que planifica y muchas manos que trabajan sobre trozos de los datos. Spark anota todo lo que le pides y no hace nada hasta que le exiges un resultado; y lo que más le cuesta es mover filas de un trozo a otro.</p>
+    </div>
+    <div class="card t-gold">
+      <span class="tag gold">Tema 2 · Arquitecturas de almacenamiento analítico</span>
+      <h3>¿Qué le falta a una carpeta de archivos para ser una tabla?</h3>
+      <p>Lago, almacén y lakehouse; las capas bronce, plata y oro; y el modelo estrella, que organiza los datos según las preguntas que se les van a hacer.</p>
+    </div>
+  </div>
+  <h3 style="margin-top:34px">Las cinco ideas clave</h3>
+  <div class="scroll-x"><table>
+    <tr><th>#</th><th>Idea</th><th>En una frase</th></tr>
+    <tr><td>1</td><td><b>Dividir y repartir</b></td><td>Un driver arma el plan; los ejecutores procesan particiones en paralelo.</td></tr>
+    <tr><td>2</td><td><b>Spark es perezoso</b></td><td>Una transformación describe el trabajo; una acción lo ejecuta. Por eso el motor puede reordenarlo.</td></tr>
+    <tr><td>3</td><td><b>Mover datos es lo caro</b></td><td>Agrupar, unir y ordenar obligan a barajar filas entre particiones (<em>shuffle</em>). En el plan se ve como <code>Exchange</code>.</td></tr>
+    <tr><td>4</td><td><b>Un lakehouse es un lago con registro</b></td><td>El almacén impone el esquema al escribir y el lago al leer; un formato de tabla le añade al lago transacciones, versiones y esquema vigilado.</td></tr>
+    <tr><td>5</td><td><b>Se modela para la pregunta</b></td><td>Capas bronce, plata y oro; hechos y dimensiones; y la granularidad, que decide qué se puede preguntar.</td></tr>
+  </table></div>
+</div></section>
+
+<section id="proyectos"><div class="wrap">
+  <p class="kicker">Proyectos en clase</p>
+  <h2>Dos notebooks sobre el mismo caso: Tiendas Killa</h2>
+  <p class="lead">Se trabajan durante la clase, solos o en parejas, y no tienen nota. Cada notebook ya viene completo y ejecutado. En cada sección: la idea → el código explicado → ¿qué crees que saldrá? → lo que deberías ver → preguntas para pensar, con la respuesta desplegable. Se aprende leyendo, prediciendo y explicando, no rellenando.</p>
+  <div class="grid g2">
+    <article class="card t-teal">
+      <span class="tag">Tema 1 · NB03</span>
+      <h3>Spark por dentro: perezoso y en paralelo</h3>
+      <p>Tres millones de pedidos en PySpark. El mismo trabajo en SQL y con la API, y después lo que pasa por debajo: plan, particiones, shuffle, uniones y caché.</p>
+      <ul class="res">
+        <li>Cuatro transformaciones: <b>96 ms</b>. Una acción: <b>1 666 ms</b>. Todo el trabajo ocurre en la acción.</li>
+        <li>El mismo <code>groupBy</code> con 8 particiones de shuffle: <b>175 ms</b>; con las 200 de fábrica: <b>1 083 ms</b>; con 2 000: <b>6 092 ms</b>.</li>
+        <li>Unión con broadcast: <b>276 ms</b>; sin él: <b>548 ms</b>.</li>
+        <li>Un cliente con la cuarta parte de los pedidos deja una partición <b>3,7 veces</b> más grande que la menor.</li>
+      </ul>
+      <p class="small muted" style="margin-top:10px">Experimento opcional: cambiar el número de hilos y ver si el tiempo se divide.</p>
+      <div class="btns">
+        <a class="btn" data-colab="semana2/proyectos/NB03_spark_por_dentro.ipynb" href="#">Abrir en Colab ↗</a>
+        <a class="btn alt" href="proyectos/NB03_spark_por_dentro.ipynb" download>Descargar el .ipynb</a>
+      </div>
+    </article>
+    <article class="card t-gold">
+      <span class="tag gold">Tema 2 · NB04</span>
+      <h3>Del lago al modelo estrella</h3>
+      <p>Doce archivos mensuales que se convierten en bronce, plata (tabla Delta) y oro (hechos y dimensiones), con un accidente provocado en cada paso.</p>
+      <ul class="res">
+        <li>Consultar el crudo da un diciembre inflado: <b>783 938,56</b> en lugar de <b>768 478,43</b>, sin ningún error.</li>
+        <li>Una escritura que se cae a la mitad en una carpeta Parquet: el lector ve <b>10 341</b> de 20 682 filas. En la tabla Delta, nada cambia.</li>
+        <li>Lote tarde con <code>MERGE</code>: <b>500</b> insertadas y <b>300</b> actualizadas; la versión 0 se puede volver a leer.</li>
+        <li>Resumir por día y producto: <b>11 veces</b> menos filas, y la pregunta «por canal» deja de poder responderse.</li>
+        <li>Un cliente se muda: al sobrescribir, las ventas pasadas de su ciudad bajan de <b>616 712,39</b> a <b>505 372,51</b>.</li>
+      </ul>
+      <p class="small muted" style="margin-top:10px">Experimento opcional: diseñar una tabla resumida por mes y canal y decir qué responde y qué no.</p>
+      <div class="btns">
+        <a class="btn" data-colab="semana2/proyectos/NB04_del_lago_al_modelo_estrella.ipynb" href="#">Abrir en Colab ↗</a>
+        <a class="btn alt" href="proyectos/NB04_del_lago_al_modelo_estrella.ipynb" download>Descargar el .ipynb</a>
+      </div>
+    </article>
+  </div>
+
+  <h3 style="margin-top:36px">Cómo abrir un notebook en Colab</h3>
+  <ol class="how">
+    <li>Pulsa <b>Abrir en Colab</b> (o descarga el archivo y súbelo en <a href="https://colab.research.google.com" target="_blank" rel="noopener">colab.research.google.com</a> con <em>Archivo → Subir notebook</em>).</li>
+    <li><b>Archivo → Guardar una copia en Drive</b>, para que los cambios sean tuyos.</li>
+    <li>Ejecuta primero <b>Configuración</b> y luego las celdas en orden con <kbd>Shift</kbd> + <kbd>Enter</kbd>.</li>
+    <li>En cada 🔮 <b>Antes de ejecutar</b>, escribe tu apuesta antes de mirar el resultado.</li>
+  </ol>
+  <div class="note gold"><p><b>Sobre los tiempos.</b> Colab gratuito tiene dos núcleos y Spark corre ahí en una sola máquina. Tus milisegundos serán distintos a los de la clase: compara proporciones, no valores.</p></div>
+</div></section>
+
+<section><div class="wrap">
+  <p class="kicker">Material de apoyo</p>
+  <h2>Para repasar después de la clase</h2>
+  <div class="grid g3">
+    <div class="card"><h3>Slides interactivas</h3><p>El mapa de la sesión y las animaciones: los ejecutores, el pedido perezoso, el shuffle, la caída a media escritura y el modelo estrella.</p><div class="btns"><a class="btn alt" href="slides/">Abrir las slides</a></div></div>
+    <div class="card"><h3>Guía de estudio</h3><p>Los dos temas paso a paso, con ejemplos pequeños, fórmulas de bolsillo y glosario.</p><div class="btns"><a class="btn alt" href="guia/">Abrir la guía</a></div></div>
+    <div class="card"><h3>En Canvas</h3><p>La lectura de tendencia con su encuesta, el test de la semana y el entregable práctico se publican y se entregan en Canvas.</p></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <p>Ingeniería y Arquitectura de Datos Modernas · UIDE / EIG Campus · Docente: Andrés Ordóñez-Bolaños.</p>
+  <p>Los datos de «Tiendas Killa» son ficticios y se generaron solo para el curso.</p>
+</div></footer>
+</body>
+</html>

@@ -1,0 +1,421 @@
+@@md
+# NB06 · Datos listos para sistemas analíticos e inteligentes
+
+**Ingeniería y Arquitectura de Datos Modernas · Semana 3 · Tema 2: Ingeniería de datos para sistemas analíticos**
+
+Un tablero, un analista, un científico de datos y una aplicación consumen los mismos pedidos, pero piden cosas distintas: unos quieren el dato completo y otros lo quieren ya; unos miran el pasado y otros lo usan para anticipar lo que viene. Este notebook trata del **flujo de los datos hacia cada consumidor**, y de los errores de ingeniería que hacen que un sistema inteligente parezca bueno en pruebas y falle en la realidad.
+
+**Qué vas a poder explicar al terminar**
+
+1. Cuándo conviene procesar **por lotes**, **por lotes incrementales** o **en flujo continuo**, y qué hace un dato que llega tarde.
+2. Cómo se copian solo **los cambios** de una fuente (CDC).
+3. Qué es la **fuga temporal** y por qué una tabla para ciencia de datos debe ser **correcta a la fecha**.
+
+**Lo que este notebook no hace.** No se entrena ningún modelo: eso corresponde a otras asignaturas del programa. Aquí se prepara la tabla que un científico de datos recibiría, y se demuestra con datos por qué debe prepararse de cierta manera.
+
+@@md
+## 0 · Configuración
+
+Genera un año de pedidos de *Tiendas Killa* (2025) con clientes que compran a ritmos distintos, algunos que dejan de comprar y un 4 % de pedidos que llega al sistema con días de retraso.
+
+@@code
+# Setup (in Colab, the first line installs the Delta Lake library)
+import subprocess, sys
+subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'deltalake'], check=False)
+
+import os, shutil, time, warnings
+import numpy as np
+import pandas as pd
+import duckdb
+import matplotlib.pyplot as plt
+from deltalake import DeltaTable, write_deltalake
+warnings.filterwarnings('ignore')
+
+rng = np.random.default_rng(66)
+pd.options.display.float_format = '{:,.2f}'.format
+INICIO, FIN = pd.Timestamp('2025-01-01'), pd.Timestamp('2026-01-01')
+
+N_CLI = 2_000
+ritmo = rng.gamma(0.7, 1.6, N_CLI)                                    # orders per month, very unequal
+deja = np.where(rng.random(N_CLI) < 0.35,                             # 35 % stop buying at some point
+                INICIO + pd.to_timedelta(rng.integers(60, 365, N_CLI), unit='D'), FIN)
+filas = []
+for c in range(N_CLI):
+    meses = (pd.Timestamp(deja[c]) - INICIO).days / 30.4
+    n = rng.poisson(ritmo[c] * meses)
+    if n:
+        seg = rng.integers(0, int((pd.Timestamp(deja[c]) - INICIO).total_seconds()), n)
+        filas.append(pd.DataFrame({'cliente_id': c + 1, 'fecha': INICIO + pd.to_timedelta(seg, unit='s')}))
+pedidos_df = pd.concat(filas).sort_values('fecha').reset_index(drop=True)
+pedidos_df.insert(0, 'pedido_id', np.arange(1, len(pedidos_df) + 1))
+pedidos_df['total'] = np.round(rng.gamma(2.2, 16, len(pedidos_df)), 2)
+retraso = np.where(rng.random(len(pedidos_df)) < 0.04,
+                   rng.integers(24 * 3600, 5 * 24 * 3600, len(pedidos_df)),   # 4 % arrive 1 to 5 days late
+                   rng.integers(5, 600, len(pedidos_df)))                    # the rest within minutes
+pedidos_df['llegada'] = pedidos_df['fecha'] + pd.to_timedelta(retraso, unit='s')
+
+con = duckdb.connect()
+con.register('pedidos', pedidos_df)
+
+def q(sql):
+    """Run SQL with DuckDB and return a DataFrame."""
+    return con.sql(sql).df()
+
+print(f'{len(pedidos_df):,} pedidos de {pedidos_df.cliente_id.nunique():,} clientes · '
+      f'{(retraso > 24 * 3600).mean():.1%} llegan con más de un día de retraso')
+pedidos_df.head()
+
+@@md
+Cada pedido tiene **dos fechas**, y esa diferencia es la base de todo el notebook:
+
+- `fecha`: cuándo **ocurrió** la venta (tiempo del evento).
+- `llegada`: cuándo **llegó** el registro a nuestro sistema (tiempo de procesamiento).
+
+@@md
+## 1 · Cada consumidor pide una arquitectura distinta
+
+**La idea.** Antes de diseñar el flujo hay que preguntar quién usa el dato y qué necesita. Tres medidas lo resumen:
+
+- **Latencia**: cuánto puede tardar el dato desde que ocurre hasta que está disponible.
+- **Completitud**: si puede usarse un dato provisional o tiene que estar cerrado.
+- **Correctitud a la fecha**: si importa saber qué se sabía en un momento del pasado.
+
+| Consumidor | Pregunta típica | Latencia aceptable | ¿Necesita el dato completo? | Arquitectura habitual |
+|---|---|---|---|---|
+| Tablero de gerencia | ¿Cuánto vendimos ayer? | Horas | Sí | Lote diario |
+| Analista | ¿Qué categoría creció este trimestre? | Un día | Sí | Lote, sobre el modelo estrella |
+| Operaciones | ¿Cuántos pedidos van hoy? | Minutos | No: provisional sirve | Micro-lotes o flujo continuo |
+| Científico de datos | ¿Qué clientes dejarán de comprar? | Días | Sí, y **tal como era** en cada fecha | Tabla correcta a la fecha, versionada |
+| Aplicación de recomendaciones | ¿Qué le muestro a este cliente ahora? | Segundos | No | Flujo continuo y almacén de baja latencia |
+
+Analogía: un **hospital**. El laboratorio entrega resultados completos al día siguiente; el monitor de la sala de cuidados intensivos muestra un dato cada segundo aunque sea provisional. Nadie diseña los dos igual.
+
+El resto del notebook recorre las técnicas que hay detrás de cada fila.
+
+@@md
+## 2 · Lote completo o incremental
+
+**La necesidad.** El tablero muestra las ventas por día. Cada noche hay que actualizarlo. La forma más simple es **recalcular todo** desde el 1 de enero. La alternativa es procesar **solo lo nuevo** y añadirlo: un pipeline **incremental**, que recuerda hasta dónde llegó con una **marca de agua** (*watermark*), como la tabla de control del NB02.
+
+Simulamos las 31 corridas nocturnas de diciembre.
+
+🔮 **Antes de ejecutar.** Al final de diciembre, ¿cuántas veces más filas habrá leído el recálculo completo que el incremental: el doble, diez veces, más?
+
+@@code
+dias = pd.date_range('2025-12-01', '2025-12-31', freq='D')
+leidas_completo, leidas_incremental = [], []
+
+# Full recompute: every night, read everything from Jan 1st to that day
+for d in dias:
+    corte = d + pd.Timedelta(days=1)
+    leidas_completo.append(con.execute(f"SELECT count(*) FROM pedidos WHERE fecha < '{corte}'").fetchall()[0][0])
+    tabla_completa = q(f"SELECT fecha::DATE AS dia, round(sum(total), 2) AS ventas FROM pedidos WHERE fecha < '{corte}' GROUP BY 1")
+
+# Incremental: start from November's table and add one day per night, moving the watermark
+con.execute("CREATE OR REPLACE TABLE ventas_dia AS SELECT fecha::DATE AS dia, round(sum(total), 2) AS ventas FROM pedidos WHERE fecha < '2025-12-01' GROUP BY 1")
+marca_de_agua = pd.Timestamp('2025-12-01')
+for d in dias:
+    siguiente = d + pd.Timedelta(days=1)
+    leidas_incremental.append(con.execute(f"SELECT count(*) FROM pedidos WHERE fecha >= '{marca_de_agua}' AND fecha < '{siguiente}'").fetchall()[0][0])
+    con.execute(f"INSERT INTO ventas_dia SELECT fecha::DATE, round(sum(total), 2) FROM pedidos WHERE fecha >= '{marca_de_agua}' AND fecha < '{siguiente}' GROUP BY 1")
+    marca_de_agua = siguiente
+
+final_incremental = q('SELECT * FROM ventas_dia').sort_values('dia').reset_index(drop=True)
+final_completo = tabla_completa.sort_values('dia').reset_index(drop=True)
+assert final_incremental.equals(final_completo), 'The two strategies do not give the same table!'
+
+print(f'Filas leídas en diciembre · recálculo completo: {sum(leidas_completo):,} · incremental: {sum(leidas_incremental):,} '
+      f'({sum(leidas_completo) / sum(leidas_incremental):.0f} veces menos)')
+fig, ax = plt.subplots(figsize=(10, 3))
+ax.plot(dias, np.cumsum(leidas_completo), color='#d1495b', lw=2.5, label='recálculo completo')
+ax.plot(dias, np.cumsum(leidas_incremental), color='#0d8f8a', lw=2.5, label='incremental')
+ax.set_ylabel('filas leídas (acumulado)'); ax.legend(frameon=False); ax.spines[['top', 'right']].set_visible(False)
+ax.set_title('El mismo resultado, muy distinto trabajo'); plt.tight_layout(); plt.show()
+
+@@md
+**Qué deberías ver.** Las dos estrategias producen **exactamente la misma tabla** (lo comprueba el `assert`), pero el recálculo completo leyó cientos de veces más filas. Y la diferencia crece cada día: en diciembre de 2026 el recálculo leería dos años.
+
+Hay un problema escondido: el incremental usó la columna `fecha` para decidir qué es «nuevo». ¿Qué pasa con un pedido del 3 de diciembre que llega el 6?
+
+@@md
+## 3 · Los datos que llegan tarde
+
+**La idea.** El 4 % de los pedidos llega con días de retraso. Si cada noche publicamos las ventas del día con lo que **ha llegado** hasta ese momento, el número publicado será provisional.
+
+🔮 **Antes de ejecutar.** Si el 4 % de los pedidos llega tarde, ¿en cuánto subestima el número publicado cada noche a las ventas reales del día, en promedio?
+
+@@code
+publicado = q("""
+SELECT fecha::DATE AS dia,
+       round(sum(total) FILTER (WHERE llegada < fecha::DATE + INTERVAL 1 DAY), 2) AS publicado_esa_noche,
+       round(sum(total), 2)                                                   AS real_final
+FROM pedidos WHERE fecha >= '2025-12-01' GROUP BY 1 ORDER BY 1
+""")
+publicado['faltante_pct'] = 100 * (1 - publicado['publicado_esa_noche'] / publicado['real_final'])
+print(f"Diferencia promedio entre lo publicado y lo real: {publicado['faltante_pct'].mean():.1f} % "
+      f"(máxima {publicado['faltante_pct'].max():.1f} %)")
+
+# What the incremental pipeline of section 2 actually missed: orders whose date was already behind the watermark when they arrived
+perdidos = con.execute("""SELECT count(*), round(sum(total), 2) FROM pedidos
+                          WHERE fecha >= '2025-12-01' AND llegada >= fecha::DATE + INTERVAL 1 DAY""").fetchall()[0]
+print(f'Pedidos de diciembre que llegaron después de cerrar su día: {perdidos[0]:,} ({perdidos[1]:,.2f} en ventas)')
+publicado.head(5)
+
+@@md
+**Qué deberías ver.** Cada noche se publica un número algo menor que el real, y el pipeline incremental de la sección 2 **nunca recibió** los pedidos que llegaron después de cerrar su día. En la sección 2 la tabla cuadró porque la simulación leyó por `fecha`, sabiendo de antemano todo lo que iba a llegar; en la vida real, esos pedidos se habrían perdido.
+
+### La solución: procesar por llegada y tolerar un retraso
+
+Los sistemas de flujo resuelven esto con dos decisiones:
+
+1. Lo nuevo se decide por la **llegada**, no por la fecha del evento. Así ningún registro se salta.
+2. Un día se considera abierto durante un **plazo de tolerancia** (por ejemplo, 3 días). Lo que llega dentro del plazo **actualiza** el día (por eso la carga debe ser idempotente, como en el NB02). Lo que llega después, se aparta.
+
+🔮 **Antes de ejecutar.** ¿Cuántos pedidos de diciembre quedarían fuera con un plazo de 1 día? ¿Y con 3?
+
+@@code
+plazos = []
+for dias_tolerancia in [0, 1, 2, 3, 4, 5]:
+    fuera = con.execute(f"""SELECT count(*), coalesce(sum(total), 0) FROM pedidos WHERE fecha >= '2025-12-01'
+        AND llegada >= fecha::DATE + INTERVAL {1 + dias_tolerancia} DAY""").fetchall()[0]
+    plazos.append({'dias_de_tolerancia': dias_tolerancia, 'pedidos_fuera': fuera[0], 'ventas_fuera': fuera[1]})
+plazos = pd.DataFrame(plazos)
+plazos['ventas_fuera_pct'] = 100 * plazos['ventas_fuera'] / publicado['real_final'].sum()
+plazos
+
+@@md
+**Qué deberías ver.** Con más días de tolerancia quedan menos pedidos fuera, y con 5 días, ninguno (en estos datos el retraso máximo es de 5 días). El costo es que cada día tarda más en **cerrarse**: el número definitivo del 1 de diciembre recién existe el 6.
+
+Esta es la decisión central de cualquier sistema de flujo: **cuánto esperar antes de dar un número por cerrado**. No tiene una respuesta técnica; la decide el consumidor. Operaciones prefiere el número provisional ya; contabilidad prefiere esperar.
+
+<details><summary><b>Pregunta para pensar:</b> ¿qué es entonces «tiempo real»?</summary>
+
+Casi nunca significa «el dato definitivo al instante», porque eso es imposible si hay datos que llegan tarde. Significa que se publica un número **provisional** con muy poca latencia y que ese número se **corrige** cuando llega lo que faltaba. Por eso las arquitecturas de flujo continuo (las llamadas *lambda* y *kappa*, o herramientas como Spark Structured Streaming y Apache Flink) siempre definen un plazo de tolerancia, que en esas herramientas se llama *watermark*.
+</details>
+
+@@md
+## 4 · Copiar solo los cambios: CDC
+
+**La necesidad.** La tabla de clientes vive en el sistema de CRM. Cada noche hay que copiarla al lago. Copiarla entera funciona con 2 000 clientes; con 20 millones, no. Además, una copia completa no dice **qué cambió**, y esa historia es la que necesitan las dimensiones tipo 2 de la Semana 2.
+
+**La idea.** **CDC** (*Change Data Capture*, captura de cambios) es copiar solo las altas, modificaciones y bajas. Las herramientas profesionales (Debezium, los conectores de Fivetran o de Azure Data Factory) leen el registro interno de la base de datos de origen. Aquí lo hacemos de la forma más sencilla: comparando dos fotos de la tabla.
+
+@@code
+clientes_ayer = pd.DataFrame({'cliente_id': np.arange(1, N_CLI + 1),
+                              'ciudad': rng.choice(['Quito', 'Guayaquil', 'Cuenca', 'Manta', 'Loja', 'Ambato'], N_CLI),
+                              'segmento': rng.choice(['hogar', 'negocio'], N_CLI, p=[0.8, 0.2])})
+clientes_hoy = clientes_ayer.copy()
+mudan = rng.choice(N_CLI, 40, replace=False)
+clientes_hoy.loc[mudan, 'ciudad'] = np.where(clientes_hoy.loc[mudan, 'ciudad'] == 'Quito', 'Cuenca', 'Quito')   # 40 move
+clientes_hoy = clientes_hoy.drop(index=rng.choice(np.setdiff1d(np.arange(N_CLI), mudan), 12, replace=False))  # 12 leave
+nuevos = pd.DataFrame({'cliente_id': np.arange(N_CLI + 1, N_CLI + 26), 'ciudad': 'Loja', 'segmento': 'hogar'})
+clientes_hoy = pd.concat([clientes_hoy, nuevos], ignore_index=True)                                            # 25 arrive
+con.register('ayer', clientes_ayer); con.register('hoy', clientes_hoy)
+
+cambios = q("""
+SELECT coalesce(h.cliente_id, a.cliente_id) AS cliente_id,
+       CASE WHEN a.cliente_id IS NULL THEN 'alta'
+            WHEN h.cliente_id IS NULL THEN 'baja'
+            ELSE 'modificación' END AS operacion,
+       a.ciudad AS ciudad_antes, h.ciudad AS ciudad_ahora
+FROM hoy h FULL OUTER JOIN ayer a USING (cliente_id)
+WHERE a.cliente_id IS NULL OR h.cliente_id IS NULL
+   OR h.ciudad IS DISTINCT FROM a.ciudad OR h.segmento IS DISTINCT FROM a.segmento
+""")
+print(cambios['operacion'].value_counts().to_string())
+cambios.sample(5, random_state=1)
+
+@@md
+🔮 **Antes de ejecutar.** Aplicamos solo esos cambios sobre la copia de ayer que tenemos en el lago. ¿Quedará idéntica a la tabla de hoy en el CRM?
+
+@@code
+con.execute('CREATE OR REPLACE TABLE copia_lago AS SELECT * FROM ayer')
+con.register('cambios_df', cambios)
+con.execute('DELETE FROM copia_lago WHERE cliente_id IN (SELECT cliente_id FROM cambios_df WHERE operacion IN (\'baja\', \'modificación\'))')
+con.execute('INSERT INTO copia_lago SELECT * FROM hoy WHERE cliente_id IN (SELECT cliente_id FROM cambios_df WHERE operacion IN (\'alta\', \'modificación\'))')
+
+identica = q('SELECT * FROM copia_lago ORDER BY cliente_id').reset_index(drop=True).equals(
+           q('SELECT * FROM hoy ORDER BY cliente_id').reset_index(drop=True))
+print(f'¿La copia del lago quedó igual a la tabla de hoy? {identica}')
+print(f'Filas movidas · copia completa: {len(clientes_hoy):,} · solo cambios: {len(cambios):,} '
+      f'({len(clientes_hoy) / len(cambios):.0f} veces menos)')
+
+@@md
+**Qué deberías ver.** La copia quedó idéntica moviendo una fracción de las filas, y además quedó un **registro de qué cambió**: 40 modificaciones, 12 bajas y 25 altas. Ese registro es exactamente lo que alimenta una dimensión tipo 2 (Semana 2) y lo que permite auditar.
+
+<details><summary><b>Pregunta para pensar:</b> comparar dos fotos funciona aquí. ¿Por qué las herramientas profesionales leen el registro de la base de datos?</summary>
+
+Porque comparar fotos exige leer la tabla completa dos veces, que es justo lo que se quería evitar, y porque pierde los cambios intermedios: si un cliente cambió de ciudad dos veces en el día, la comparación solo ve el último estado. El registro de transacciones de la base de datos de origen tiene cada cambio, en orden, sin volver a leer la tabla.
+</details>
+
+@@md
+## 5 · La tabla para ciencia de datos y la fuga temporal
+
+**La necesidad.** El equipo de ciencia de datos quiere anticipar qué clientes **no comprarán en octubre**, para ofrecerles algo antes. Para eso necesitan una tabla con una fila por cliente: varias **características** (lo que se sabía del cliente) y una **etiqueta** (lo que pasó después). Esa tabla la construye ingeniería de datos.
+
+La pregunta que manda es: **¿qué se sabía el 1 de octubre?** Todo lo que se use para describir al cliente tiene que ser **anterior** a esa fecha. Si se cuela información posterior, aparece la **fuga temporal** (*data leakage*).
+
+Analogía: preparar el examen **con las respuestas del examen**. La nota sale altísima y no dice nada de lo que el estudiante sabe.
+
+Construimos la tabla de dos maneras.
+
+@@code
+CORTE = '2025-10-01'
+ETIQUETA = """    -- label: did the customer buy at least once in October?
+    (SELECT count(*) FROM pedidos p2 WHERE p2.cliente_id = c.cliente_id
+       AND p2.fecha >= DATE '2025-10-01' AND p2.fecha < DATE '2025-11-01') > 0 AS compra_en_octubre"""
+
+correcta = q(f"""
+SELECT c.cliente_id,
+       count(p.pedido_id) FILTER (WHERE p.fecha >= DATE '{CORTE}' - INTERVAL 90 DAY) AS compras_90d,
+       coalesce(sum(p.total) FILTER (WHERE p.fecha >= DATE '{CORTE}' - INTERVAL 90 DAY), 0) AS gasto_90d,
+       date_diff('day', max(p.fecha), DATE '{CORTE}') AS dias_desde_ultima,
+{ETIQUETA}
+FROM (SELECT DISTINCT cliente_id FROM pedidos WHERE fecha < '{CORTE}') c
+LEFT JOIN pedidos p ON p.cliente_id = c.cliente_id AND p.fecha < '{CORTE}'     -- ONLY what was known on the cutoff date
+GROUP BY c.cliente_id
+""")
+
+con_fuga = q(f"""
+SELECT c.cliente_id,
+       count(p.pedido_id) * 90 / 365.0 AS compras_90d,        -- "average quarter", computed over the whole year
+       sum(p.total) * 90 / 365.0       AS gasto_90d,
+       date_diff('day', max(p.fecha), DATE '{CORTE}') AS dias_desde_ultima,
+{ETIQUETA}
+FROM (SELECT DISTINCT cliente_id FROM pedidos WHERE fecha < '{CORTE}') c
+LEFT JOIN pedidos p ON p.cliente_id = c.cliente_id             -- ALL of 2025, including October to December
+GROUP BY c.cliente_id
+""")
+print(f"{len(correcta):,} clientes · compraron en octubre: {correcta['compra_en_octubre'].mean():.1%}")
+correcta.head()
+
+@@md
+Las dos tablas tienen las mismas columnas y los mismos nombres. Un científico de datos que las reciba no puede distinguirlas a simple vista. Miremos qué tan fuerte se relaciona cada característica con la etiqueta (la **correlación**: 0 es ninguna relación, 1 es relación perfecta). No es un modelo; es una medida de cuánto «sabe» cada columna sobre la respuesta.
+
+🔮 **Antes de ejecutar.** ¿Qué tabla tendrá las correlaciones más altas? ¿Aparecerá algún valor imposible en `dias_desde_ultima`?
+
+@@code
+def relacion(t):
+    return t[['compras_90d', 'gasto_90d', 'dias_desde_ultima']].corrwith(t['compra_en_octubre'].astype(int)).abs()
+
+comparacion = pd.DataFrame({'correcta a la fecha': relacion(correcta), 'con fuga': relacion(con_fuga)}).round(3)
+display(comparacion)
+negativos = (con_fuga['dias_desde_ultima'] < 0).mean()
+print(f'Clientes con «días desde la última compra» NEGATIVO en la tabla con fuga: {negativos:.1%}')
+
+ax = comparacion.plot.barh(color=['#0d8f8a', '#d1495b'], figsize=(8, 2.8))
+ax.set_xlabel('|correlación con la etiqueta|'); ax.spines[['top', 'right']].set_visible(False)
+ax.set_title('La tabla con fuga parece saber mucho más… porque mira el futuro'); plt.tight_layout(); plt.show()
+
+@@md
+**Qué deberías ver.** La tabla con fuga tiene correlaciones claramente más altas, sobre todo en `dias_desde_ultima`, y una buena parte de los clientes tiene **días negativos**: su «última compra» es posterior a la fecha de corte. Esa columna está contando, literalmente, si el cliente compró después del 1 de octubre, que es la respuesta.
+
+Un modelo construido con esa tabla parecería excelente en las pruebas y fallaría el primer día en producción, porque el 1 de octubre real nadie conoce las compras de octubre. **El error no es del modelo: es de la tabla**, y por eso es responsabilidad de ingeniería de datos.
+
+<details><summary><b>Pregunta para pensar:</b> las otras dos columnas con fuga no tienen valores imposibles. ¿Cómo se detectaría la fuga ahí?</summary>
+
+No mirando los valores, sino el **origen**: el linaje del NB05 diría que `gasto_90d` lee pedidos sin filtro de fecha. Por eso la regla práctica es estructural: toda característica se calcula con un filtro `fecha < corte` explícito, y se revisa en el código, no en el resultado. Una señal de alarma útil es una característica que se relaciona «demasiado bien» con la etiqueta.
+</details>
+
+@@md
+## 6 · Reproducir el experimento de ayer
+
+**La necesidad.** El 15 de noviembre el equipo de ciencia de datos analizó la tabla de octubre. El 20 de noviembre llegan 300 pedidos de septiembre que estaban atrasados, y la tabla se recalcula. Una semana después alguien pregunta: «¿con qué datos exactamente se hizo el análisis del 15?».
+
+**La idea.** Es el viaje en el tiempo de la Semana 2, aplicado a una tabla de ciencia de datos: se guarda la tabla en Delta y cada recálculo crea una **versión**. El análisis se registra junto con la versión que usó.
+
+🔮 **Antes de ejecutar.** Con 300 pedidos más de septiembre, ¿cuántos clientes cambiarán sus características?
+
+@@code
+shutil.rmtree('lago', ignore_errors=True)
+write_deltalake('lago/caracteristicas_oct', correcta)
+analisis_15_nov = {'tabla': 'lago/caracteristicas_oct', 'version': DeltaTable('lago/caracteristicas_oct').version()}
+
+atrasados = pd.DataFrame({'pedido_id': np.arange(len(pedidos_df) + 1, len(pedidos_df) + 301),
+                          'cliente_id': rng.choice(pedidos_df['cliente_id'].unique(), 300),
+                          'fecha': pd.Timestamp('2025-09-01') + pd.to_timedelta(rng.integers(0, 30 * 24 * 3600, 300), unit='s'),
+                          'total': np.round(rng.gamma(2.2, 16, 300), 2),
+                          'llegada': pd.Timestamp('2025-11-20')})
+pedidos_df = pd.concat([pedidos_df, atrasados], ignore_index=True)
+con.register('pedidos', pedidos_df)
+recalculada = q(f"""
+SELECT c.cliente_id,
+       count(p.pedido_id) FILTER (WHERE p.fecha >= DATE '{CORTE}' - INTERVAL 90 DAY) AS compras_90d,
+       coalesce(sum(p.total) FILTER (WHERE p.fecha >= DATE '{CORTE}' - INTERVAL 90 DAY), 0) AS gasto_90d,
+       date_diff('day', max(p.fecha), DATE '{CORTE}') AS dias_desde_ultima,
+{ETIQUETA}
+FROM (SELECT DISTINCT cliente_id FROM pedidos WHERE fecha < '{CORTE}') c
+LEFT JOIN pedidos p ON p.cliente_id = c.cliente_id AND p.fecha < '{CORTE}'
+GROUP BY c.cliente_id
+""")
+write_deltalake('lago/caracteristicas_oct', recalculada.astype(correcta.dtypes.to_dict()), mode='overwrite')
+
+v_antes = DeltaTable('lago/caracteristicas_oct', version=analisis_15_nov['version']).to_pandas().sort_values('cliente_id').reset_index(drop=True)
+v_ahora = DeltaTable('lago/caracteristicas_oct').to_pandas().sort_values('cliente_id').reset_index(drop=True)
+junta = v_antes.merge(v_ahora, on='cliente_id', how='outer', suffixes=('_antes', '_ahora'), indicator=True)
+nuevos_en_tabla = (junta['_merge'] == 'right_only').sum()
+ambas = junta[junta['_merge'] == 'both']
+cambiaron = ((ambas['compras_90d_antes'] != ambas['compras_90d_ahora']) | (ambas['gasto_90d_antes'] != ambas['gasto_90d_ahora'])).sum()
+print(f'Clientes en la tabla ahora: {len(v_ahora):,} (antes: {len(v_antes):,}, {nuevos_en_tabla} aparecen por primera vez) · '
+      f'clientes que ya estaban y cambiaron sus características: {cambiaron:,}')
+print(f'¿La versión {analisis_15_nov["version"]} es idéntica a lo que se analizó el 15 de noviembre? {v_antes.equals(correcta.sort_values("cliente_id").reset_index(drop=True))}')
+pd.DataFrame(DeltaTable('lago/caracteristicas_oct').history())[['version', 'operation', 'timestamp']]
+
+@@md
+**Qué deberías ver.** Cientos de clientes cambiaron sus características con los pedidos atrasados, y sin embargo la **versión 0** sigue siendo exactamente la tabla que se analizó el 15 de noviembre. Basta con que el análisis registre `{'tabla': …, 'version': 0}` para que cualquiera pueda reproducirlo.
+
+Fíjate en que la etiqueta (`compra_en_octubre`) no cambió: los pedidos atrasados son de septiembre. Cambiaron las características, que es lo que un modelo usa para decidir.
+
+@@md
+## 7 · Decidir y dejarlo escrito: el registro de decisiones
+
+**La idea.** Las decisiones de este notebook (lote o flujo, cuántos días de tolerancia, cada cuánto se versiona) no son técnicas puras: tienen un costo y alguien las toma. Un **registro de decisiones de arquitectura** (*ADR*, por sus siglas en inglés) es una nota corta que deja escrito qué se decidió, por qué y qué se descartó, para que dentro de un año nadie tenga que adivinarlo.
+
+> **ADR-007 · Cierre diario de ventas con 3 días de tolerancia**
+>
+> **Contexto.** El 4 % de los pedidos llega con 1 a 5 días de retraso. El tablero de gerencia publica cada noche; contabilidad necesita cifras definitivas.
+>
+> **Opciones.** (a) Publicar cada noche y no corregir. (b) Publicar cada noche como provisional y corregir durante 3 días. (c) Publicar solo cuando el día esté cerrado, 5 días después.
+>
+> **Decisión.** (b). El tablero muestra el número de los últimos 3 días marcado como «provisional»; la carga es idempotente por `pedido_id`; lo que llega después de 3 días se aparta en una tabla de revisión.
+>
+> **Costo aceptado.** Con 3 días de tolerancia, una pequeña fracción de las ventas de diciembre habría quedado fuera del cierre (ver la tabla de la sección 3) y se revisa a mano. Contabilidad usa el número a partir del cuarto día.
+>
+> **Responsable.** Equipo Comercial (dueño de `plata_pedidos`). **Fecha.** 2026-01-05.
+
+Fíjate en que el ADR cita una cifra del notebook. Una decisión de arquitectura sin un número detrás es una opinión.
+
+@@md
+## 8 · Comprueba lo que aprendiste
+
+Responde **leyendo los resultados de arriba**.
+
+1. En la sección 2, ¿por qué el incremental leyó muchas menos filas y dio la misma tabla?
+2. En la sección 3, ¿qué pedidos se habría perdido de verdad el pipeline incremental de la sección 2?
+3. En la sección 3, ¿qué se gana y qué se pierde al aumentar los días de tolerancia?
+4. En la sección 4, ¿qué produjo el CDC además de una copia idéntica?
+5. En la sección 5, ¿qué valor imposible delató la fuga y por qué aparece?
+6. En la sección 6, ¿qué hay que guardar junto con un análisis para poder reproducirlo?
+
+<details><summary><b>Ver respuestas</b></summary>
+
+1. Porque procesó solo el día nuevo cada noche, guiado por la marca de agua, en lugar de releer todo el año; el resultado es el mismo porque sumar por día es una operación que se puede hacer por partes.
+2. Los que llegaron después de cerrado su día: el incremental decidía lo nuevo por `fecha`, así que un pedido del día 3 que llegó el 6 nunca entró.
+3. Se gana completitud (quedan menos pedidos fuera); se pierde rapidez para cerrar el número definitivo.
+4. El registro de cambios: 40 modificaciones, 12 bajas y 25 altas, que sirve para auditar y para alimentar dimensiones tipo 2.
+5. Días negativos desde la última compra: la «última compra» se calculó con pedidos posteriores a la fecha de corte.
+6. La tabla y la versión exacta que se usó.
+</details>
+
+### Experimento 1 (opcional)
+
+En la sección 3, cambia el 4 % de pedidos atrasados de la Configuración por un 15 %. Antes de ejecutar, predice qué pasa con la diferencia entre lo publicado y lo real, y con la tabla de tolerancia.
+
+### Experimento 2 (opcional)
+
+En la sección 5, crea una tercera versión de la tabla con una fuga más sutil: `gasto_90d` calculado entre el 1 de julio y el **15 de octubre**. ¿Cuánto sube su correlación con la etiqueta? ¿Habrías notado esa fuga mirando solo los valores?
+
+## 🛟 Si algo falla
+
+- **`ModuleNotFoundError: deltalake`**: ejecuta una celda con `!pip install -q deltalake` y reinicia el entorno.
+- **Los números no coinciden con los del notebook original**: la sección 6 añade pedidos. Si la ejecutaste antes que otras, vuelve a empezar desde la Configuración.

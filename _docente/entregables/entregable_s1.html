@@ -1,0 +1,230 @@
+<p class="author">Autor: Andrés Ordóñez-Bolaños</p>
+<p class="kicker">Ingeniería y Arquitectura de Datos Modernas · Semana 1</p>
+<h1>¿Confiarías en este número?</h1>
+<p class="lead">Entregable práctico de la Semana 1: consultas analíticas y un pipeline repetible para los datos de su proyecto de titulación</p>
+<table class="meta">
+<tr><td class="k">Valor</td><td>70 puntos · componente práctico de la semana</td><td class="k">Se entrega</td><td>Un informe en PDF y el enlace al Colab ejecutado</td></tr>
+<tr><td class="k">Modalidad</td><td>Grupal, sobre el proyecto de titulación</td><td class="k">Dónde</td><td>Directamente en la tarea de la Semana 1 en Canvas</td></tr>
+<tr><td class="k">Cierre</td><td>El indicado en la tarea de Canvas</td><td class="k">Retroalimentación</td><td>Por escrito en Canvas, junto con la nota</td></tr>
+</table>
+
+<h2>Introducción</h2>
+<p>En clase partimos de un número, las ventas de diciembre de Tiendas Killa, y recorrimos hacia atrás el camino que lo produce. Con un millón de pedidos vimos que solo el 20,8&nbsp;% de los clientes gasta más que el promedio de su ciudad, y que la misma consulta tarda unas trece veces menos sobre Parquet que sobre CSV. Con tres lotes sucios vimos que entraban 15 300 filas y salían 14 600, con las 700 restantes explicadas una por una, y que una carga hecha con <code>INSERT</code> duplicó las ventas del día sin dar un solo error.</p>
+<p>Ahora les toca hacer ese recorrido con sus propios datos. Todo proyecto de titulación termina en un número: una tasa, un total, un promedio, la métrica de un modelo. Ese número sale de una tabla, y esa tabla sale de un proceso. Esta entrega les pide construir ese proceso de forma que puedan responder, con evidencia, la pregunta del curso: <strong>¿confiarían en ese número?</strong></p>
+<p>Las tres entregas del curso se construyen una sobre otra. Lo que hagan esta semana es la base de la Semana 2 (el mismo pipeline, con cien veces más datos) y de la Semana 3 (la arquitectura y el gobierno de esos datos).</p>
+
+<h2>La entrega en una mirada</h2>
+<div class="cards">
+<div><b>PARTE 1</b><span>El número y sus fuentes</span>8 pts</div>
+<div><b>PARTE 2</b><span>Preguntar bien</span>16 pts</div>
+<div><b>PARTE 3</b><span>Leer menos</span>10 pts</div>
+<div><b>PARTE 4</b><span>El pipeline</span>20 pts</div>
+<div><b>PARTE 5</b><span>Orquestar y romper</span>8 pts</div>
+<div><b>PARTE 6</b><span>Veredicto</span>4 pts</div>
+<div><b>BITÁCORA</b><span>Predicciones</span>4 pts</div>
+</div>
+
+<h2>Objetivo y alcance</h2>
+<p>Al terminar, cada integrante del grupo podrá:</p>
+<ol>
+<li>Decir qué representa una fila de sus datos y de qué fuentes sale el número principal de su proyecto.</li>
+<li>Responder preguntas que un <code>GROUP BY</code> no resuelve, con CTE y funciones ventana, y leer el resultado con su tamaño real.</li>
+<li>Demostrar con tiempo y plan que una consulta mejoró.</li>
+<li>Construir un pipeline que cuenta sus filas, aparta lo inválido con su motivo y se puede ejecutar dos veces sin cambiar el resultado.</li>
+<li>Describir el pipeline como un grafo de tareas y mostrar que se detiene cuando la fuente cambia.</li>
+</ol>
+<p>Cubre la Unidad 1 del sílabo, <em>Ingeniería y automatización de datos</em>: SQL avanzado y procesamiento analítico; ETL, ELT y pipelines de datos. Ejercita además el pensamiento crítico: justificar decisiones y medir antes de afirmar.</p>
+<div class="box gray"><div class="lbl">Lo que no se pide</div><p>No se entrena ningún modelo ni se usa Spark: eso corresponde a otras asignaturas y a la Semana 2. Toda la entrega cabe en un Colab gratuito con DuckDB y Python, como los notebooks de clase.</p></div>
+
+<h2>Las cinco ideas de la semana que van a usar</h2>
+<table>
+<tr><th>Idea</th><th>Qué significa</th><th>Dónde la usan</th></tr>
+<tr><td class="k">1. Una ventana calcula sin colapsar filas</td><td><code>OVER (PARTITION BY … ORDER BY …)</code> conserva todas las filas y les añade un cálculo sobre sus vecinas.</td><td>Parte 2</td></tr>
+<tr><td class="k">2. Una CTE es una consulta por pasos con nombre</td><td><code>WITH paso AS (…)</code>: cada resultado intermedio se nombra y se prueba.</td><td>Partes 2 y 4</td></tr>
+<tr><td class="k">3. Optimizar es leer menos</td><td>Menos columnas, menos filas, menos archivos. El plan lo confirma.</td><td>Parte 3</td></tr>
+<tr><td class="k">4. ETL y ELT se diferencian en dónde se transforma</td><td>Fuera del destino antes de cargar, o dentro después de cargar el crudo.</td><td>Parte 4</td></tr>
+<tr><td class="k">5. Un pipeline confiable es idempotente y es un grafo</td><td>Correrlo dos veces deja lo mismo; sus tareas tienen dependencias y reintentos.</td><td>Partes 4 y 5</td></tr>
+</table>
+
+<h2>Los datos</h2>
+<p>Se trabaja con los datos del proyecto de titulación del grupo. Según su tipo, la tabla sobre la que se hace la entrega es distinta:</p>
+<table>
+<tr><th>Si su proyecto usa…</th><th>La tabla de esta entrega es…</th></tr>
+<tr><td class="k">Datos tabulares</td><td>Sus tablas tal como las tienen (ventas, pacientes, transacciones, encuestas).</td></tr>
+<tr><td class="k">Imágenes, audio o documentos</td><td>El <strong>inventario</strong>: una fila por archivo, con ruta, etiqueta, tamaño, fecha, fuente y cualquier metadato disponible. Los archivos no se cargan en la tabla.</td></tr>
+<tr><td class="k">Texto</td><td>Una fila por documento o mensaje, con su texto, longitud, fecha, fuente y etiqueta.</td></tr>
+<tr><td class="k">Series de tiempo o sensores</td><td>Una fila por medición, con su marca de tiempo y el identificador de la serie.</td></tr>
+</table>
+<p>Si sus datos pasan de dos millones de filas, trabajen con una muestra y declaren cómo la tomaron. Si tienen menos de mil filas, díganlo: la entrega se puede hacer igual, pero las diferencias de tiempo de la Parte 3 serán pequeñas y deben leerlas así.</p>
+<p><strong>Si sus datos ya vienen limpios y en un solo archivo</strong> (un conjunto público, por ejemplo), necesitan simular cómo llegarían en la vida real. Hagan dos cosas y declárenlas en el informe: (1) divídanlos en al menos <strong>dos lotes</strong>, por fecha o por mitades; (2) en una copia, introduzcan a propósito un 2&nbsp;% de filas repetidas y <strong>un defecto más</strong> de su elección (valores vacíos, un formato distinto, una clave que no existe). El original no se modifica.</p>
+<div class="box"><div class="lbl">Tres reglas</div>
+<p><strong>1. El crudo no se toca.</strong> Se carga tal como llegó, como texto, y se transforma en otra tabla.<br>
+<strong>2. Cada paso cuenta sus filas.</strong> Las que entran deben ser iguales a las que salen más las que se explican.<br>
+<strong>3. Todo se ejecuta dos veces.</strong> Si el resultado cambia en la segunda corrida, el pipeline no está terminado.</p></div>
+
+<h2>Qué se entrega</h2>
+<p>Dos cosas, en la <strong>misma tarea de Canvas</strong>:</p>
+<ol>
+<li><strong>El informe en PDF</strong>, de máximo 6 páginas sin contar portada ni anexos, con el nombre <code>S1_Grupo&lt;número&gt;_informe.pdf</code>.</li>
+<li><strong>El enlace al Colab</strong> ejecutado, con todas las salidas visibles. Va en el comentario de la entrega y en la portada del informe.</li>
+</ol>
+<p>Tres pasos antes de subir:</p>
+<ol>
+<li><strong>Ejecutar y guardar.</strong> <em>Entorno de ejecución → Ejecutar todo</em>. Debe terminar sin errores. Guarden.</li>
+<li><strong>Compartir.</strong> <em>Cualquier persona con el vínculo → Lector</em>. Pruébenlo en una ventana de incógnito.</li>
+<li><strong>Subir</strong> el PDF y pegar el enlace.</li>
+</ol>
+<div class="box gray"><div class="lbl">Después de entregar</div><p>No editen el Colab entregado. Para seguir trabajando, usen <em>Archivo → Guardar una copia en Drive</em>.</p></div>
+<p>El código se revisa en el Colab. En el PDF van solo tablas, gráficos y fragmentos cortos. <strong>Todas las cifras del informe deben salir de una salida del Colab.</strong></p>
+
+<h2>Estructura del informe</h2>
+<table>
+<tr><th>Sección</th><th>Páginas</th><th>Qué no puede faltar</th></tr>
+<tr><td class="k">Portada</td><td>No cuenta</td><td>Grupo, integrantes, proyecto de titulación, enlace al Colab.</td></tr>
+<tr><td class="k">1. El número y sus fuentes</td><td>½</td><td>Fuentes, granularidad, el número y su definición exacta.</td></tr>
+<tr><td class="k">2. Preguntar bien</td><td>1½</td><td>Tabla de perfilado; cinco consultas con su pregunta, su resultado y su lectura.</td></tr>
+<tr><td class="k">3. Leer menos</td><td>½</td><td>Tabla antes/después con tiempo y lo que cambió en el plan.</td></tr>
+<tr><td class="k">4. El pipeline</td><td>2</td><td>ETL o ELT y por qué; chequeos; tabla de cuadre; prueba de la doble corrida.</td></tr>
+<tr><td class="k">5. Orquestar y romper</td><td>1</td><td>Diagrama del grafo; registro de la corrida rota; estado de la tabla antes y después.</td></tr>
+<tr><td class="k">6. Veredicto</td><td>½</td><td>Sí, no o sí con condiciones; con qué evidencia; qué falta.</td></tr>
+<tr><td class="k">Anexos</td><td>No cuentan</td><td>Bitácora y uso de IA.</td></tr>
+</table>
+
+<div class="parte brk"><span class="tag">PARTE 1</span><span class="t">El número y sus fuentes</span><span class="pts">8 pts</span></div>
+<p class="intro">Antes de escribir una consulta hay que saber qué se va a defender y de dónde viene.</p>
+<h3>1a · Fuentes y granularidad (4 pts)</h3>
+<ol>
+<li>Listen las fuentes de datos de su proyecto: de dónde vienen, en qué formato, quién las produce y cada cuánto se actualizan.</li>
+<li>Para la tabla principal, completen la frase: «Una fila es…». Indiquen cuál es su clave (la columna o combinación de columnas que identifica una fila) y compruébenlo con una consulta.</li>
+</ol>
+<h3>1b · El número (4 pts)</h3>
+<ol>
+<li>Elijan <strong>un número</strong> de su proyecto que alguien usaría para decidir. Escríbanlo con su definición exacta: qué se cuenta o se suma, sobre qué filas y en qué periodo.</li>
+<li>Digan quién lo usaría y qué decisión cambiaría si el número estuviera un 10&nbsp;% por encima o por debajo.</li>
+</ol>
+<div class="box"><div class="lbl">Un detalle que suele fallar</div><p>«La exactitud del modelo» o «las ventas» no es una definición. «Suma de <code>total</code> de los pedidos no anulados con fecha entre el 1 y el 31 de diciembre de 2025» sí lo es. Si dos integrantes del grupo calcularían el número de forma distinta, la definición no está terminada.</p></div>
+
+<div class="parte"><span class="tag">PARTE 2</span><span class="t">Preguntar bien</span><span class="pts">16 pts</span></div>
+<p class="intro">Como en el NB01: primero mirar, después preguntar lo que un resumen no responde.</p>
+<h3>2a · Perfilado (4 pts)</h3>
+<p>Una tabla con, al menos: número de filas y columnas, rango de fechas (o del campo que ordene sus datos), valores vacíos por columna, filas repetidas y claves repetidas. Señalen <strong>el hallazgo que no esperaban</strong>.</p>
+<h3>2b · Cinco consultas analíticas (12 pts)</h3>
+<p>Cinco preguntas de su proyecto, respondidas con SQL. Entre las cinco debe haber:</p>
+<ul>
+<li>al menos <strong>dos con CTE</strong> de dos o más pasos;</li>
+<li>al menos <strong>tres con funciones ventana</strong>, y de ellas una de puesto (<code>row_number</code> o <code>rank</code>), una que mire a otra fila o acumule (<code>lag</code>, <code>lead</code>, <code>sum</code> o <code>avg</code> con marco), y al menos una con <code>PARTITION BY</code>.</li>
+</ul>
+<p>Una misma consulta puede cumplir varias condiciones. Para cada una, el informe muestra: la pregunta en una frase, el resultado (tabla o gráfico) y <strong>una lectura de dos o tres líneas</strong> con el tamaño real de lo que encontraron. El SQL completo queda en el Colab.</p>
+<div class="box gray"><div class="lbl">Para pensar</div><p>En cada consulta con ventana, pregúntense qué pasaría si quitaran el <code>PARTITION BY</code>. Si la respuesta es «compararía filas de grupos distintos», están usándolo bien. Y cuenten las filas: una ventana no debe cambiar cuántas hay.</p></div>
+
+<div class="parte"><span class="tag">PARTE 3</span><span class="t">Leer menos</span><span class="pts">10 pts</span></div>
+<p class="intro">Una mejora se demuestra con dos mediciones, no con una afirmación.</p>
+<ol>
+<li>Elijan una de sus consultas de la Parte 2 y una sola forma de hacer que lea menos: guardar los datos en Parquet en lugar de CSV, pedir solo las columnas necesarias, filtrar antes de unir, o particionar por una columna que aparezca en el filtro.</li>
+<li>Midan <strong>antes y después</strong>: el tiempo (la mediana de al menos tres corridas, como la función <code>cronometro</code> del NB01) y el plan con <code>EXPLAIN</code>.</li>
+<li>Presenten una tabla con ambas mediciones y dos o tres líneas que digan <strong>qué cambió en el plan</strong> (qué columnas se leen, dónde se aplica el filtro) y si el resultado de la consulta es idéntico.</li>
+</ol>
+<div class="box"><div class="lbl">Un detalle que suele fallar</div><p>Cambiar dos cosas a la vez y no saber cuál produjo la mejora. Cambien <strong>una sola</strong>. Y si la mejora es pequeña o no existe, repórtenla así y expliquen por qué (pocos datos, la consulta ya leía poco): un resultado nulo bien explicado vale lo mismo que una mejora grande.</p></div>
+
+<div class="parte brk"><span class="tag">PARTE 4</span><span class="t">El pipeline</span><span class="pts">20 pts</span></div>
+<p class="intro">Como en el NB02: de crudo a confiable, con la cuenta cerrada y la prueba de la doble corrida.</p>
+<h3>4a · Extraer y medir la calidad (6 pts)</h3>
+<ol>
+<li>Carguen sus lotes <strong>tal como llegan</strong>, como texto, en una tabla de crudo. Conserven el nombre del archivo de origen.</li>
+<li>Digan si su pipeline es <strong>ETL o ELT</strong> y por qué esa opción conviene a su proyecto. Mencionen un caso en el que elegirían la otra.</li>
+<li>Escriban <strong>cuatro chequeos de calidad</strong>, uno por familia: unicidad, completitud, validez e integridad referencial (si tienen una sola tabla, sustituyan este último por un segundo chequeo de validez y díganlo). Presenten cuántas filas fallan cada uno.</li>
+</ol>
+<h3>4b · Transformar y cerrar la cuenta (8 pts)</h3>
+<ol>
+<li>Transformen el crudo en una tabla limpia. Para cada problema, decidan: <strong>reparar</strong>, <strong>quitar lo que sobra</strong> o <strong>rechazar</strong>. Lo rechazado va a una tabla aparte <strong>con su motivo</strong>; no se borra.</li>
+<li>Presenten la <strong>tabla de cuadre</strong>: filas que entran, filas repetidas que sobran, filas rechazadas por cada motivo y filas que salen.</li>
+<li>Añadan un <code>assert</code> que detenga la ejecución si la cuenta no cierra.</li>
+<li>Justifiquen en una línea cada decisión de rechazo: ¿por qué esa fila no tiene arreglo?</li>
+</ol>
+<h3>4c · Cargar de forma idempotente (6 pts)</h3>
+<ol>
+<li>Carguen la tabla limpia en la tabla final con una estrategia que se pueda repetir: insertar o actualizar por clave (<code>ON CONFLICT</code>), o borrar y volver a escribir el tramo completo.</li>
+<li><strong>La prueba de la doble corrida:</strong> ejecuten la carga dos veces seguidas y muestren, después de cada una, el número de filas y el valor de <strong>su número</strong> de la Parte 1. Deben ser idénticos.</li>
+<li>Carguen el segundo lote y muestren cuántas filas se insertaron y cuántas se actualizaron.</li>
+</ol>
+<div class="box"><div class="lbl">Un detalle que suele fallar</div><p>Elegir como clave una columna que no es única. Si la clave se repite, la carga por clave falla o, peor, sobrescribe filas distintas. Comprueben la clave en la Parte 1a antes de usarla aquí.</p></div>
+
+<div class="parte"><span class="tag">PARTE 5</span><span class="t">Orquestar y romper</span><span class="pts">8 pts</span></div>
+<p class="intro">Un pipeline confiable se ejecuta solo y se detiene solo.</p>
+<h3>5a · El grafo (4 pts)</h3>
+<ol>
+<li>Dibujen su pipeline como un grafo de tareas con sus dependencias (pueden usar el mini-orquestador del NB02, o un diagrama hecho a mano o en cualquier herramienta).</li>
+<li>Para <strong>cada tarea</strong>, indiquen: qué pasa si falla, si tiene sentido reintentarla y por qué. Digan a qué hora y cada cuánto correría en su proyecto.</li>
+</ol>
+<h3>5b · Romperlo a propósito (4 pts)</h3>
+<ol>
+<li>Provoquen <strong>un fallo real</strong>: un lote con una columna renombrada o ausente, un lote enviado dos veces, o valores fuera de rango en una columna crítica.</li>
+<li>Muestren el registro de la corrida: qué tarea falló, con qué mensaje y cuáles se omitieron.</li>
+<li>Muestren el número de filas y <strong>su número</strong> antes y después: la tabla final debe quedar intacta.</li>
+</ol>
+<div class="box gray"><div class="lbl">Para pensar</div><p>El fallo peligroso no es el que detiene el pipeline, sino el que pasa sin ruido: una columna que cambia de dólares a centavos no produce ningún error. ¿Cuál de sus chequeos lo detectaría? Si ninguno, díganlo en el veredicto.</p></div>
+
+<div class="parte"><span class="tag">PARTE 6</span><span class="t">Veredicto</span><span class="pts">4 pts</span></div>
+<p>En media página: <strong>¿confiarían hoy en su número?</strong> Respondan sí, no o sí bajo condiciones, y sosténganlo con tres evidencias de esta entrega (una cifra de cada una): la cuenta de filas, la doble corrida y la corrida rota. Cierren con lo que todavía no pueden garantizar. «Todavía no» es una respuesta válida si está bien argumentada.</p>
+
+<h2>Bitácora de predicciones (4 pts)</h2>
+<p>Antes de cada ejecución importante, escriban en una celda de texto del Colab qué esperan que salga (un número o un rango) y por qué. Debajo, después de ejecutar, qué salió y qué explica la diferencia. Mínimo <strong>tres entradas</strong>; se copian al anexo con este formato:</p>
+<table class="keep">
+<tr><th>Qué íbamos a ejecutar</th><th>Antes de ejecutar: qué esperábamos y por qué</th><th>Después de ejecutar: qué salió y qué lo explica</th></tr>
+<tr><td>Ejemplo: filas que llegan a la tabla limpia</td><td>«Unas 9 800 de 10 000: creemos que solo se rechazan los vacíos.»</td><td>«9 412. No habíamos contado las 380 filas repetidas.»</td></tr>
+</table>
+<div class="box"><div class="lbl">Escríbanla ustedes</div><p>Una predicción redactada por una IA, o escrita después de una primera ejecución, no cuenta. Acertar no da puntos; explicar bien por qué fallaron, sí. Buenos momentos para predecir: cuántas filas devuelve una consulta con ventana, cuánto mejora la consulta de la Parte 3, cuántas filas se rechazan, qué pasa en la segunda corrida.</p></div>
+
+<h2>Uso de inteligencia artificial</h2>
+<p>Pueden usar asistentes de IA para escribir o depurar SQL y Python. Se pide un anexo de media página con: la herramienta, para qué parte la usaron y <strong>una sugerencia que rechazaron o corrigieron</strong>, y por qué. Un código o un texto que nadie del grupo pueda explicar no se califica.</p>
+
+<h2>Antes de entregar</h2>
+<ul>
+<li>El Colab se ejecuta completo, sin errores, y el enlace abre en incógnito.</li>
+<li>La portada tiene el enlace y los nombres de todos los integrantes.</li>
+<li>El número de la Parte 1 tiene una definición que no admite dos lecturas.</li>
+<li>Hay cinco consultas: al menos dos con CTE y tres con ventana, cada una con su lectura.</li>
+<li>La Parte 3 cambia una sola cosa y muestra tiempo y plan, antes y después.</li>
+<li>La tabla de cuadre cierra y hay un <code>assert</code> que lo comprueba.</li>
+<li>La doble corrida muestra el mismo número las dos veces.</li>
+<li>La corrida rota deja la tabla final intacta.</li>
+<li>Cada cifra del informe aparece en una salida del Colab.</li>
+<li>La bitácora tiene al menos tres entradas escritas antes de ejecutar, y está el anexo de IA.</li>
+</ul>
+
+<h2>Ruta de trabajo sugerida</h2>
+<table class="keep">
+<tr><th>Momento</th><th>Qué hacer</th></tr>
+<tr><td class="k">Sábado, después de clase</td><td>Parte 1 completa: acordar el número y su definición. Abrir un Colab nuevo a partir del NB02.</td></tr>
+<tr><td class="k">Domingo</td><td>Parte 2: perfilado y las cinco consultas. Primera entrada de la bitácora.</td></tr>
+<tr><td class="k">Lunes</td><td>Partes 3 y 4: la medición y el pipeline hasta la doble corrida.</td></tr>
+<tr><td class="k">Martes</td><td>Parte 5 y veredicto. Ejecutar todo desde cero, revisar la lista y entregar.</td></tr>
+</table>
+
+<h2>Rúbrica</h2>
+<p class="small">De los 70 puntos, 32 dependen de lecturas y decisiones que solo el grupo puede hacer sobre sus propios datos: la definición del número, la lectura de cada consulta, las decisiones de rechazo, el análisis del fallo, el veredicto y la bitácora.</p>
+<table class="rub">
+<tr><th>Criterio</th><th>Pts</th><th>Excelente</th><th>Aceptable</th><th>Insuficiente</th></tr>
+<tr><td class="k">1a · Fuentes y granularidad</td><td class="p">4</td><td><span class="lv">4</span>Fuentes descritas; «una fila es…» correcto; clave comprobada con una consulta.</td><td><span class="lv">2–3</span>Granularidad correcta, pero la clave se afirma sin comprobar.</td><td><span class="lv">0–1</span>No se sabe qué es una fila o la clave no es única.</td></tr>
+<tr><td class="k">1b · El número</td><td class="p">4</td><td><span class="lv">4</span>Definición exacta y reproducible; usuario y decisión concretos.</td><td><span class="lv">2–3</span>Número claro, definición con algún hueco (periodo, filtros).</td><td><span class="lv">0–1</span>Número genérico, sin definición.</td></tr>
+<tr><td class="k">2a · Perfilado</td><td class="p">4</td><td><span class="lv">4</span>Tabla completa y un hallazgo inesperado con su tamaño.</td><td><span class="lv">2–3</span>Tabla completa, sin lectura.</td><td><span class="lv">0–1</span>Solo filas y columnas.</td></tr>
+<tr><td class="k">2b · Cinco consultas</td><td class="p">12</td><td><span class="lv">10–12</span>Cumplen todas las condiciones; son preguntas del proyecto; cada lectura da el tamaño real; particiones correctas.</td><td><span class="lv">6–9</span>Cumplen las condiciones, con lecturas genéricas o alguna ventana mal particionada.</td><td><span class="lv">0–5</span>Faltan consultas o condiciones; resultados sin lectura.</td></tr>
+<tr><td class="k">3 · Leer menos</td><td class="p">10</td><td><span class="lv">9–10</span>Un solo cambio; mediana de tres corridas; plan antes y después con lo que cambió; resultado idéntico verificado.</td><td><span class="lv">5–8</span>Hay tiempos antes y después, pero falta el plan o se cambiaron varias cosas.</td><td><span class="lv">0–4</span>Se afirma una mejora sin medirla.</td></tr>
+<tr><td class="k">4a · Extraer y calidad</td><td class="p">6</td><td><span class="lv">6</span>Crudo intacto con origen; ETL o ELT justificado con un contraejemplo; cuatro chequeos con conteos.</td><td><span class="lv">3–5</span>Chequeos presentes; justificación débil o crudo ya modificado.</td><td><span class="lv">0–2</span>Sin chequeos o sin crudo.</td></tr>
+<tr><td class="k">4b · Transformar y cuadre</td><td class="p">8</td><td><span class="lv">7–8</span>Reparar, quitar y rechazar bien diferenciados; rechazados con motivo; cuadre exacto con <code>assert</code>; decisiones justificadas.</td><td><span class="lv">4–6</span>La cuenta cierra, pero se borran filas sin guardarlas o sin justificar.</td><td><span class="lv">0–3</span>La cuenta no cierra o no se presenta.</td></tr>
+<tr><td class="k">4c · Carga idempotente</td><td class="p">6</td><td><span class="lv">6</span>Doble corrida con filas y número idénticos; segundo lote con insertadas y actualizadas.</td><td><span class="lv">3–5</span>Doble corrida correcta; falta el segundo lote o el número.</td><td><span class="lv">0–2</span>La segunda corrida cambia el resultado o no se probó.</td></tr>
+<tr><td class="k">5a · El grafo</td><td class="p">4</td><td><span class="lv">4</span>Dependencias correctas; análisis de fallo y reintento por tarea; horario razonado.</td><td><span class="lv">2–3</span>Grafo correcto, análisis general y no por tarea.</td><td><span class="lv">0–1</span>Lista de pasos sin dependencias.</td></tr>
+<tr><td class="k">5b · Romperlo</td><td class="p">4</td><td><span class="lv">4</span>Fallo real; registro claro; tabla final intacta demostrada con cifras.</td><td><span class="lv">2–3</span>El pipeline se detiene, pero no se muestra el antes y el después.</td><td><span class="lv">0–1</span>No se provocó el fallo o el pipeline cargó datos malos.</td></tr>
+<tr><td class="k">6 · Veredicto</td><td class="p">4</td><td><span class="lv">4</span>Postura clara con tres cifras de la entrega y sus límites.</td><td><span class="lv">2–3</span>Postura clara, evidencia parcial.</td><td><span class="lv">0–1</span>Opinión sin cifras.</td></tr>
+<tr><td class="k">Bitácora</td><td class="p">4</td><td><span class="lv">4</span>Tres o más predicciones previas con razón, y la diferencia explicada.</td><td><span class="lv">2–3</span>Tres entradas, con explicaciones superficiales.</td><td><span class="lv">0–1</span>Menos de tres, o escritas después de ejecutar.</td></tr>
+</table>
+
+<h2>Conclusión</h2>
+<p>Esta entrega no busca el pipeline más sofisticado, sino uno del que puedan decir tres cosas con una cifra cada una: cuántas filas entraron y cuántas salieron, qué pasa si corre dos veces y qué pasa cuando la fuente cambia. Con eso, la pregunta del curso deja de ser una opinión. La próxima semana el mismo pipeline tendrá que aguantar cien veces más datos.</p>
+
+<h2>Bibliografía</h2>
+<div class="bib">
+<p>DuckDB Foundation. (s. f.). <em>DuckDB documentation</em>. Recuperado el 30 de noviembre de 2026, de https://duckdb.org/docs/</p>
+<p>Kleppmann, M. (2017). <em>Designing data-intensive applications: The big ideas behind reliable, scalable, and maintainable systems</em>. O'Reilly Media.</p>
+<p>Reis, J., &amp; Housley, M. (2022). <em>Fundamentals of data engineering: Plan and build robust data systems</em>. O'Reilly Media.</p>
+</div>

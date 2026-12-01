@@ -1,0 +1,70 @@
+<p class="author">Autor: Andrés Ordóñez-Bolaños</p>
+<p class="kicker">Ingeniería y Arquitectura de Datos Modernas · Lectura de tendencia · Semana 3</p>
+<h1>¿Data fabric o data mesh?</h1>
+<p class="lead">Quién responde por los datos cuando la inteligencia artificial los consume. El cuello de botella dejó de ser el cómputo: ahora es la confianza.</p>
+<table class="meta">
+<tr><td class="k">Valor</td><td>10 puntos (lectura y encuesta)</td><td class="k">Qué se hace</td><td>Leer y responder la encuesta de tendencia en Canvas</td></tr>
+<tr><td class="k">Tiempo</td><td>Unos 20 minutos</td><td class="k">Cierre</td><td>El indicado en la tarea de Canvas</td></tr>
+</table>
+
+<h2>Por qué importa esta semana</h2>
+<p>En tres semanas construyeron un pipeline, lo llevaron a Spark y lo guardaron por capas. Esta semana le añadieron lo que casi siempre se deja para el final: un catálogo, el linaje de un número y un contrato de datos que falla cuando la fuente cambia. Esta lectura explica por qué esa parte, que parece administrativa, es hoy la que decide si una organización puede usar sus datos, y por qué en Ecuador dejó de ser opcional.</p>
+
+<h2>Contexto: dos respuestas al mismo desorden</h2>
+<p>Cuando una organización crece, sus datos se reparten en decenas de sistemas y nadie sabe qué existe ni cuál versión es la buena. Hay dos grandes propuestas para ordenarlo.</p>
+<p><strong>Data fabric</strong> apuesta por la tecnología: una capa que recorre todas las fuentes, recoge sus metadatos (qué tablas hay, de dónde vienen, qué contienen) y con ellos integra, clasifica y gobierna de forma centralizada, sin mover necesariamente los datos. La imagen es un tejido que conecta lo que ya existe.</p>
+<p><strong>Data mesh</strong> apuesta por la organización. Zhamak Dehghani lo formuló con cuatro principios: propiedad descentralizada por dominios, el dato como producto, una plataforma de autoservicio y un gobierno federado y automatizado (Dehghani, 2020). La idea de fondo es que quien conoce los datos, el equipo de ventas o el de logística, responde por ellos.</p>
+<div class="box"><div class="lbl">No son rivales</div><p>Fabric responde «¿con qué tecnología conecto y gobierno?». Mesh responde «¿quién es el responsable?». Muchas organizaciones necesitan las dos respuestas, y esa es justamente la tendencia.</p></div>
+
+<h2>La tendencia: de mover datos a poder confiar en ellos</h2>
+<p><strong>La confianza subió al primer lugar.</strong> En la encuesta anual de dbt Labs (363 profesionales), la confianza en los datos pasó de ser prioridad para el 66&nbsp;% al 83&nbsp;% en un año. La misma encuesta muestra el desbalance: el 72&nbsp;% prioriza la IA para escribir código y solo el 24&nbsp;% para probar y vigilar pipelines; el 41&nbsp;% señala como problema que no está claro quién es dueño de los datos (Green, 2026).</p>
+<p><strong>El obstáculo es cultural.</strong> Según una nota de CDO Magazine sobre un anuncio de Gartner de septiembre de 2026, la firma predice que para 2027 el 60&nbsp;% de las organizaciones que no atiendan los problemas culturales de su gobierno de datos fracasará al gobernar su IA. En una encuesta de marzo a 223 líderes de datos, el 60&nbsp;% citó la resistencia cultural como barrera y el 40&nbsp;% la falta de financiación (Sen, 2026). Es una fuente secundaria: no pudimos abrir el comunicado original.</p>
+<p><strong>Los acuerdos se vuelven código.</strong> Dos estándares abiertos, ambos proyectos graduados de la fundación LF AI &amp; Data, formalizan lo que hicieron a mano esta semana. El <em>Open Data Contract Standard</em> define cómo escribir un contrato de datos; su versión 3.2.0 añade un «contexto para IA»: indicaciones para los agentes sobre qué está verificado y qué no deben hacer con esos datos (Bitol, 2026). <em>OpenLineage</em> define cómo registrar el linaje con tres entidades: conjunto de datos, trabajo y ejecución (OpenLineage, s. f.).</p>
+
+<h2>Un caso de este mes: Microsoft mueve el gobierno de Purview a Fabric</h2>
+<p>El contenido de esta asignatura menciona Azure Purview, hoy Microsoft Purview. El 12 de noviembre de 2026, Microsoft anunció que su solución de gobierno de datos pasa a ser Microsoft Fabric, con el catálogo de OneLake como base, y que el soporte del gobierno de datos de Purview termina el 12 de noviembre de 2027 (Portillo, 2026). La documentación del catálogo unificado de Purview ya lleva el aviso de retiro y no admite cuentas nuevas de gobierno (Microsoft, 2026). Purview continúa para seguridad y cumplimiento.</p>
+<p>Dos lecciones. La primera: <strong>los conceptos duran más que los productos</strong>. Catálogo, clasificación, linaje y dominios siguen siendo los mismos; cambió la caja. Por eso en clase los construyeron sin producto. La segunda es la tensión de esta lectura en un solo ejemplo: la documentación de Microsoft recomienda un gobierno <em>federado</em>, con dominios y productos de datos, que es el vocabulario del mesh, mientras la empresa concentra todo en una sola plataforma.</p>
+
+<h2>Ecuador: de cero sanciones a las primeras multas</h2>
+<p>La Ley Orgánica de Protección de Datos Personales se expidió el 26 de mayo de 2021 y su reglamento general en noviembre de 2023 (Superintendencia de Protección de Datos Personales [SPDP], 2026). La Superintendencia empezó a operar en octubre de 2024. En septiembre de 2025, un reportaje de Primicias contaba 191 denuncias recibidas, 34 funcionarios y ninguna sanción, y recordaba que las infracciones graves se multan con entre el 0,7&nbsp;% y el 1&nbsp;% del volumen de negocio (Almeida &amp; Mena Mena, 2025).</p>
+<p>Tres meses después llegaron las primeras. Según una alerta legal de EY Ecuador, la SPDP multó a LigaPro con 259 644,01 dólares, con la obligación de informar a 14 398 titulares y eliminar datos, y a la Federación Ecuatoriana de Fútbol con 194 856,16 dólares, en ambos casos por aplicaciones de registro de aficionados y por no contar con medidas administrativas, técnicas y organizativas suficientes tras incumplir medidas correctivas (EY Ecuador, 2025).</p>
+<p>En 2026 la Superintendencia publicó normas sobre transferencias de datos, tratamiento a gran escala, <strong>sistemas de inteligencia artificial</strong> (resolución SPDP-SPD-2026-0009-R, de febrero), datos biométricos y notificación de vulneraciones (SPDP, 2026).</p>
+<p>La relación con este curso es directa. «Medidas técnicas y organizativas» se traduce en preguntas de ingeniería de datos: ¿saben qué columnas contienen datos personales?, ¿pueden decir a qué tablas llegó el dato de una persona?, ¿pueden borrarlo en todas? Sin clasificación y sin linaje, no hay forma de responder.</p>
+
+<h2>Tensiones y debates</h2>
+<p><strong>Control central contra autonomía.</strong> Un gobierno central protege y también se vuelve cuello de botella; la autonomía de los dominios acelera y también produce diez definiciones de «cliente activo».</p>
+<p><strong>Herramienta contra cultura.</strong> Las plataformas prometen gobierno automático; la evidencia disponible apunta a que el problema principal es de responsabilidades. Un catálogo que nadie mantiene es otro silo.</p>
+<p><strong>Un solo proveedor.</strong> Concentrar el gobierno en una plataforma simplifica la operación y aumenta la dependencia. Es la misma discusión de la semana pasada sobre los catálogos.</p>
+
+<h2>Conexión con su proyecto de titulación</h2>
+<ol>
+<li>¿Qué columnas de su proyecto contienen datos personales o sensibles? ¿Dónde está escrito?</li>
+<li>Elijan el número principal de su proyecto: ¿pueden nombrar cada tabla y cada archivo por los que pasó?</li>
+<li>¿Quién responde hoy si ese número está mal: quien produce el dato, quien lo transforma o quien lo usa?</li>
+<li>Si un sistema de IA va a consumir sus datos, ¿qué promesas necesita que se cumplan antes?</li>
+</ol>
+
+<h2>Para profundizar</h2>
+<p>El artículo de Dehghani (2020) es la referencia original de data mesh y se lee en media hora. La página de resoluciones de la SPDP (2026) reúne toda la normativa ecuatoriana vigente; vale la pena revisar la que aplique al sector de su proyecto.</p>
+
+<h2>Referencias</h2>
+<div class="bib">
+<p>Almeida, M., &amp; Mena Mena, P. (2025, 9 de septiembre). Cero sanciones en Ecuador por una ley de protección de datos personales blandengue. <em>Primicias</em>. https://www.primicias.ec/politica/cero-sanciones-ecuador-ley-proteccion-datos-personales-blandengue-104527/</p>
+<p>Bitol. (2026, 8 de septiembre). <em>Open Data Contract Standard v3.2.0</em>. GitHub. https://github.com/bitol-io/open-data-contract-standard/releases</p>
+<p>Dehghani, Z. (2020, 3 de diciembre). <em>Data mesh principles and logical architecture</em>. martinfowler.com. https://martinfowler.com/articles/data-mesh-principles.html</p>
+<p>EY Ecuador. (2025, diciembre). <em>La SPDP impone las primeras sanciones por infracciones graves a la LOPDP</em> [Alerta legal]. https://www.ey.com/content/dam/ey-unified-site/ey-com/es-ec/technical/tax/documents/ey-legal-alert-9dic-spdp-sanciones-fy26.pdf</p>
+<p>Green, E. (2026, 14 de abril). <em>New dbt Labs report finds AI-driven acceleration is outpacing trust and governance</em>. dbt Labs. https://www.getdbt.com/blog/new-dbt-labs-report-finds-ai-driven-acceleration-is-outpacing-trust-and-governance</p>
+<p>Microsoft. (2026, 13 de octubre). <em>Learn about Microsoft Purview Unified Catalog</em>. Microsoft Learn. https://learn.microsoft.com/en-us/purview/unified-catalog</p>
+<p>OpenLineage. (s. f.). <em>About OpenLineage</em>. Recuperado el 30 de noviembre de 2026, de https://openlineage.io/docs/</p>
+<p>Portillo, D. (2026, 12 de noviembre). <em>A next step in the evolution of the Microsoft data governance strategy</em>. Microsoft Security Community Blog. https://techcommunity.microsoft.com/blog/microsoft-security-blog/a-next-step-in-the-evolution-of-the-microsoft-data-governance-strategy/4572227</p>
+<p>Sen, T. (2026, 22 de septiembre). Gartner: Ignore data culture, and 60% of AI governance efforts will fail by 2027. <em>CDO Magazine</em>. https://www.cdomagazine.tech/aiml/gartner-ignore-data-culture-and-60-of-ai-governance-efforts-will-fail-by-2027</p>
+<p>Superintendencia de Protección de Datos Personales. (2026). <em>Resoluciones</em>. https://www.spdp.gob.ec/resoluciones/</p>
+</div>
+
+<h2 class="brk">Encuesta de tendencia · Semana 3</h2>
+<p class="small">Cinco preguntas de opción múltiple, una respuesta por pregunta. No hay respuestas correctas: interesa su situación y su criterio después de la lectura.</p>
+<div class="q"><p>1. Si mañana cambia una columna en la fuente de sus datos, ¿cómo se enteraría?</p><ol><li>Me avisan antes del cambio</li><li>Falla el pipeline</li><li>Lo noto cuando el informe sale raro</li><li>Probablemente no me entero</li></ol></div>
+<div class="q"><p>2. ¿Quién responde hoy por la calidad de los datos de su proyecto?</p><ol><li>Quien los produce</li><li>Quien los usa</li><li>Un equipo de datos</li><li>Nadie en particular</li></ol></div>
+<div class="q"><p>3. ¿Qué modelo encaja mejor con su organización?</p><ol><li>Un gobierno centralizado</li><li>Data fabric: integración y gobierno guiados por metadatos</li><li>Data mesh: dominios responsables de sus datos</li><li>Una combinación de los anteriores</li></ol></div>
+<div class="q"><p>4. ¿Qué es lo primero que documentaría de sus datos?</p><ol><li>De dónde vienen (linaje)</li><li>Qué significa cada campo</li><li>Qué datos son personales o sensibles</li><li>Quién es el responsable</li></ol></div>
+<div class="q"><p>5. Con todo lo construido en el curso, ¿confiaría hoy en el número principal de su proyecto?</p><ol><li>Sí</li><li>Sí, con condiciones</li><li>Todavía no</li><li>No sabría demostrarlo</li></ol></div>

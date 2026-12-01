@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Semana 3 · Arquitecturas modernas para sistemas analíticos e inteligentes</title>
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/config.js"></script>
+</head>
+<body>
+<nav class="topbar"><div class="wrap">
+  <a class="brand" href="../">Datos <span>Modernos</span></a>
+  <a class="tab" href="../">Curso</a>
+  <a class="tab" href="../semana1/">Semana 1</a>
+  <a class="tab" href="../semana2/">Semana 2</a>
+  <a class="tab on" href="./">Semana 3</a>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <p class="kicker">UIDE · Ingeniería y Arquitectura de Datos Modernas · Semana 3</p>
+  <h1>¿Quién responde <em>por este dato</em>?</h1>
+  <p class="lead">Una arquitectura es un conjunto de decisiones con costo; el gobierno es saber quién responde por cada una. La semana tiene dos temas: <b>gobernar</b> los datos (catálogo, clasificación, linaje y contratos) y <b>llevarlos a cada consumidor</b> con el flujo que necesita, incluidos los sistemas inteligentes.</p>
+  <ul class="facts">
+    <li><b>Docente</b> · Andrés Ordóñez-Bolaños</li>
+    <li><b>Sesión</b> · sábado 19 de diciembre de 2026 · 08:00–11:30 · Teams</li>
+  </ul>
+</div></header>
+
+<section><div class="wrap">
+  <p class="kicker">La semana en cuatro pasos</p>
+  <h2>Haz esto, en este orden</h2>
+  <div class="grid g4">
+    <div class="card t-violet"><span class="step-n">1</span><h3>Pre-quiz</h3><p>Al empezar la clase. No es nota: es tu punto de partida.</p><div class="btns"><a class="btn teal" href="quiz/?pre">Empezar</a></div></div>
+    <div class="card t-violet"><span class="step-n">2</span><h3>Proyectos en clase</h3><p>Dos notebooks: gobierno de datos y datos para sistemas inteligentes.</p><div class="btns"><a class="btn alt" href="#proyectos">Ver los notebooks</a></div></div>
+    <div class="card t-violet"><span class="step-n">3</span><h3>Repasa</h3><p>Las slides de la clase y la guía de estudio.</p><div class="btns"><a class="btn alt" href="slides/">Slides</a><a class="btn alt" href="guia/">Guía</a></div></div>
+    <div class="card t-violet"><span class="step-n">4</span><h3>Quiz final</h3><p>Las cinco ideas clave vuelven: mide tu avance.</p><div class="btns"><a class="btn teal" href="quiz/?final">Empezar</a></div></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <p class="kicker">Recorderis</p>
+  <h2>De dónde venimos</h2>
+  <div class="note"><p>En la Semana 1 construimos el camino del número y en la Semana 2 lo hicimos aguantar más datos: Spark para procesar repartido, un lago por capas con tablas Delta y un modelo estrella. Repasa en la <a href="../semana2/guia/">guía de la Semana 2</a> el viaje en el tiempo y las dimensiones tipo 2: los dos vuelven hoy. Esta semana la pregunta ya no es si el número sale bien, sino <b>quién responde por él y qué promete</b>.</p></div>
+</div></section>
+
+<section><div class="wrap">
+  <p class="kicker">Las dos preguntas de la semana</p>
+  <div class="grid g2">
+    <div class="card t-violet">
+      <span class="tag violet">Tema 1 · Arquitecturas modernas de datos</span>
+      <h3>¿Qué hay, de dónde viene y qué promete cada dato?</h3>
+      <p>Fundamentos de data fabric y data mesh; integración, interoperabilidad y gobierno de datos distribuidos: catálogo, clasificación de datos personales, linaje y contratos de datos. Y cómo se hace en Microsoft Purview y Fabric.</p>
+    </div>
+    <div class="card t-teal">
+      <span class="tag">Tema 2 · Ingeniería de datos para sistemas analíticos</span>
+      <h3>¿Cómo llega el dato a cada consumidor, y en qué estado?</h3>
+      <p>Gestión y flujo de datos: lote, incremental y flujo continuo; datos que llegan tarde; captura de cambios; y la tabla que necesita un sistema de ciencia de datos o IA: correcta a la fecha y versionada.</p>
+    </div>
+  </div>
+  <h3 style="margin-top:34px">Las cinco ideas clave</h3>
+  <div class="scroll-x"><table>
+    <tr><th>#</th><th>Idea</th><th>En una frase</th></tr>
+    <tr><td>1</td><td><b>Los metadatos son el producto</b></td><td>El catálogo dice qué datos hay, de quién son y si se pueden usar. Lo técnico se recoge solo; lo de negocio lo escribe una persona.</td></tr>
+    <tr><td>2</td><td><b>El linaje sigue el número</b></td><td>Hacia atrás para saber de dónde viene; hacia adelante para saber qué se rompe y a quién avisar.</td></tr>
+    <tr><td>3</td><td><b>Fabric teje, mesh reparte</b></td><td>Data fabric responde con qué tecnología se conectan y gobiernan los datos; data mesh, quién responde por cada uno. No son excluyentes.</td></tr>
+    <tr><td>4</td><td><b>Un contrato es una promesa que se prueba</b></td><td>Esquema, calidad, volumen y frescura, verificados en cada corrida antes de publicar.</td></tr>
+    <tr><td>5</td><td><b>Cada consumidor pide un flujo distinto</b></td><td>Latencia, completitud y correctitud a la fecha deciden entre lote y flujo; un sistema inteligente necesita datos sin fuga temporal.</td></tr>
+  </table></div>
+</div></section>
+
+<section id="proyectos"><div class="wrap">
+  <p class="kicker">Proyectos en clase</p>
+  <h2>Dos notebooks sobre el mismo caso: Tiendas Killa</h2>
+  <p class="lead">Se trabajan durante la clase, solos o en parejas, y no tienen nota. Cada notebook ya viene completo y ejecutado. En cada sección: la idea → el código explicado → ¿qué crees que saldrá? → lo que deberías ver → preguntas para pensar, con la respuesta desplegable. Se aprende leyendo, prediciendo y explicando, no rellenando.</p>
+  <div class="grid g2">
+    <article class="card t-violet">
+      <span class="tag violet">Tema 1 · NB05</span>
+      <h3>¿De dónde salió este número?</h3>
+      <p>Un pequeño data estate con datos personales ficticios. Se construyen sin producto un catálogo, un clasificador, el linaje extraído del SQL, una política de enmascaramiento y un contrato de datos.</p>
+      <ul class="res">
+        <li>Del total de facturas de 10 dígitos, «solo 10 dígitos» marca el <b>100 %</b> como cédulas; con el dígito verificador, el <b>1 %</b>.</li>
+        <li>El número del tablero depende de <b>3</b> tablas y no de los clientes; un cambio en clientes afecta a <b>3</b> tablas de otros equipos.</li>
+        <li>El total en centavos multiplica el número del tablero por <b>100</b> sin un solo error. Solo el contrato lo detiene.</li>
+        <li>Una fuente que deja de enviar baja el número un <b>12,9 %</b>; la frescura lo delata: último dato hace <b>104 h</b>.</li>
+      </ul>
+      <p class="small muted" style="margin-top:10px">Experimento opcional: añadir una tabla con teléfonos y ver si el linaje, las etiquetas y la política la cubren solas.</p>
+      <div class="btns">
+        <a class="btn" data-colab="semana3/proyectos/NB05_de_donde_salio_este_numero.ipynb" href="#">Abrir en Colab ↗</a>
+        <a class="btn alt" href="proyectos/NB05_de_donde_salio_este_numero.ipynb" download>Descargar el .ipynb</a>
+      </div>
+    </article>
+    <article class="card t-teal">
+      <span class="tag">Tema 2 · NB06</span>
+      <h3>Datos listos para sistemas analíticos e inteligentes</h3>
+      <p>Un año de pedidos con un 3,9 % que llega tarde. Lote e incremental, plazo de tolerancia, captura de cambios, una tabla para ciencia de datos con y sin fuga temporal, y su versión reproducible. Sin entrenar ningún modelo.</p>
+      <ul class="res">
+        <li>Mismo resultado: el recálculo completo lee <b>671 790</b> filas en diciembre; el incremental, <b>1 414</b>.</li>
+        <li>Sin tolerancia quedan fuera <b>46</b> pedidos de diciembre; con 3 días, <b>21</b>; con 5, ninguno.</li>
+        <li>CDC: la copia queda idéntica moviendo <b>77</b> filas en lugar de <b>2 013</b>.</li>
+        <li>Con fuga, el <b>58,2 %</b> de los clientes tiene «días desde la última compra» negativos.</li>
+      </ul>
+      <p class="small muted" style="margin-top:10px">Experimento opcional: una fuga sutil, quince días después del corte, y ver si se nota en los valores.</p>
+      <div class="btns">
+        <a class="btn" data-colab="semana3/proyectos/NB06_datos_listos_para_sistemas_inteligentes.ipynb" href="#">Abrir en Colab ↗</a>
+        <a class="btn alt" href="proyectos/NB06_datos_listos_para_sistemas_inteligentes.ipynb" download>Descargar el .ipynb</a>
+      </div>
+    </article>
+  </div>
+
+  <h3 style="margin-top:36px">Cómo abrir un notebook en Colab</h3>
+  <ol class="how">
+    <li>Pulsa <b>Abrir en Colab</b> (o descarga el archivo y súbelo en <a href="https://colab.research.google.com" target="_blank" rel="noopener">colab.research.google.com</a> con <em>Archivo → Subir notebook</em>).</li>
+    <li><b>Archivo → Guardar una copia en Drive</b>, para que los cambios sean tuyos.</li>
+    <li>Ejecuta primero <b>Configuración</b> y luego las celdas en orden con <kbd>Shift</kbd> + <kbd>Enter</kbd>.</li>
+    <li>En cada 🔮 <b>Antes de ejecutar</b>, escribe tu apuesta antes de mirar el resultado.</li>
+  </ol>
+</div></section>
+
+<section><div class="wrap">
+  <p class="kicker">Material de apoyo</p>
+  <h2>Para repasar después de la clase</h2>
+  <div class="grid g3">
+    <div class="card"><h3>Slides interactivas</h3><p>El mapa del curso y de la sesión, el buscador del catálogo, el escáner de datos personales, el linaje que se ilumina, el contrato contra tres cambios, la tolerancia y la fuga temporal.</p><div class="btns"><a class="btn alt" href="slides/">Abrir las slides</a></div></div>
+    <div class="card"><h3>Guía de estudio</h3><p>Los dos temas paso a paso, con ejemplos, fórmulas de bolsillo y glosario.</p><div class="btns"><a class="btn alt" href="guia/">Abrir la guía</a></div></div>
+    <div class="card"><h3>En Canvas</h3><p>La lectura de tendencia con su encuesta, el test, el entregable práctico de la semana y la entrega final del curso.</p></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <p>Ingeniería y Arquitectura de Datos Modernas · UIDE / EIG Campus · Docente: Andrés Ordóñez-Bolaños.</p>
+  <p>Los datos de «Tiendas Killa», incluidos nombres, cédulas, correos y teléfonos, son ficticios y se generaron solo para el curso.</p>
+</div></footer>
+</body>
+</html>
