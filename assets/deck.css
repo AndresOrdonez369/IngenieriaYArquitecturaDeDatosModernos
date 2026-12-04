@@ -1,5 +1,5 @@
 /* Slide deck engine styles. Slides are designed on a fixed 1280x720 stage that scales to the window. */
-@import url('site.css');
+@import url('site.css?v=20261202b');
 
 html, body { height: 100%; overflow: hidden; background: #0c1722; }
 #stage { position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px; transform-origin: center; background: var(--paper); overflow: hidden; border-radius: 6px; box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
@@ -73,3 +73,80 @@ svg .fr { transform: none; } svg .fr.on { transform: none; }
 @keyframes flow { to { stroke-dashoffset: -24; } }
 .flow { stroke-dasharray: 6 6; animation: flow 1s linear infinite; }
 @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+
+/* ---- Entrance animation: every slide's blocks rise in one after another ------------------- */
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+@keyframes riseIn { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+.slide.on > :not(.fr):not(aside):not(script) { animation: rise .62s cubic-bezier(.2, .7, .2, 1) both; }
+.slide.on > :nth-child(2) { animation-delay: .07s; } .slide.on > :nth-child(3) { animation-delay: .14s; }
+.slide.on > :nth-child(4) { animation-delay: .21s; } .slide.on > :nth-child(5) { animation-delay: .28s; }
+.slide.on > :nth-child(6) { animation-delay: .35s; } .slide.on > :nth-child(n+7) { animation-delay: .42s; }
+.slide.on .cols > :not(.fr), .slide.on .grid > :not(.fr) { animation: riseIn .6s cubic-bezier(.2, .7, .2, 1) both; }
+.slide.on .cols > :nth-child(2), .slide.on .grid > :nth-child(2) { animation-delay: .22s; }
+.slide.on .cols > :nth-child(3), .slide.on .grid > :nth-child(3) { animation-delay: .34s; }
+.slide.on .cols > :nth-child(4), .slide.on .grid > :nth-child(4) { animation-delay: .46s; }
+.slide.on.center h1, .slide.on.break h1 { animation: rise .8s cubic-bezier(.2, .7, .2, 1) both .1s; }
+aside.notes { display: none !important; }
+.fr.step-mark { display: none; }
+
+/* ---- Code tools on slides: copy and run live ------------------------------------------------ */
+pre.has-tools { position: relative; }
+.codetools { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; opacity: .25; transition: opacity .2s; }
+pre.has-tools:hover .codetools { opacity: 1; }
+.codebtn { font: 600 13px var(--head); padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .2); background: rgba(255, 255, 255, .08); color: #e8eef4; cursor: pointer; }
+.codebtn:hover { background: rgba(255, 255, 255, .2); }
+.codebtn.run { background: var(--teal); border-color: var(--teal); color: #fff; opacity: 1; }
+.has-tools:has(.run) .codetools { opacity: 1; }
+pre.stepped .ln { transition: opacity .35s, background .35s; border-radius: 4px; }
+pre.stepped.focus .ln { opacity: .32; }
+pre.stepped.focus .ln.hi { opacity: 1; background: rgba(127, 214, 209, .14); box-shadow: -6px 0 0 rgba(127, 214, 209, .14), 6px 0 0 rgba(127, 214, 209, .14); }
+
+/* ---- Laser pointer and black screen ---------------------------------------------------------- */
+#laser { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle, #ff3b4f 0 35%, rgba(255, 59, 79, .35) 60%, transparent 70%); z-index: 9; pointer-events: none; display: none; }
+#stage.lasering #laser { display: block; } #stage.lasering { cursor: none; }
+#black { position: absolute; inset: 0; background: #000; z-index: 20; opacity: 0; pointer-events: none; transition: opacity .4s; }
+#stage.blacked #black { opacity: 1; pointer-events: auto; }
+#ctl #bq { width: auto; padding: 0 9px; font: 700 12px var(--head); color: var(--teal-d); }
+
+/* ---- Overview and help ------------------------------------------------------------------------ */
+#overlay { position: fixed; inset: 0; z-index: 50; background: rgba(8, 16, 24, .72); backdrop-filter: blur(4px); display: grid; place-items: center; padding: 3vh 3vw; animation: labIn .25s ease both; }
+#overlay[hidden] { display: none; }
+.ov-box { background: var(--paper); border-radius: 18px; width: min(1180px, 100%); max-height: 94vh; overflow: auto; padding: 18px 22px 22px; box-shadow: 0 30px 80px rgba(0, 0, 0, .5); }
+.ov-box.help { width: min(640px, 100%); }
+.ov-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; font-family: var(--head); }
+.ov-head b { font-size: 1.2rem; } .ov-head span { font-size: .8rem; color: var(--muted); }
+.ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.ov-card { text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 10px 12px 12px; min-height: 92px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; transition: transform .12s, box-shadow .12s, border-color .12s; font-family: var(--body); color: var(--ink); }
+.ov-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: var(--teal); }
+.ov-card.now { border: 2px solid var(--gold); box-shadow: 0 0 0 4px rgba(201, 146, 9, .18); }
+.ov-card.dk { background: var(--ink); color: #f1f5f8; }
+.ov-n { font: 700 12px var(--head); color: var(--muted); } .ov-card.dk .ov-n { color: #7fd6d1; }
+.ov-st { font: 600 11px var(--head); letter-spacing: .08em; text-transform: uppercase; color: var(--teal-d); }
+.ov-t { font: 600 14px/1.3 var(--head); }
+.ov-box table { margin: 0 0 12px; } .ov-box td { padding: 7px 10px; } .ov-box kbd { white-space: nowrap; }
+
+/* ---- Live SQL drawer inside the stage ---------------------------------------------------------- */
+#drawer { position: absolute; top: 0; right: 0; bottom: 0; width: 620px; z-index: 12; background: var(--paper); border-left: 1px solid var(--line); box-shadow: -20px 0 50px rgba(16, 32, 47, .18); transform: translateX(105%); transition: transform .45s cubic-bezier(.2, .7, .2, 1); display: flex; flex-direction: column; font-size: 16px; line-height: 1.45; }
+#drawer.open { transform: none; }
+.dr-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); font-family: var(--head); }
+.dr-head b { white-space: nowrap; color: var(--teal-d); }
+.dr-head select { flex: 1; min-width: 0; font: 500 14px var(--body); padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+.dr-head a, .dr-x { border: 1px solid var(--line); background: #fff; border-radius: 8px; width: 32px; height: 32px; display: grid; place-items: center; cursor: pointer; color: var(--ink); text-decoration: none; font-size: 14px; }
+.dr-body { flex: 1; overflow: auto; padding: 14px 16px; }
+#drawer .lab { box-shadow: none; margin: 0; }
+#drawer .lab-ed pre, #drawer .lab-ed textarea { font-size: 14px; }
+#drawer .lab-tbl { max-height: 330px; }
+
+/* ---- Presenter view ------------------------------------------------------------------------------ */
+body.presenter { background: #0c1722; }
+body.presenter #stage { top: 50%; }
+#pres { position: fixed; top: 0; right: 0; bottom: 0; width: 36vw; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; color: #e8eef4; font-family: var(--body); overflow: auto; }
+.pr-lbl { display: block; font: 600 11px var(--head); letter-spacing: .14em; text-transform: uppercase; color: #7fd6d1; margin-bottom: 4px; }
+.pr-top { display: flex; gap: 22px; align-items: flex-end; }
+.pr-top b { font: 700 34px var(--mono); }
+#pr-reset { margin-left: auto; width: 36px; height: 36px; border-radius: 9px; border: 1px solid #33475b; background: #15283a; color: #e8eef4; cursor: pointer; }
+.pr-now b { display: block; font: 700 20px/1.25 var(--head); } .pr-now #pr-st { font-size: 13px; color: #9fb2c4; }
+.pr-notes { flex: 1; background: #15283a; border-radius: 14px; padding: 14px 16px; font-size: 19px; line-height: 1.5; overflow: auto; }
+.pr-notes p { margin: 0 0 .7em; } .pr-notes ul { margin: 0 0 .7em; padding-left: 1.2em; } .pr-notes b { color: #f3c969; }
+.pr-next { border-top: 1px solid #23384c; padding-top: 10px; } .pr-next b { display: block; font: 600 16px var(--head); } #pr-frag { font-size: 13px; color: #9fb2c4; }
+.pr-help { font-size: 12px; color: #6f8396; margin: 0; }

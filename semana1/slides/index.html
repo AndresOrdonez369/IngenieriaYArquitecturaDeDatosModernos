@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slides · Semana 1 · ¿De dónde sale el número?</title>
-<link rel="stylesheet" href="../../assets/deck.css">
+<link rel="stylesheet" href="../../assets/deck.css?v=20261202b">
 <style>
   /* Session map */
   .smap .bx { fill: #fffdf8; stroke: #10202f; stroke-width: 1.8; }
@@ -217,7 +217,7 @@
       </ul>
       <p class="small muted fr">Estándar desde SQL:1999. Resultado en el NB01: solo el <b>20,8 %</b> de los clientes supera el promedio de su ciudad.</p>
     </div>
-    <pre class="sql fr">WITH gasto_cliente AS (      -- paso 1
+    <pre class="sql fr" data-steps="1-5|6-10|11-14" data-lab="cte">WITH gasto_cliente AS (      -- paso 1
     SELECT cliente_id, ciudad, sum(total) AS gasto
     FROM pedidos JOIN clientes USING (cliente_id)
     GROUP BY cliente_id, ciudad
@@ -268,17 +268,17 @@ WHERE g.gasto > p.promedio</pre>
   <p class="kicker">Lo que más se usa en un trabajo real</p>
   <h2>Tres patrones y una trampa</h2>
   <div class="cols c3" style="flex:none">
-    <div class="scard t"><h3>Top N por grupo</h3><pre class="sql" style="font-size:14px">WITH o AS (
+    <div class="scard t"><h3>Top N por grupo</h3><pre class="sql" data-lab="top3" style="font-size:14px">WITH o AS (
   SELECT *, row_number() OVER (
     PARTITION BY ciudad
     ORDER BY ventas DESC) AS puesto
   FROM ventas)
 SELECT * FROM o WHERE puesto <= 3</pre><p class="small muted" style="margin-top:8px">6 ciudades × 3 = <b>18 filas</b></p></div>
-    <div class="scard g fr"><h3>Variación contra el anterior</h3><pre class="sql" style="font-size:14px">SELECT mes, ventas,
+    <div class="scard g fr"><h3>Variación contra el anterior</h3><pre class="sql" data-lab="lag" style="font-size:14px">SELECT mes, ventas,
   ventas / lag(ventas) OVER (
     ORDER BY mes) - 1 AS variacion
 FROM ventas_mes</pre><p class="small muted" style="margin-top:8px">Diciembre: <b>+77 %</b> y <b>+62 %</b></p></div>
-    <div class="scard v fr"><h3>Último estado / deduplicar</h3><pre class="sql" style="font-size:14px">WITH o AS (
+    <div class="scard v fr"><h3>Último estado / deduplicar</h3><pre class="sql" data-lab="qualify" style="font-size:14px">WITH o AS (
   SELECT *, row_number() OVER (
     PARTITION BY cliente_id
     ORDER BY fecha DESC) AS n
@@ -302,7 +302,7 @@ SELECT * FROM o WHERE n = 1</pre><p class="small muted" style="margin-top:8px">U
   <h2>Optimizar es leer menos</h2>
   <div class="cols c46">
     <div>
-      <pre class="sql" style="font-size:16px">SELECT canal, sum(total)
+      <pre class="sql" data-lab="explain" style="font-size:16px">SELECT canal, sum(total)
 FROM pedidos
 WHERE mes = 'dic'
 GROUP BY canal</pre>
@@ -425,7 +425,7 @@ GROUP BY canal</pre>
       <p class="small muted" style="margin-top:12px">La carga ingenua nunca dio error. Los pipelines se repiten todo el tiempo: fallo a medias, doble clic, reintento.</p>
     </div>
   </div>
-  <pre class="sql fr" style="margin-top:16px;font-size:16px">INSERT INTO ventas SELECT * FROM limpio_pedidos
+  <pre class="sql fr" data-lab="idempotente" style="margin-top:16px;font-size:16px">INSERT INTO ventas SELECT * FROM limpio_pedidos
 ON CONFLICT (pedido_id) DO UPDATE SET total = excluded.total, ...   -- en otros motores: MERGE</pre>
 </section>
 
@@ -520,7 +520,7 @@ def ventas_diarias():
     </ol>
     <div>
       <div class="scard g fr"><h3>¿Confiarías en este número?</h3><p>Hoy puedes decir de qué tabla sale, qué filas se quedaron fuera y por qué, y qué pasa si el proceso corre otra vez.</p></div>
-      <div class="scard t fr" style="margin-top:16px"><h3>Esta semana, en Canvas</h3><p>Lectura de tendencia con su encuesta · test · entregable práctico sobre los datos de su proyecto de titulación.</p></div>
+      <div class="scard t fr" style="margin-top:16px"><h3>Esta semana, en Canvas</h3><p>Dos lecturas de tendencia con su cuestionario · test · entregable práctico sobre los datos de su proyecto de titulación.</p></div>
     </div>
   </div>
 </section>
@@ -535,8 +535,11 @@ def ventas_diarias():
 </section>
 </div>
 
-<script src="../../assets/hl.js"></script>
-<script src="../../assets/deck.js"></script>
+<script src="../../assets/hl.js?v=20261202b"></script>
+<script src="../../assets/sqllab.js?v=20261202b"></script>
+<script src="../laboratorio/ejemplos.js?v=20261202b"></script>
+<script src="notes.js?v=20261202b"></script>
+<script src="../../assets/deck.js?v=20261202b"></script>
 <script>
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const money = (x) => x.toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\./g, ' ');

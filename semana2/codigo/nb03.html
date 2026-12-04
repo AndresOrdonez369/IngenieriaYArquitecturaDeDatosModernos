@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NB03 · Spark por dentro: perezoso y en paralelo · Código comentado · Semana 2</title>
+<link rel="stylesheet" href="../../assets/site.css?v=20261202b">
+</head>
+<body class="nbpage">
+<nav class="topbar"><div class="wrap"><a class="brand" href="../../">Datos <span>Modernos</span></a><a class="tab" href="../">← Semana 2</a><a class="tab" href="../slides/">Slides</a><a class="tab on" href="./">Código</a><a class="tab" href="../laboratorio/">Laboratorio SQL</a><a class="tab" href="../guia/">Guía</a></div></nav>
+
+<header class="hero nbhero"><div class="wrap">
+  <p class="kicker">Semana 2 · Código comentado · NB03</p>
+  <h1>NB03 · Spark por dentro: perezoso y en paralelo</h1>
+  <p class="lead">Ingeniería y Arquitectura de Datos Modernas · Semana 2 · Tema 1: Procesamiento distribuido con Apache Spark</p>
+  <div class="btns">
+    <a class="btn" data-colab="semana2/proyectos/NB03_spark_por_dentro.ipynb" href="#">Abrir en Colab ↗</a>
+    <a class="btn alt" href="../proyectos/NB03_spark_por_dentro.ipynb" download>Descargar el .ipynb</a>
+    <a class="btn alt" href="../laboratorio/">Probar SQL en vivo</a>
+  </div>
+</div></header>
+
+<div class="nbtools" role="toolbar" aria-label="Opciones de lectura"><div class="wrap">
+  <span class="nbt-l">11 celdas de código</span>
+  <button class="nbt" data-act="prev" title="Celda anterior (K)">↑ Anterior</button>
+  <button class="nbt" data-act="next" title="Celda siguiente (J)">↓ Siguiente</button>
+  <span class="lab-sp"></span>
+  <button class="nbt" data-act="smaller" title="Letra más pequeña (−)">A−</button>
+  <button class="nbt" data-act="bigger" title="Letra más grande (+)">A+</button>
+  <button class="nbt" data-act="outputs" aria-pressed="false" title="Ocultar o mostrar las salidas (S)">Ocultar salidas</button>
+  <button class="nbt" data-act="onlycode" aria-pressed="false" title="Ocultar el texto y dejar solo el código (T)">Solo código</button>
+  <button class="nbt" data-act="help" title="Atajos de teclado (?)">?</button>
+</div></div>
+
+<div class="wrap nbgrid">
+  <aside class="nbtoc"><p class="kicker">En este notebook</p><ol><li class="t2"><a href="#0-configuración">0 · Configuración</a></li><li class="t2"><a href="#1-el-mismo-trabajo-otro-motor">1 · El mismo trabajo, otro motor</a></li><li class="t2"><a href="#2-spark-es-perezoso">2 · Spark es perezoso</a></li><li class="t2"><a href="#3-el-plan-qué-va-a-hacer-spark">3 · El plan: qué va a hacer Spark</a></li><li class="t2"><a href="#4-dividir-y-repartir-las-particiones">4 · Dividir y repartir: las particiones</a></li><li class="t2"><a href="#5-lo-caro-es-mover-datos-el-shuffle">5 · Lo caro es mover datos: el shuffle</a></li><li class="t3"><a href="#en-cuántas-particiones-se-baraja">¿En cuántas particiones se baraja?</a></li><li class="t2"><a href="#6-uniones-la-tabla-pequeña-y-el-cliente-gigante">6 · Uniones: la tabla pequeña y el cliente gigante</a></li><li class="t3"><a href="#6-1-copiar-la-tabla-pequeña-en-lugar-de-barajar-la-grande">6.1 Copiar la tabla pequeña en lugar de barajar la grande</a></li><li class="t3"><a href="#6-2-el-sesgo-cuando-un-cliente-pesa-como-miles">6.2 El sesgo: cuando un cliente pesa como miles</a></li><li class="t2"><a href="#7-guardar-un-resultado-intermedio-cache">7 · Guardar un resultado intermedio: cache()</a></li><li class="t2"><a href="#8-comprueba-lo-que-aprendiste">8 · Comprueba lo que aprendiste</a></li><li class="t3"><a href="#experimento-1-opcional">Experimento 1 (opcional)</a></li><li class="t3"><a href="#experimento-2-opcional">Experimento 2 (opcional)</a></li><li class="t2"><a href="#si-algo-falla">🛟 Si algo falla</a></li></ol></aside>
+  <main class="nbmain">
+    <p class="nbnote">Este es el notebook completo, ya ejecutado: puedes leer el código y sus resultados sin instalar nada. Las líneas que empiezan con <code>#</code> (y con <code>--</code> dentro del SQL) son comentarios en español que explican qué hace cada paso. Para ejecutarlo tú, ábrelo en Colab.</p>
+    <div class="cell md"><p>La semana pasada el pipeline corría en una sola máquina. La pregunta de hoy es: <strong>¿seguiría saliendo el número con cien veces más datos?</strong> Cuando los datos ya no caben en una máquina, el trabajo se reparte. Apache Spark es el motor más usado para repartirlo.</p>
+<p><strong>Qué vas a poder explicar al terminar</strong></p>
+<ol>
+<li>Cómo reparte Spark el trabajo: un <strong>driver</strong> que planifica y <strong>ejecutores</strong> que trabajan sobre <strong>particiones</strong>.</li>
+<li>Por qué Spark es <strong>perezoso</strong>: una transformación describe, una acción ejecuta.</li>
+<li>Por qué <strong>mover datos entre particiones</strong> (<em>shuffle</em>) es lo caro, y cómo se ve en el plan.</li>
+</ol>
+<p><strong>Cómo se usa.</strong> Ya viene completo y ejecutado. Lee la idea, apuesta en 🔮 <em>Antes de ejecutar</em>, ejecuta y compara.</p>
+<p><strong>Una aclaración honesta.</strong> Colab es <strong>una</strong> máquina. Aquí Spark corre en modo local: los «ejecutores» son hilos del mismo procesador. Todo lo que verás (particiones, planes, <em>shuffle</em>) funciona igual en un clúster de cien máquinas; lo que no verás es la ganancia de velocidad de tener cien máquinas. Los tiempos cambian en cada equipo: compara proporciones.</p></div><div class="cell md"><h2 id="0-configuración">0 · Configuración</h2>
+<p>Crea la sesión de Spark y los datos de <em>Tiendas Killa</em>: tres millones de pedidos generados dentro de Spark, sin archivos.</p></div><div class="cell code" id="celda-1" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 1</span><span class="cell-ec">[1]</span><span class="cell-meta">50 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Configuración: crea la sesión de Spark y genera los datos sintéticos DENTRO de Spark.</span>
+</span><span class="l"><span class="c"># Así no se depende de archivos externos y los tres millones de filas nacen ya repartidas.</span>
+</span><span class="l"><span class="k">import</span> time                                    <span class="c"># para cronometrar transformaciones y acciones</span>
+</span><span class="l"><span class="k">import</span> pandas <span class="k">as</span> pd                            <span class="c"># para las tablas pequeñas de resultados</span>
+</span><span class="l"><span class="k">import</span> matplotlib.pyplot <span class="k">as</span> plt                <span class="c"># para los gráficos de barras</span>
+</span><span class="l"><span class="k">from</span> pyspark.sql <span class="k">import</span> SparkSession, functions <span class="k">as</span> F   <span class="c"># F reúne las funciones de columna</span>
+</span><span class="l">
+</span><span class="l"><span class="c"># SparkSession es la puerta de entrada a Spark. Vive en el *driver*: el proceso que planifica.</span>
+</span><span class="l">spark = (SparkSession.builder
+</span><span class="l">         .<span class="f">master</span>(<span class="s">'local[4]'</span>)                              <span class="c"># 4 hilos de trabajo: nuestros «ejecutores»</span>
+</span><span class="l">         .<span class="f">appName</span>(<span class="s">'NB03'</span>)                                 <span class="c"># nombre que aparece en la interfaz de Spark</span>
+</span><span class="l">         .<span class="f">config</span>(<span class="s">'spark.driver.memory'</span>, <span class="s">'2g'</span>)             <span class="c"># en modo local todo corre en el driver</span>
+</span><span class="l">         .<span class="f">config</span>(<span class="s">'spark.sql.shuffle.partitions'</span>, <span class="s">'8'</span>)     <span class="c"># se explica en la sección 5 (valor de fábrica: 200)</span>
+</span><span class="l">         .<span class="f">config</span>(<span class="s">'spark.ui.showConsoleProgress'</span>, <span class="s">'false'</span>) <span class="c"># oculta la barra de progreso en la salida</span>
+</span><span class="l">         .<span class="f">getOrCreate</span>())                                  <span class="c"># reutiliza la sesión si ya existe</span>
+</span><span class="l">spark.sparkContext.<span class="f">setLogLevel</span>(<span class="s">'ERROR'</span>)          <span class="c"># solo muestra errores, no avisos informativos</span>
+</span><span class="l">
+</span><span class="l">N = <span class="n">3_000_000</span>                                    <span class="c"># número de pedidos a generar</span>
+</span><span class="l">ciudades = [<span class="s">'Quito'</span>, <span class="s">'Guayaquil'</span>, <span class="s">'Cuenca'</span>, <span class="s">'Manta'</span>, <span class="s">'Loja'</span>, <span class="s">'Ambato'</span>]
+</span><span class="l">
+</span><span class="l"><span class="c"># Dimensión de clientes: spark.range crea una columna 'id' con los números 1..20 000.</span>
+</span><span class="l">clientes = (spark.<span class="f">range</span>(<span class="n">1</span>, <span class="n">20_001</span>).<span class="f">withColumnRenamed</span>(<span class="s">'id'</span>, <span class="s">'cliente_id'</span>)
+</span><span class="l">            <span class="c"># element_at toma el elemento i (desde 1) del arreglo de ciudades;</span>
+</span><span class="l">            <span class="c"># cliente_id % 6 + 1 va de 1 a 6, así las ciudades se asignan en ciclo</span>
+</span><span class="l">            .<span class="f">withColumn</span>(<span class="s">'ciudad'</span>, F.<span class="f">element_at</span>(F.<span class="f">array</span>(*[F.<span class="f">lit</span>(c) <span class="k">for</span> c <span class="k">in</span> ciudades]),
+</span><span class="l">                                               (F.<span class="f">col</span>(<span class="s">'cliente_id'</span>) % <span class="n">6</span> + <span class="n">1</span>).<span class="f">cast</span>(<span class="s">'int'</span>))))
+</span><span class="l">
+</span><span class="l"><span class="c"># Tabla de pedidos: cada withColumn es una TRANSFORMACIÓN; todavía no se calcula nada.</span>
+</span><span class="l">pedidos = (spark.<span class="f">range</span>(<span class="n">1</span>, N + <span class="n">1</span>).<span class="f">withColumnRenamed</span>(<span class="s">'id'</span>, <span class="s">'pedido_id'</span>)
+</span><span class="l">           .<span class="f">withColumn</span>(<span class="s">'r'</span>, F.<span class="f">rand</span>(<span class="n">7</span>))     <span class="c"># número aleatorio en [0, 1); la semilla 7 lo hace repetible</span>
+</span><span class="l">           <span class="c"># el cliente 1 es un mayorista con la cuarta parte de los pedidos (se usa en la sección 6);</span>
+</span><span class="l">           <span class="c"># el 75 % restante se reparte al azar entre los clientes 1..20 000</span>
+</span><span class="l">           .<span class="f">withColumn</span>(<span class="s">'cliente_id'</span>, F.<span class="f">when</span>(F.<span class="f">col</span>(<span class="s">'r'</span>) &lt; <span class="n">0.25</span>, <span class="n">1</span>)
+</span><span class="l">                                      .<span class="f">otherwise</span>((F.<span class="f">rand</span>(<span class="n">1</span>) * <span class="n">20_000</span>).<span class="f">cast</span>(<span class="s">'int'</span>) + <span class="n">1</span>))
+</span><span class="l">           .<span class="f">withColumn</span>(<span class="s">'producto_id'</span>, (F.<span class="f">rand</span>(<span class="n">2</span>) * <span class="n">60</span>).<span class="f">cast</span>(<span class="s">'int'</span>) + <span class="n">1</span>)      <span class="c"># 60 productos: 1..60</span>
+</span><span class="l">           <span class="c"># fecha: 2024-01-01 más 0..730 días, es decir, todo 2024 (bisiesto) y todo 2025</span>
+</span><span class="l">           .<span class="f">withColumn</span>(<span class="s">'fecha'</span>, F.<span class="f">date_add</span>(F.<span class="f">lit</span>(<span class="s">'2024-01-01'</span>), (F.<span class="f">rand</span>(<span class="n">3</span>) * <span class="n">731</span>).<span class="f">cast</span>(<span class="s">'int'</span>)))
+</span><span class="l">           .<span class="f">withColumn</span>(<span class="s">'c'</span>, F.<span class="f">rand</span>(<span class="n">4</span>))     <span class="c"># auxiliar para sortear el canal</span>
+</span><span class="l">           <span class="c"># canal: 55 % tienda, 30 % app y 15 % web</span>
+</span><span class="l">           .<span class="f">withColumn</span>(<span class="s">'canal'</span>, F.<span class="f">when</span>(F.<span class="f">col</span>(<span class="s">'c'</span>) &lt; <span class="n">0.55</span>, <span class="s">'tienda'</span>).<span class="f">when</span>(F.<span class="f">col</span>(<span class="s">'c'</span>) &lt; <span class="n">0.85</span>, <span class="s">'app'</span>).<span class="f">otherwise</span>(<span class="s">'web'</span>))
+</span><span class="l">           .<span class="f">withColumn</span>(<span class="s">'cantidad'</span>, (F.<span class="f">rand</span>(<span class="n">5</span>) * <span class="n">5</span>).<span class="f">cast</span>(<span class="s">'int'</span>) + <span class="n">1</span>)         <span class="c"># de 1 a 5 unidades</span>
+</span><span class="l">           <span class="c"># total = precio fijo por producto (entre 1.0 y 24.9, derivado de producto_id) × cantidad</span>
+</span><span class="l">           .<span class="f">withColumn</span>(<span class="s">'total'</span>, F.<span class="f">round</span>((<span class="n">1</span> + (F.<span class="f">col</span>(<span class="s">'producto_id'</span>) * <span class="n">37</span> % <span class="n">240</span>) / <span class="n">10</span>) * F.<span class="f">col</span>(<span class="s">'cantidad'</span>), <span class="n">2</span>))
+</span><span class="l">           .<span class="f">drop</span>(<span class="s">'r'</span>, <span class="s">'c'</span>))                <span class="c"># se descartan las columnas auxiliares</span>
+</span><span class="l">
+</span><span class="l"><span class="c"># cache() también es perezoso: solo marca el DataFrame. Se guarda en memoria con la primera acción.</span>
+</span><span class="l">pedidos = pedidos.<span class="f">cache</span>()          <span class="c"># guarda las filas generadas para que cada sección las reutilice</span>
+</span><span class="l"><span class="c"># count() es una ACCIÓN: aquí Spark genera de verdad las filas (y llena la caché).</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">'Spark'</span>, spark.version, <span class="s">'· pedidos:'</span>, <span class="s">f'{pedidos.count():,}'</span>, <span class="s">'· clientes:'</span>, <span class="s">f'{clientes.count():,}'</span>)
+</span><span class="l">pedidos.<span class="f">show</span>(<span class="n">5</span>)                    <span class="c"># otra acción: muestra las primeras 5 filas</span>
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">Spark 3.5.5 · pedidos: 3,000,000 · clientes: 20,000
++---------+----------+-----------+----------+------+--------+-----+
+|pedido_id|cliente_id|producto_id|     fecha| canal|cantidad|total|
++---------+----------+-----------+----------+------+--------+-----+
+|        1|     12728|         32|2024-07-07|   web|       1| 23.4|
+|        2|     11988|         18|2025-05-04|tienda|       1| 19.6|
+|        3|      2697|         30|2025-11-19|tienda|       4| 64.0|
+|        4|      1537|         28|2025-06-17|tienda|       3| 25.8|
+|        5|     17079|         53|2024-03-24|tienda|       2| 10.2|
++---------+----------+-----------+----------+------+--------+-----+
+only showing top 5 rows</pre></div>
+</div><div class="cell md"><h2 id="1-el-mismo-trabajo-otro-motor">1 · El mismo trabajo, otro motor</h2>
+<p><strong>La idea.</strong> En Spark los datos viven en un <strong>DataFrame</strong>: una tabla repartida en trozos. Se le puede hablar de dos maneras, y las dos producen exactamente el mismo plan:</p>
+<ul>
+<li>con <strong>SQL</strong>, como la semana pasada;</li>
+<li>con la <strong>API de DataFrame</strong>, encadenando métodos en Python.</li>
+</ul>
+<p>🔮 <strong>Antes de ejecutar.</strong> La misma pregunta escrita de las dos formas: ventas de diciembre de 2025 por canal. ¿Darán el mismo resultado? ¿Cuántas filas?</p></div><div class="cell code" id="celda-2" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 2</span><span class="cell-ec">[2]</span><span class="cell-meta">26 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># La misma pregunta (ventas de diciembre de 2025 por canal) escrita de dos maneras.</span>
+</span><span class="l"><span class="c"># Las dos pasan por el mismo optimizador y terminan en el mismo plan físico.</span>
+</span><span class="l">
+</span><span class="l"><span class="c"># Forma 1: SQL, exactamente como en la Semana 1</span>
+</span><span class="l">pedidos.<span class="f">createOrReplaceTempView</span>(<span class="s">'pedidos'</span>)   <span class="c"># da un nombre SQL al DataFrame (solo en esta sesión)</span>
+</span><span class="l">sql = spark.<span class="f">sql</span>(<span class="s">"""</span>
+</span><span class="l"><span class="s">    -- SELECT elige las columnas de salida y calcula las métricas por grupo</span>
+</span><span class="l"><span class="s">    SELECT canal, round(sum(total), 2) AS ventas, count(*) AS pedidos</span>
+</span><span class="l"><span class="s">    FROM pedidos</span>
+</span><span class="l"><span class="s">    -- los datos terminan el 2025-12-31, así que esto es diciembre de 2025</span>
+</span><span class="l"><span class="s">    WHERE fecha &gt;= '2025-12-01'</span>
+</span><span class="l"><span class="s">    -- una fila de resultado por cada canal</span>
+</span><span class="l"><span class="s">    GROUP BY canal</span>
+</span><span class="l"><span class="s">    -- de mayor a menor venta</span>
+</span><span class="l"><span class="s">    ORDER BY ventas DESC</span>
+</span><span class="l"><span class="s">"""</span>)
+</span><span class="l">sql.<span class="f">show</span>()                                   <span class="c"># acción: ejecuta la consulta y la imprime</span>
+</span><span class="l">
+</span><span class="l"><span class="c"># Forma 2: la API de DataFrame. Cada método devuelve un DataFrame nuevo (no modifica el anterior)</span>
+</span><span class="l">api = (pedidos
+</span><span class="l">       .<span class="f">filter</span>(F.<span class="f">col</span>(<span class="s">'fecha'</span>) &gt;= <span class="s">'2025-12-01'</span>)                    <span class="c"># = WHERE</span>
+</span><span class="l">       .<span class="f">groupBy</span>(<span class="s">'canal'</span>)                                           <span class="c"># = GROUP BY</span>
+</span><span class="l">       <span class="c"># agg calcula las métricas de cada grupo; .alias() equivale a AS en SQL</span>
+</span><span class="l">       .<span class="f">agg</span>(F.<span class="f">round</span>(F.<span class="f">sum</span>(<span class="s">'total'</span>), <span class="n">2</span>).<span class="f">alias</span>(<span class="s">'ventas'</span>), F.<span class="f">count</span>(<span class="s">'*'</span>).<span class="f">alias</span>(<span class="s">'pedidos'</span>))
+</span><span class="l">       .<span class="f">orderBy</span>(F.<span class="f">desc</span>(<span class="s">'ventas'</span>)))                                 <span class="c"># = ORDER BY ... DESC</span>
+</span><span class="l">api.<span class="f">show</span>()                                   <span class="c"># acción: hasta aquí no se había calculado nada</span>
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">+------+---------+-------+
+| canal|   ventas|pedidos|
++------+---------+-------+
+|tienda|2576482.2|  70055|
+|   app|1395118.6|  37972|
+|   web| 704625.2|  19186|
++------+---------+-------+
++------+---------+-------+
+| canal|   ventas|pedidos|
++------+---------+-------+
+|tienda|2576482.2|  70055|
+|   app|1395118.6|  37972|
+|   web| 704625.2|  19186|
++------+---------+-------+</pre></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> Dos tablas idénticas de tres filas. <code>filter</code> es el <code>WHERE</code>, <code>groupBy().agg()</code> es el <code>GROUP BY</code>, <code>orderBy</code> es el <code>ORDER BY</code>. En un equipo de trabajo se usan las dos: SQL para las consultas, la API cuando la lógica se arma por partes en Python.</p></div><div class="cell md"><h2 id="2-spark-es-perezoso">2 · Spark es perezoso</h2>
+<p><strong>La idea.</strong> Hay dos tipos de operaciones:</p>
+<ul>
+<li><strong>Transformaciones</strong> (<code>filter</code>, <code>select</code>, <code>join</code>, <code>groupBy</code>, <code>orderBy</code>…): <strong>describen</strong> un resultado. No leen ni calculan nada.</li>
+<li><strong>Acciones</strong> (<code>count</code>, <code>show</code>, <code>collect</code>, <code>write</code>…): <strong>piden</strong> un resultado. Solo entonces Spark ejecuta.</li>
+</ul>
+<p>Analogía: en un restaurante, anotar el pedido no cocina nada. El mesero puede anotar diez platos en segundos; la cocina empieza cuando el pedido se entrega. Y como la cocina ve el pedido completo, puede organizarse mejor.</p>
+<p>🔮 <strong>Antes de ejecutar.</strong> Vamos a encadenar cuatro transformaciones sobre tres millones de filas, con un <code>join</code> incluido, y a cronometrar. ¿Cuánto tardarán las cuatro transformaciones? ¿Y la acción final?</p></div><div class="cell code" id="celda-3" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 3</span><span class="cell-ec">[3]</span><span class="cell-meta">19 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Experimento de pereza: se cronometran por separado cuatro transformaciones y una acción.</span>
+</span><span class="l"><span class="c"># perf_counter() da un reloj de alta precisión; se resta para obtener la duración.</span>
+</span><span class="l">t0 = time.<span class="f">perf_counter</span>()
+</span><span class="l">paso1 = pedidos.<span class="f">filter</span>(F.<span class="f">col</span>(<span class="s">'fecha'</span>) &gt;= <span class="s">'2025-12-01'</span>)                     <span class="c"># transformación</span>
+</span><span class="l">paso2 = paso1.<span class="f">join</span>(clientes, <span class="s">'cliente_id'</span>)                                 <span class="c"># transformación</span>
+</span><span class="l">paso3 = paso2.<span class="f">groupBy</span>(<span class="s">'ciudad'</span>, <span class="s">'canal'</span>).<span class="f">agg</span>(F.<span class="f">round</span>(F.<span class="f">sum</span>(<span class="s">'total'</span>), <span class="n">2</span>).<span class="f">alias</span>(<span class="s">'ventas'</span>))   <span class="c"># transformación</span>
+</span><span class="l">paso4 = paso3.<span class="f">orderBy</span>(F.<span class="f">desc</span>(<span class="s">'ventas'</span>))                                    <span class="c"># transformación</span>
+</span><span class="l">t_describir = time.<span class="f">perf_counter</span>() - t0       <span class="c"># solo se armó el plan: no se leyó ninguna fila</span>
+</span><span class="l">
+</span><span class="l">t0 = time.<span class="f">perf_counter</span>()
+</span><span class="l"><span class="c"># toPandas() es una ACCIÓN: ejecuta todo el plan y trae el resultado al driver como DataFrame</span>
+</span><span class="l"><span class="c"># de pandas. Úsala solo con resultados pequeños: todo debe caber en la memoria del driver.</span>
+</span><span class="l">resultado = paso4.<span class="f">toPandas</span>()                                               <span class="c"># ACCIÓN: ahora Spark trabaja</span>
+</span><span class="l">t_ejecutar = time.<span class="f">perf_counter</span>() - t0
+</span><span class="l">
+</span><span class="l"><span class="c"># Se multiplica por 1000 para mostrar milisegundos</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">f'Cuatro transformaciones: {t_describir * 1000:8.1f} ms   (solo se describió el trabajo)'</span>)
+</span><span class="l"><span class="f">print</span>(<span class="s">f'Una acción:              {t_ejecutar * 1000:8.1f} ms   (aquí se hizo todo)'</span>)
+</span><span class="l">resultado.<span class="f">head</span>(<span class="n">6</span>)                            <span class="c"># ya es pandas: se muestra sin volver a Spark</span>
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">Cuatro transformaciones:     96.4 ms   (solo se describió el trabajo)
+Una acción:                1666.2 ms   (aquí se hizo todo)</pre><div class="out-html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>ciudad</th>
+      <th>canal</th>
+      <th>ventas</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>Guayaquil</td>
+      <td>tienda</td>
+      <td>967742.1</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>Guayaquil</td>
+      <td>app</td>
+      <td>524890.2</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>Loja</td>
+      <td>tienda</td>
+      <td>326430.1</td>
+    </tr>
+    <tr>
+      <th>3</th>
+      <td>Ambato</td>
+      <td>tienda</td>
+      <td>323103.7</td>
+    </tr>
+    <tr>
+      <th>4</th>
+      <td>Cuenca</td>
+      <td>tienda</td>
+      <td>322251.5</td>
+    </tr>
+    <tr>
+      <th>5</th>
+      <td>Manta</td>
+      <td>tienda</td>
+      <td>321201.7</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> Las cuatro transformaciones tardan milisegundos: Spark solo anotó el pedido. La acción tarda cientos de veces más, porque ahí se leyeron los tres millones de filas.</p>
+<details>
+<summary><b>Pregunta para pensar:</b> si llamas dos veces a <code>paso4.toPandas()</code>, ¿Spark recuerda el resultado de la primera?</summary>
+<p>No. Cada acción vuelve a ejecutar todo el plan desde el principio. Un DataFrame es una receta, no un plato guardado. Para conservar un resultado intermedio hay que pedirlo explícitamente con <code>cache()</code>, que es el tema de la sección 7.</p>
+</details></div><div class="cell md"><h2 id="3-el-plan-qué-va-a-hacer-spark">3 · El plan: qué va a hacer Spark</h2>
+<p><strong>La idea.</strong> Como Spark ve el trabajo completo antes de empezar, lo reordena. El componente que lo hace se llama <strong>Catalyst</strong>. <code>explain()</code> muestra el plan físico, que se lee <strong>de abajo hacia arriba</strong>.</p>
+<p>Escribimos la consulta <strong>mal a propósito</strong>: primero el <code>join</code> de los tres millones de pedidos con los clientes, y <strong>después</strong> el filtro de fechas.</p>
+<p>🔮 <strong>Antes de ejecutar.</strong> En el plan, ¿el filtro aparecerá antes o después de la unión?</p></div><div class="cell code" id="celda-4" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 4</span><span class="cell-ec">[4]</span><span class="cell-meta">9 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Consulta escrita «mal» a propósito (une primero, filtra después) para ver si Catalyst,</span>
+</span><span class="l"><span class="c"># el optimizador de Spark, reordena los pasos.</span>
+</span><span class="l">mal_escrita = (pedidos
+</span><span class="l">               .<span class="f">join</span>(clientes, <span class="s">'cliente_id'</span>)                    <span class="c"># primero se une todo...</span>
+</span><span class="l">               .<span class="f">filter</span>(F.<span class="f">col</span>(<span class="s">'fecha'</span>) &gt;= <span class="s">'2025-12-01'</span>)          <span class="c"># ...y después se filtra</span>
+</span><span class="l">               .<span class="f">groupBy</span>(<span class="s">'ciudad'</span>).<span class="f">agg</span>(F.<span class="f">sum</span>(<span class="s">'total'</span>).<span class="f">alias</span>(<span class="s">'ventas'</span>)))
+</span><span class="l"><span class="c"># explain() imprime el plan físico SIN ejecutarlo. Se lee de abajo (lectura) hacia arriba (resultado).</span>
+</span><span class="l"><span class="c"># Fíjate en dónde aparece el Filter respecto del BroadcastHashJoin (empuje de predicados).</span>
+</span><span class="l">mal_escrita.<span class="f">explain</span>()
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">== Physical Plan ==
+AdaptiveSparkPlan isFinalPlan=false
++- HashAggregate(keys=[ciudad#4], functions=[sum(total#53)])
+   +- Exchange hashpartitioning(ciudad#4, 8), ENSURE_REQUIREMENTS, [plan_id=553]
+      +- HashAggregate(keys=[ciudad#4], functions=[partial_sum(total#53)])
+         +- Project [total#53, ciudad#4]
+            +- BroadcastHashJoin [cast(cliente_id#14 as bigint)], [cliente_id#2L], Inner, BuildRight, false
+               :- Project [cliente_id#14, total#53]
+               :  +- Filter ((isnotnull(fecha#23) AND (fecha#23 &gt;= 2025-12-01)) AND isnotnull(cliente_id#14))
+               :     +- InMemoryTableScan [cliente_id#14, fecha#23, total#53], [isnotnull(fecha#23), (fecha#23 &gt;= 2025-12-01), isnotnull(cliente_id#14)]
+               :           +- InMemoryRelation [pedido_id#9L, cliente_id#14, producto_id#18, fecha#23, canal#36, cantidad#44, total#53], StorageLevel(disk, memory, deserialized, 1 replicas)
+               :                 +- *(1) Project [pedido_id#9L, cliente_id#14, producto_id#18, fecha#23, canal#36, cantidad#44, round((((cast(((producto_id#18 * 37) % 240) as double) / 10.0) + 1.0) * cast(cantidad#44 as double)), 2) AS total#53]
+               :                    +- *(1) Project [pedido_id#9L, cliente_id#14, producto_id#18, fecha#23, CASE WHEN (c#29 &lt; 0.55) THEN tienda WHEN (c#29 &lt; 0.85) THEN app ELSE web END AS canal#36, (cast((rand(5) * 5.0) as int) + 1) AS cantidad#44]
+               :                       +- *(1) Project [pedido_id#9L, cliente_id#14, producto_id#18, fecha#23, rand(4) AS c#29]
+               :                          +- *(1) Project [pedido_id#9L, cliente_id#14, producto_id#18, date_add(2024-01-01, cast((rand(3) * 731.0) as int)) AS fecha#23]
+               :                             +- *(1) Project [pedido_id#9L, cliente_id#14, (cast((rand(2) * 60.0) as int) + 1) AS producto_id#18]
+               :                                +- *(1) Project [pedido_id#9L, CASE WHEN (r#11 &lt; 0.25) THEN 1 ELSE (cast((rand(1) * 20000.0) as int) + 1) END AS cliente_id#14]
+               :                                   +- *(1) Project [id#7L AS pedido_id#9L, rand(7) AS r#11]
+               :                                      +- *(1) Range (1, 3000001, step=1, splits=4)
+               +- BroadcastExchange HashedRelationBroadcastMode(List(input[0, bigint, false]),false), [plan_id=548]
+                  +- Project [id#0L AS cliente_id#2L, element_at([Quito,Guayaquil,Cuenca,Manta,Loja,Ambato], cast(((id#0L % 6) + 1) as int), None, false) AS ciudad#4]
+                     +- Range (1, 20001, step=1, splits=4)</pre></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> Leyendo de abajo hacia arriba: el <code>Filter</code> con la fecha aparece <strong>debajo</strong> de la unión (<code>BroadcastHashJoin</code>), pegado a la lectura de <code>pedidos</code>. Spark movió el filtro para unir menos filas, aunque lo escribimos al revés. Es la misma idea de la Semana 1: <strong>optimizar es leer menos</strong>, y aquí lo hace el motor.</p>
+<p>Tres palabras del plan que vale la pena reconocer:</p>
+<table>
+<thead>
+<tr>
+<th>En el plan</th>
+<th>Qué significa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Filter</code></td>
+<td>Se descartan filas. Cuanto más abajo, mejor.</td>
+</tr>
+<tr>
+<td><code>Exchange</code></td>
+<td><strong>Shuffle</strong>: las filas se mueven entre particiones. Es lo caro (sección 5).</td>
+</tr>
+<tr>
+<td><code>BroadcastHashJoin</code></td>
+<td>Unión en la que la tabla pequeña se copia a todos los ejecutores (sección 6).</td>
+</tr>
+</tbody>
+</table></div><div class="cell md"><h2 id="4-dividir-y-repartir-las-particiones">4 · Dividir y repartir: las particiones</h2>
+<p><strong>La idea.</strong> Un DataFrame está partido en <strong>particiones</strong>. Cada partición es un trozo de filas que un ejecutor procesa por su cuenta, al mismo tiempo que los demás procesan las suyas. Es un supermercado: una sola caja atiende a todos en fila; con cuatro cajas, cuatro filas avanzan a la vez.</p>
+<ul>
+<li>El <strong>driver</strong> es el supervisor: recibe el pedido, arma el plan y reparte las tareas.</li>
+<li>Los <strong>ejecutores</strong> son las cajas: cada uno procesa particiones.</li>
+<li>Una <strong>tarea</strong> es una partición procesada por un ejecutor.</li>
+</ul></div><div class="cell code" id="celda-5" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 5</span><span class="cell-ec">[5]</span><span class="cell-meta">8 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Cuántas particiones tiene pedidos y cuántas filas hay en cada una.</span>
+</span><span class="l"><span class="c"># .rdd expone el DataFrame como RDD (la estructura de bajo nivel) para preguntar su número de particiones.</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">'Particiones de pedidos:'</span>, pedidos.rdd.<span class="f">getNumPartitions</span>())
+</span><span class="l"><span class="c"># spark_partition_id() devuelve, para cada fila, el número de la partición donde vive.</span>
+</span><span class="l"><span class="c"># Agrupar por ese número y contar muestra el tamaño de cada partición.</span>
+</span><span class="l">por_particion = (pedidos.<span class="f">groupBy</span>(F.<span class="f">spark_partition_id</span>().<span class="f">alias</span>(<span class="s">'particion'</span>))
+</span><span class="l">                 .<span class="f">count</span>().<span class="f">orderBy</span>(<span class="s">'particion'</span>).<span class="f">toPandas</span>())   <span class="c"># toPandas() es la acción</span>
+</span><span class="l">por_particion                                <span class="c"># con local[4] se esperan 4 particiones iguales</span>
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">Particiones de pedidos: 4</pre><div class="out-html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>particion</th>
+      <th>count</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>0</td>
+      <td>750000</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>1</td>
+      <td>750000</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>2</td>
+      <td>750000</td>
+    </tr>
+    <tr>
+      <th>3</th>
+      <td>3</td>
+      <td>750000</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> Cuatro particiones (una por hilo de <code>local[4]</code>) con 750 000 filas cada una: el trabajo quedó repartido en partes iguales.</p>
+<p>Se puede cambiar el número de particiones:</p>
+<ul>
+<li><code>repartition(n)</code> reparte de nuevo todas las filas (provoca un <em>shuffle</em>). Sirve para aumentar o para equilibrar.</li>
+<li><code>coalesce(n)</code> junta particiones vecinas sin mover todo. Sirve para reducir.</li>
+</ul></div><div class="cell code" id="celda-6" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 6</span><span class="cell-ec">[6]</span><span class="cell-meta">5 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Cambiar el número de particiones. getNumPartitions() solo consulta el plan: no procesa filas.</span>
+</span><span class="l"><span class="c"># repartition(16): reparte de nuevo TODAS las filas en 16 particiones (provoca un shuffle).</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">'repartition(16):'</span>, pedidos.<span class="f">repartition</span>(<span class="n">16</span>).rdd.<span class="f">getNumPartitions</span>(), <span class="s">'particiones'</span>)
+</span><span class="l"><span class="c"># coalesce(2): junta particiones vecinas sin barajar; es más barato, pero solo sirve para reducir.</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">'coalesce(2):    '</span>, pedidos.<span class="f">coalesce</span>(<span class="n">2</span>).rdd.<span class="f">getNumPartitions</span>(), <span class="s">'particiones'</span>)
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">repartition(16): 16 particiones
+coalesce(2):     2 particiones</pre></div>
+</div><div class="cell md"><h2 id="5-lo-caro-es-mover-datos-el-shuffle">5 · Lo caro es mover datos: el <em>shuffle</em></h2>
+<p><strong>La idea.</strong> Hay transformaciones que cada partición puede hacer sola, y otras que necesitan juntar filas que están en particiones distintas.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>Estrecha</strong> (<em>narrow</em>)</th>
+<th><strong>Ancha</strong> (<em>wide</em>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ejemplos</td>
+<td><code>filter</code>, <code>select</code>, <code>withColumn</code></td>
+<td><code>groupBy</code>, <code>join</code>, <code>orderBy</code>, <code>distinct</code>, <code>repartition</code></td>
+</tr>
+<tr>
+<td>¿Necesita filas de otra partición?</td>
+<td>No</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>En el plan</td>
+<td>Sin <code>Exchange</code></td>
+<td>Con <code>Exchange</code></td>
+</tr>
+</tbody>
+</table>
+<p>Para agrupar por cliente, todas las filas del mismo cliente deben terminar en la misma partición: hay que <strong>barajar</strong> (<em>shuffle</em>) las filas entre ejecutores. En un clúster eso significa enviar datos por la red.</p>
+<p>Contemos los <code>Exchange</code> de dos consultas.</p>
+<p>🔮 <strong>Antes de ejecutar.</strong> ¿Cuántos <code>Exchange</code> tendrá un <code>filter</code> + <code>select</code>? ¿Y un <code>groupBy</code>?</p></div><div class="cell code" id="celda-7" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 7</span><span class="cell-ec">[7]</span><span class="cell-meta">17 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Cuenta los Exchange (shuffles) en el plan de una transformación estrecha y de una ancha.</span>
+</span><span class="l"><span class="k">def</span> <span class="f">plan</span>(df):
+</span><span class="l">    <span class="s">"""Physical plan as text."""</span>
+</span><span class="l">    <span class="c"># Devuelve el plan físico como texto. _jdf es el DataFrame del lado de Java (API interna</span>
+</span><span class="l">    <span class="c"># de PySpark); queryExecution().executedPlan() es el plan que Spark realmente ejecutaría.</span>
+</span><span class="l">    <span class="k">return</span> df._jdf.<span class="f">queryExecution</span>().<span class="f">executedPlan</span>().<span class="f">toString</span>()
+</span><span class="l">
+</span><span class="l"><span class="c"># Estrecha: cada partición filtra y selecciona sus filas sin mirar las de otras particiones.</span>
+</span><span class="l">estrecha = pedidos.<span class="f">filter</span>(F.<span class="f">col</span>(<span class="s">'canal'</span>) == <span class="s">'web'</span>).<span class="f">select</span>(<span class="s">'pedido_id'</span>, <span class="s">'total'</span>)
+</span><span class="l"><span class="c"># Ancha: para sumar por cliente, todas las filas de un mismo cliente deben juntarse</span>
+</span><span class="l"><span class="c"># en la misma partición. Spark suma primero dentro de cada partición (partial_sum) y</span>
+</span><span class="l"><span class="c"># luego baraja solo esos subtotales: por eso hay un único Exchange.</span>
+</span><span class="l">ancha = pedidos.<span class="f">groupBy</span>(<span class="s">'cliente_id'</span>).<span class="f">agg</span>(F.<span class="f">sum</span>(<span class="s">'total'</span>).<span class="f">alias</span>(<span class="s">'gasto'</span>))
+</span><span class="l">
+</span><span class="l"><span class="c"># str.count cuenta cuántas veces aparece la palabra 'Exchange' en el texto del plan</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">'filter + select →'</span>, <span class="f">plan</span>(estrecha).<span class="f">count</span>(<span class="s">'Exchange'</span>), <span class="s">'Exchange'</span>)
+</span><span class="l"><span class="f">print</span>(<span class="s">'groupBy         →'</span>, <span class="f">plan</span>(ancha).<span class="f">count</span>(<span class="s">'Exchange'</span>), <span class="s">'Exchange'</span>)
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">filter + select → 0 Exchange
+groupBy         → 1 Exchange</pre></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> Cero y uno. El <code>filter</code> lo hace cada partición por su cuenta; el <code>groupBy</code> obliga a mover filas.</p>
+<h3 id="en-cuántas-particiones-se-baraja">¿En cuántas particiones se baraja?</h3>
+<p>Después de un <em>shuffle</em>, las filas quedan repartidas en <code>spark.sql.shuffle.partitions</code> particiones. El valor de fábrica es <strong>200</strong>, pensado para clústeres grandes. Midamos el mismo <code>groupBy</code> con distintos valores. (Desactivamos por un momento la ejecución adaptativa, que es la función con la que Spark corrige esto por su cuenta, para ver el efecto sin ayuda.)</p>
+<p>🔮 <strong>Antes de ejecutar.</strong> ¿Cuál será el más rápido: 1, 8, 200 o 2 000 particiones?</p></div><div class="cell code" id="celda-8" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 8</span><span class="cell-ec">[8]</span><span class="cell-meta">30 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Mide el mismo groupBy con 1, 8, 200 y 2 000 particiones de shuffle para ver el efecto</span>
+</span><span class="l"><span class="c"># del número de particiones sobre el tiempo.</span>
+</span><span class="l"><span class="k">def</span> <span class="f">cronometro</span>(df, n=<span class="n">3</span>):
+</span><span class="l">    <span class="s">"""Median time in ms of running an action n times."""</span>
+</span><span class="l">    <span class="c"># Tiempo mediano (en ms) de ejecutar la acción count() n veces. La mediana resiste mejor</span>
+</span><span class="l">    <span class="c"># que el promedio a una corrida lenta por azar (por ejemplo, la primera, que «calienta»).</span>
+</span><span class="l">    tiempos = []
+</span><span class="l">    <span class="k">for</span> _ <span class="k">in</span> <span class="f">range</span>(n):
+</span><span class="l">        <span class="c"># count() es la acción: obliga a hacer el groupBy completo para saber cuántos grupos hay</span>
+</span><span class="l">        t0 = time.<span class="f">perf_counter</span>(); df.<span class="f">count</span>(); tiempos.<span class="f">append</span>(time.<span class="f">perf_counter</span>() - t0)
+</span><span class="l">    <span class="k">return</span> <span class="f">sorted</span>(tiempos)[n // <span class="n">2</span>] * <span class="n">1000</span>        <span class="c"># el elemento central de la lista ordenada</span>
+</span><span class="l">
+</span><span class="l"><span class="c"># Se apaga la ejecución adaptativa (AQE) para que Spark no corrija el número de particiones.</span>
+</span><span class="l">spark.conf.<span class="f">set</span>(<span class="s">'spark.sql.adaptive.enabled'</span>, <span class="s">'false'</span>)
+</span><span class="l">filas = []
+</span><span class="l"><span class="k">for</span> p <span class="k">in</span> [<span class="n">1</span>, <span class="n">8</span>, <span class="n">200</span>, <span class="n">2000</span>]:
+</span><span class="l">    spark.conf.<span class="f">set</span>(<span class="s">'spark.sql.shuffle.partitions'</span>, p)   <span class="c"># particiones que quedan tras el shuffle</span>
+</span><span class="l">    <span class="c"># Se crea el DataFrame en cada vuelta para que se planifique con la configuración actual</span>
+</span><span class="l">    gasto = pedidos.<span class="f">groupBy</span>(<span class="s">'cliente_id'</span>).<span class="f">agg</span>(F.<span class="f">sum</span>(<span class="s">'total'</span>).<span class="f">alias</span>(<span class="s">'gasto'</span>))
+</span><span class="l">    <span class="c"># Cada partición posterior al shuffle es una tarea: por eso tareas = particiones</span>
+</span><span class="l">    filas.<span class="f">append</span>({<span class="s">'particiones_de_shuffle'</span>: p, <span class="s">'tareas_despues_del_shuffle'</span>: p, <span class="s">'ms'</span>: <span class="f">round</span>(<span class="f">cronometro</span>(gasto), <span class="n">1</span>)})
+</span><span class="l">spark.conf.<span class="f">set</span>(<span class="s">'spark.sql.adaptive.enabled'</span>, <span class="s">'true'</span>)    <span class="c"># se restaura la configuración original</span>
+</span><span class="l">spark.conf.<span class="f">set</span>(<span class="s">'spark.sql.shuffle.partitions'</span>, <span class="n">8</span>)
+</span><span class="l">
+</span><span class="l"><span class="c"># Gráfico de barras con pandas + matplotlib: tiempo según el número de particiones</span>
+</span><span class="l">tabla = pd.<span class="f">DataFrame</span>(filas)
+</span><span class="l">ax = tabla.plot.<span class="f">bar</span>(x=<span class="s">'particiones_de_shuffle'</span>, y=<span class="s">'ms'</span>, legend=<span class="k">False</span>, color=<span class="s">'#0d8f8a'</span>, figsize=(<span class="n">7</span>, <span class="n">3</span>), rot=<span class="n">0</span>)
+</span><span class="l">ax.<span class="f">set_ylabel</span>(<span class="s">'ms'</span>); ax.<span class="f">set_title</span>(<span class="s">'El mismo groupBy, distinto número de particiones de shuffle'</span>)
+</span><span class="l">ax.spines[[<span class="s">'top'</span>, <span class="s">'right'</span>]].<span class="f">set_visible</span>(<span class="k">False</span>); plt.<span class="f">tight_layout</span>(); plt.<span class="f">show</span>()   <span class="c"># quita bordes y dibuja</span>
+</span><span class="l">tabla
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><div class="out-img"><img alt="Gráfico generado por la celda" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAArIAAAEiCAYAAAAF9zFeAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAPYQAAD2EBqD+naQAANvNJREFUeJzt3QeUFFX69/FnyHHIguQkiCKKJDEjgogICpJXYMGA6IqgqJhWVl1U/AMmjAioLKsCIgjqGpCggIggQSWISM5RQGK953f37d7unp6ZnpmGnoLv55w+M119u+pW6Oqn733qVpLneZ4BAAAAPpMj0RUAAAAAMoNAFgAAAL5EIAsAAABfIpAFAACALxHIAgAAwJcIZAEAAOBLBLIAAADwJQJZAAAA+BKBLAAAAHyJQBYAThF//PGH1apVy2644QY7duxYoqsDACccgSxSKFSokN1zzz2n3LLgD99//70lJSXZ+PHjg9MmTZrkpum1eDkR80y0Xr16WalSpezf//635cyZ004XOofky5fPTkU33XSTnX322SftfX6RiH1+9dVXW/369U/IvHW+q127tuXNm9edl/788087fvy4Pfzww1apUiXLkSOHmx548L35PwSyp4ny5cuHfQhCH0WLFk109ZAAX3/9dYpjoUiRInb++efb0KFD7ciRI77fLwrotF6LFi3y1bwzY9iwYfbTTz/Z5MmTT9mg7lTVqlUrF8Tg9LR27Vrr2rWrderUyfbt22ee57nP8Lhx4+zpp5+2sWPHuh4WTddDwS7+J1fI/zjFNWrUyObOnWvZrSsUifXiiy/aXXfd5f7ftWuXO3nquYKiN998M1vsHnWV6wSe3eeZSP369XMPnFpCeyZOxvtw8n377bd2+PBh69ixo+XJkyc4ffr06Va5cmW79NJL2S1poEUWQFCxYsWsT58+dsUVV9i//vUvtgwAnGBbt251f/Pnz59ieuQ0pEQgi0w5evSo61Z95JFH7LPPPnPd0QUKFLCLL77Yli5d6sp88sknVrduXfdBPO+882zWrFkx5ciqG6VBgwaum1v5fs2aNXO/TOO97EOHDtljjz1m1atXd7+CS5cubd27d7f169enu/7q/rnjjjtc/QoXLmytW7e2DRs2uJw0tfRFq+vnn3/u8qvULfTSSy+511esWGHt27e3kiVLuum6UGfIkCEuNyrgySefdPOIbL1W67qmK9czYPTo0W7asmXL7KGHHnLrpG1zzTXXuBbWjAjtvpo3b56b76uvvpqi3MKFC91rL7zwgmXUDz/8YE2aNHH7qWzZsvaPf/wjaitptHxW7YP+/ftb1apV3furVatmvXv3tk2bNrnX1SXXuXNn97+OhUD6hFICUptnYPv9/PPPbrurTpq3cuO0rwLSm3es+zaaWOuQ2WNDx4GOxzJlyri0ottuu821BqnrUsfMmWeeaQULFnR137NnT4r6bdu2ze68806rWLGi+9wobUn74cCBA1GX9fjjj7syyvHbvXu3e13bSZ9xHZv6/DRt2jTqZzSal19+2c466yzX9VqvXr2wc0MkzbNFixZuPVX+wgsvtPfeey/mXMg1a9a492t7aHtpPXXeCKXei8D+1zoWL17cWrZsafPnz486T3Uj63yRnJwcTCmYOnWq+8wG5pMrV650c121btddd52VKFHCnUfVaqf5pPe+WLZ9oK76LLVp08bN/4wzznAt/jqnZWY7L1iwwK2vzkman8rofBJtfonY5xmpXyzbJfK7IPR40fsC9Nno27ev+79ChQphqV5TpkwJOy5Czy/xWu9TgofTQrly5bxGjRrFVLZgwYJe37590yxz5MgRRRve9ddf73Xv3t37/fffvY0bN3pNmzb1Klas6H311Vde165dvd9++83btGmT17x5c69kyZLeH3/8keayPv30UzffF154wdu5c6e3e/duN6+WLVvGfdmaZ3Jysvfee++55cybN88799xz3bbasmVLqut+/Phxr0mTJl6pUqW8qVOnenv37vVmzpzptW7d2qtatarXpk2bFHVt1aqV1759e2/lypXer7/+6tZz1apVXtGiRb2LLrrIW7x4sVvfN99808ubN6/317/+NTiPJ554ws1j3759YfWYM2eOm/7hhx8Gp40aNcpN07Jefvllb8eOHd7SpUu9xo0beyVKlPDWrVsXLDt9+nRX9sUXXwxO27Vrl/faa695OXLk8B555JGw5dWrV8+rU6dOiu1xyy23uDprWRmxfPlyr1ChQm6//fLLL9727du9IUOGeG3btnX1+uCDD4JltY6aNn/+/OC0v/zlL16FChXcdjh48KA7Dl5//XXvscceC5YZN26ce9/ChQtTLD/aPAPbr1u3bt6IESPcOi1ZssSrUaOGd/7557t9H8u8Y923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/fr12bLI0jBKderUcd14ypVVS+zgwYNdYKsLLvLnz8/WRQpqxbrooovcuWj48OFhQWzdunWtYMGC7v8XXnjBHnzwQZc/W7p0aXv00UetWrVqNnXq1GD5WMrg1KUfMRq27bbbbrMuXboEpytXXz90AtTqv379epeHrWGz7r//fhs2bJi7MDXeZfBfBLKIq0svvTTFtDPPPNM++OADtjSyHJQomFi6dKnlypXLtUzcfffdVqxYMbYsopo3b57de++9UV/TmMShV5y/9957rsVNP440Skb//v1T/ECKpQxOTQoiJ0yYkGL6GWecYRMnTgw+17ExdOhQmzlzpht1QC237du3D3tPvMrgvwhkAQAA4EvkyAIAAMCXCGQBAADgSwSyAAAA8CUCWQAAAPgSgSwAAAB8iUAWAAAAvkQgCwAAAF/KlegKAEB2NX/+fDt69Kg1btz4hJTPrnT71f3790e9wUm8zZkzx93gIvTuSJl18OBB+/bbb2379u3uhgVlypRxd0X64Ycf7I8//giWu/zyy61s2bJZXh6AxCOQBYD/fxco3bFbtzQNeO2111wAFGtgmtHy2dWYMWNszZo1JyWQff75561QoUJZDmS13XUL4xIlSliVKlXs7LPPtlWrVlnLli1d4KpliO4yqPvWE8gCpwYCWQAws1deecW1poYGsg0bNrQ///wz5u2T0fKIn6+++sp27NhhK1assBw5/ps1d9ttt9n1119vY8eODZabNGkSmx04hRDIAvCFQBd0zZo1Xdd34H73ug95wJIlS2zZsmXu/6JFi1qdOnVStLyFzkf/qxVWXdC//fabHT9+3P7973+7cldffbXVrVvXBbeRtJxff/3VtfrpERCt/LFjx9xytm3b5pZ5zjnnRK2PpgfWq1GjRlakSJEUy/3xxx9dPStWrOhaHwMBW4Be0/rr/u+qS+7cuWPatgq+Z8yYYXny5HHvS016y09LenVTKkNq6//1119b8eLF3f4MULqAyqrV+Pvvv7epU6e67fj+++8Hy2h+ep/2aaVKldJsKc/KugFIHAJZAL6gLmh1FSv/sUaNGvb777+7QEYtcWeddZYr8/PPPwdb3NQ6p3zJp556yu65554U89m9e7d7X+3atV3gsnbtWhfUBt6vYCsyVWDXrl3Wvn17FyCp9VV1ULf1q6++6l6PLK/8zGuuucb27dtntWrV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"></div><div class="out-html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>particiones_de_shuffle</th>
+      <th>tareas_despues_del_shuffle</th>
+      <th>ms</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>1</td>
+      <td>1</td>
+      <td>190.0</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>8</td>
+      <td>8</td>
+      <td>174.6</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>200</td>
+      <td>200</td>
+      <td>1082.6</td>
+    </tr>
+    <tr>
+      <th>3</th>
+      <td>2000</td>
+      <td>2000</td>
+      <td>6092.4</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> Con 2 000 particiones es claramente el más lento: el resultado tiene solo 20 000 grupos, así que Spark crea 2 000 tareas diminutas y gasta más tiempo organizándolas que trabajando. El valor de fábrica, 200, ya tarda varias veces más que 8 con estos datos. Entre 1 y 8 la diferencia depende de tu máquina. La lección no es un número mágico:</p>
+<ul>
+<li><strong>Muy pocas</strong> particiones: no se aprovechan los ejecutores, y cada partición puede no caber en memoria.</li>
+<li><strong>Demasiadas</strong>: miles de tareas y de archivos diminutos; domina el costo de coordinar.</li>
+</ul>
+<p>En la práctica se busca que cada partición pese entre 100 y 200 MB, y desde Spark 3 la <strong>ejecución adaptativa</strong> (AQE) junta sola las particiones pequeñas después del <em>shuffle</em>.</p></div><div class="cell md"><h2 id="6-uniones-la-tabla-pequeña-y-el-cliente-gigante">6 · Uniones: la tabla pequeña y el cliente gigante</h2>
+<h3 id="6-1-copiar-la-tabla-pequeña-en-lugar-de-barajar-la-grande">6.1 Copiar la tabla pequeña en lugar de barajar la grande</h3>
+<p><strong>La idea.</strong> Unir <code>pedidos</code> (3 millones) con <code>clientes</code> (20 000) no necesita barajar los pedidos: Spark <strong>copia la tabla pequeña a cada ejecutor</strong> (<em>broadcast</em>) y cada partición de pedidos hace la unión por su cuenta. Lo decide solo cuando una tabla es pequeña.</p>
+<p>🔮 <strong>Antes de ejecutar.</strong> Si le prohibimos a Spark usar <em>broadcast</em>, ¿la unión será más rápida o más lenta? ¿Cuántos <code>Exchange</code> aparecerán?</p></div><div class="cell code" id="celda-9" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 9</span><span class="cell-ec">[9]</span><span class="cell-meta">20 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Compara una unión con broadcast (copiar la tabla pequeña) contra una sin broadcast</span>
+</span><span class="l"><span class="c"># (barajar las dos tablas), midiendo tiempo y tipo de unión en el plan.</span>
+</span><span class="l">union = pedidos.<span class="f">join</span>(clientes, <span class="s">'cliente_id'</span>).<span class="f">groupBy</span>(<span class="s">'ciudad'</span>).<span class="f">agg</span>(F.<span class="f">sum</span>(<span class="s">'total'</span>).<span class="f">alias</span>(<span class="s">'ventas'</span>))
+</span><span class="l">
+</span><span class="l"><span class="k">def</span> <span class="f">tipo_de_union</span>(df):
+</span><span class="l">    <span class="c"># Busca en el texto del plan qué estrategia de unión eligió Spark</span>
+</span><span class="l">    p = <span class="f">plan</span>(df)
+</span><span class="l">    <span class="k">return</span> <span class="s">'BroadcastHashJoin'</span> <span class="k">if</span> <span class="s">'BroadcastHashJoin'</span> <span class="k">in</span> p <span class="k">else</span> <span class="s">'SortMergeJoin'</span> <span class="k">if</span> <span class="s">'SortMergeJoin'</span> <span class="k">in</span> p <span class="k">else</span> <span class="s">'otra'</span>
+</span><span class="l">
+</span><span class="l"><span class="c"># Con la configuración de fábrica, Spark difunde una tabla si pesa menos de 10 MB</span>
+</span><span class="l"><span class="c"># (spark.sql.autoBroadcastJoinThreshold). clientes es pequeña: se copia a cada ejecutor.</span>
+</span><span class="l">t_broadcast = <span class="f">cronometro</span>(union)
+</span><span class="l"><span class="f">print</span>(<span class="s">f'Con broadcast:  {tipo_de_union(union):18s} {t_broadcast:8.1f} ms'</span>)
+</span><span class="l">
+</span><span class="l">spark.conf.<span class="f">set</span>(<span class="s">'spark.sql.autoBroadcastJoinThreshold'</span>, -<span class="n">1</span>)        <span class="c"># -1 prohíbe las uniones broadcast</span>
+</span><span class="l"><span class="c"># DataFrame nuevo: el anterior ya tiene su plan calculado y no se replanifica con la nueva configuración</span>
+</span><span class="l">union_sin = pedidos.<span class="f">join</span>(clientes, <span class="s">'cliente_id'</span>).<span class="f">groupBy</span>(<span class="s">'ciudad'</span>).<span class="f">agg</span>(F.<span class="f">sum</span>(<span class="s">'total'</span>).<span class="f">alias</span>(<span class="s">'ventas'</span>))
+</span><span class="l">t_sin = <span class="f">cronometro</span>(union_sin)    <span class="c"># SortMergeJoin: baraja y ordena ambas tablas por cliente_id</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">f'Sin broadcast:  {tipo_de_union(union_sin):18s} {t_sin:8.1f} ms   ({t_sin / t_broadcast:.1f} veces el tiempo)'</span>)
+</span><span class="l">spark.conf.<span class="f">unset</span>(<span class="s">'spark.sql.autoBroadcastJoinThreshold'</span>)          <span class="c"># vuelve al valor de fábrica</span>
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">Con broadcast:  BroadcastHashJoin     275.7 ms
+Sin broadcast:  SortMergeJoin         547.5 ms   (2.0 veces el tiempo)</pre></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> Sin <em>broadcast</em> Spark usa <code>SortMergeJoin</code>: baraja <strong>las dos</strong> tablas por <code>cliente_id</code>, las ordena y las une. En nuestra corrida tardó el doble. Con <em>broadcast</em>, los tres millones de pedidos no se mueven.</p>
+<h3 id="6-2-el-sesgo-cuando-un-cliente-pesa-como-miles">6.2 El sesgo: cuando un cliente pesa como miles</h3>
+<p>En los datos, el cliente 1 es un mayorista con la cuarta parte de todos los pedidos. Si repartimos los pedidos por <code>cliente_id</code>, todas sus filas caen en la misma partición.</p>
+<p>🔮 <strong>Antes de ejecutar.</strong> Al repartir en 8 particiones por cliente, ¿quedarán del mismo tamaño?</p></div><div class="cell code" id="celda-10" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 10</span><span class="cell-ec">[10]</span><span class="cell-meta">14 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Sesgo (skew): se reparte por cliente_id en 8 particiones y se cuentan las filas de cada una.</span>
+</span><span class="l"><span class="c"># repartition(8, columna) usa un hash de la columna: todas las filas de un mismo cliente</span>
+</span><span class="l"><span class="c"># caen en la misma partición. El cliente 1 tiene el 25 % de los pedidos...</span>
+</span><span class="l">por_cliente = pedidos.<span class="f">repartition</span>(<span class="n">8</span>, <span class="s">'cliente_id'</span>)
+</span><span class="l">sesgo = (por_cliente.<span class="f">groupBy</span>(F.<span class="f">spark_partition_id</span>().<span class="f">alias</span>(<span class="s">'particion'</span>)).<span class="f">count</span>()
+</span><span class="l">         .<span class="f">orderBy</span>(<span class="s">'particion'</span>).<span class="f">toPandas</span>())           <span class="c"># acción: filas por partición</span>
+</span><span class="l"><span class="c"># Rojo para la partición más grande, verde azulado para el resto</span>
+</span><span class="l">colores = [<span class="s">'#d1495b'</span> <span class="k">if</span> c == sesgo[<span class="s">'count'</span>].<span class="f">max</span>() <span class="k">else</span> <span class="s">'#0d8f8a'</span> <span class="k">for</span> c <span class="k">in</span> sesgo[<span class="s">'count'</span>]]
+</span><span class="l">ax = sesgo.plot.<span class="f">bar</span>(x=<span class="s">'particion'</span>, y=<span class="s">'count'</span>, legend=<span class="k">False</span>, color=colores, figsize=(<span class="n">7</span>, <span class="n">3</span>), rot=<span class="n">0</span>)
+</span><span class="l">ax.<span class="f">set_ylabel</span>(<span class="s">'filas'</span>); ax.<span class="f">set_title</span>(<span class="s">'Filas por partición al repartir por cliente_id'</span>)
+</span><span class="l">ax.spines[[<span class="s">'top'</span>, <span class="s">'right'</span>]].<span class="f">set_visible</span>(<span class="k">False</span>); plt.<span class="f">tight_layout</span>(); plt.<span class="f">show</span>()
+</span><span class="l"><span class="c"># El cociente máximo / mínimo resume qué tan desequilibrado quedó el reparto</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">f"La partición más grande tiene {sesgo['count'].max():,} filas; la más pequeña, {sesgo['count'].min():,} "</span>
+</span><span class="l">      <span class="s">f"({sesgo['count'].max() / sesgo['count'].min():.1f} veces más)"</span>)
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><div class="out-img"><img alt="Gráfico generado por la celda" src="data:image/png;base64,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ya+//ipnzpyROXPmmOX0vvJlypSRNm3apCrL/v375bfffpOSJUtKnTp1JCIiwsz3tvymTZtk165dEhsba8ocHh6eqjy33HKLWU7LU6NGDSlVqlQm1h4A+I9AFgAyyaJFi2TMmDEmwNMg9fLly/L777+bwLN9+/ZmmaNHj8r8+fPNYw1KV61aJbfeeqvMnj1bwsLC3LajQWfevHnl6quvNpMGpmfPnnWunz9/fjl58qQMGzbMuX3LsuSpp56SqVOnmoA0KSlJcuXKJd98841ERUWZ1ALX5S9evCj33nuvCa4bNGhgAlUNvL/99lspXry4szxjx46VcuXKSWRkpJm3du1amTt3rnM7ABAQFgAgU0yaNMnSr9WJEyc6540cOdKKiYmxzp4963Gd48ePW7Gxsdann36aajszZsxwW3bKlClW2bJl3ebpMqVKlXI+f/PNN638+fNbGzdudM77+eefrWPHjnlcfvLkyVbRokWtvXv3mueJiYlWtWrVrN69e6cqj2sZBw4caJYDgEAiRxYAMpG2WLrmsQ4cOFCOHTsmy5cvd867cOGCSRn4/PPPZfHixRIXFye//PKL23a09bRHjx5+v/7MmTOle/fuUq1aNee8hg0bOltXU9LW4vj4eNP6qwoVKiRPPvmkaW11pevffffdzufNmzeX7du3+10+AMhMpBYAQCbSHFPH5XdVsGBBEwTu3bvXPN+8ebO0a9fOmR9boEABk26gwa4rvbzvSDXwx759+6RLly4+L6/l6tSpk9u88uXLS2Jiovz7779SpEgRM69o0aJuy+g+Jicn+10+AMhMBLIAkIlOnTrl9lxzVnVesWLFzPOhQ4dKixYtTMupQ9u2bc1yrjISxKrChQvLiRMnfF5ey6V5tq70ee7cuU2rMAAEM1ILACATadDqGJVALVy40HT6qlu3rnPUAm2JddDn2uHLF9q6q5230qIjC2hawPnz553ztFOZdhLzpHHjxqbzmJbRYd68eSYdwTHSAQAEK1pkASATaaqA5qhqnqkGh+PHjzePNQ9WdejQQV5++WUzGoGOJjBp0iTz1xe1atWS48ePmxENKlSoYIbfSmn48OHy3XffmUBUc2w18P34449NQK2jHKSkIxho4KrpDnfddZesXr1avvzyS7dgHACCFYEsAGSi0qVLm8BQO1EdOnRIXnnlFbdOW88++6xZRofB0jzT119/3dw21nXc1uuuu05uu+22VNvW+RqQ6i1mt27dagLTlDc40FSBdevWyfTp081wXTps16effmpyd1XK5UuUKGGGCHv33Xdl5cqVJjd3w4YNbmPbeiqPLte5c+dMrDkA8F+YDl2QgfUAAClMnjzZTNu2baNuACAbkCMLAAAAWyKQBYBM4i0lAACQNUgtAAAAgC3RIgsAAABbIpAFAACALRHIAgAAwJYIZAEAAGBLBLIAAACwJQJZAAAA2BKBLAAAAGyJQBYAAAC2RCALAAAAsaP/B0d1DInshwJDAAAAAElFTkSuQmCC"></div><pre class="out-txt">La partición más grande tiene 1,032,621 filas; la más pequeña, 277,228 (3.7 veces más)</pre></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> Una partición con varias veces más filas que las demás. Eso se llama <strong>sesgo</strong> (<em>skew</em>). En un clúster, siete ejecutores terminan rápido y esperan al octavo, que además puede quedarse sin memoria. El trabajo completo tarda lo que tarde la partición más grande.</p>
+<details>
+<summary><b>Pregunta para pensar:</b> ¿en qué datos reales esperarías sesgo?</summary>
+<p>En casi todos: unos pocos clientes, productos, ciudades o usuarios concentran la mayoría de los registros, y el valor «desconocido» o vacío de una clave suele ser el más frecuente de todos. Antes de unir o agrupar por una columna, conviene mirar su distribución (un <code>groupBy().count()</code> ordenado). Las soluciones habituales: <em>broadcast</em> si la otra tabla es pequeña, tratar aparte la clave gigante, o dejar que la ejecución adaptativa parta la partición sesgada.</p>
+</details></div><div class="cell md"><h2 id="7-guardar-un-resultado-intermedio-cache">7 · Guardar un resultado intermedio: <code>cache()</code></h2>
+<p><strong>La idea.</strong> Cada acción vuelve a ejecutar el plan completo. Si un resultado intermedio se va a usar varias veces, <code>cache()</code> le pide a Spark que lo guarde en memoria <strong>la primera vez que se calcule</strong>. <code>cache()</code> también es perezoso.</p>
+<p>🔮 <strong>Antes de ejecutar.</strong> Tres acciones seguidas sobre el mismo DataFrame con <code>cache()</code>. ¿Cuál de las tres será la lenta?</p></div><div class="cell code" id="celda-11" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 11</span><span class="cell-ec">[11]</span><span class="cell-meta">15 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Efecto de cache(): tres acciones sin caché y tres con caché sobre el mismo resultado intermedio.</span>
+</span><span class="l"><span class="c"># (pedidos ya está en caché desde la Configuración; lo que se recalcula es el join + groupBy.)</span>
+</span><span class="l">gasto_cliente = (pedidos.<span class="f">join</span>(clientes, <span class="s">'cliente_id'</span>)
+</span><span class="l">                 .<span class="f">groupBy</span>(<span class="s">'cliente_id'</span>, <span class="s">'ciudad'</span>).<span class="f">agg</span>(F.<span class="f">sum</span>(<span class="s">'total'</span>).<span class="f">alias</span>(<span class="s">'gasto'</span>)))
+</span><span class="l">
+</span><span class="l"><span class="k">def</span> <span class="f">una_vez</span>(df):
+</span><span class="l">    <span class="c"># Tiempo en ms de una sola acción count()</span>
+</span><span class="l">    t0 = time.<span class="f">perf_counter</span>(); df.<span class="f">count</span>(); <span class="k">return</span> (time.<span class="f">perf_counter</span>() - t0) * <span class="n">1000</span>
+</span><span class="l">
+</span><span class="l"><span class="c"># Sin caché, cada count() vuelve a ejecutar el plan completo</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">'Sin cache:  '</span>, <span class="s">' · '</span>.<span class="f">join</span>(<span class="s">f'{una_vez(gasto_cliente):.0f} ms'</span> <span class="k">for</span> _ <span class="k">in</span> <span class="f">range</span>(<span class="n">3</span>)))
+</span><span class="l">gasto_cliente.<span class="f">cache</span>()          <span class="c"># perezoso: el resultado se guarda durante la PRIMERA acción siguiente</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">'Con cache:  '</span>, <span class="s">' · '</span>.<span class="f">join</span>(<span class="s">f'{una_vez(gasto_cliente):.0f} ms'</span> <span class="k">for</span> _ <span class="k">in</span> <span class="f">range</span>(<span class="n">3</span>)))
+</span><span class="l"><span class="c"># unpersist() libera la memoria. El ';' final evita que Jupyter muestre el DataFrame devuelto.</span>
+</span><span class="l">gasto_cliente.<span class="f">unpersist</span>();
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">Sin cache:   574 ms · 245 ms · 253 ms
+Con cache:   567 ms · 77 ms · 77 ms</pre></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> Sin <code>cache</code>, las tres acciones tardan parecido: cada una recalcula todo. Con <code>cache</code>, la primera es la lenta (calcula y guarda) y las dos siguientes son mucho más rápidas. La memoria no es gratis: se guarda lo que se reutiliza y se libera con <code>unpersist()</code>.</p></div><div class="cell md"><h2 id="8-comprueba-lo-que-aprendiste">8 · Comprueba lo que aprendiste</h2>
+<p>Responde <strong>leyendo los resultados de arriba</strong>.</p>
+<ol>
+<li>En la sección 2, ¿por qué las cuatro transformaciones tardaron milisegundos si hay un <code>join</code> sobre tres millones de filas?</li>
+<li>En la sección 3 escribimos el filtro después de la unión. ¿Dónde quedó en el plan, y quién lo movió?</li>
+<li>En la sección 5, ¿qué palabra del plan indica que hay un <em>shuffle</em>? ¿Cuántas tenía el <code>filter</code> + <code>select</code>?</li>
+<li>En la sección 5, ¿por qué 2 000 particiones fue la opción más lenta?</li>
+<li>En la sección 6.2, ¿por qué una partición quedó mucho más grande que las otras?</li>
+</ol>
+<details>
+<summary><b>Ver respuestas</b></summary>
+<ol>
+<li>Porque las transformaciones solo describen el trabajo. Spark no leyó ni una fila hasta la acción (<code>toPandas</code>).</li>
+<li>Debajo de la unión, junto a la lectura de <code>pedidos</code>. Lo movió el optimizador (Catalyst), porque así se unen menos filas.</li>
+<li><code>Exchange</code>. El <code>filter</code> + <code>select</code> tenía cero: son transformaciones estrechas.</li>
+<li>Porque había 2 000 tareas diminutas para solo 20 000 grupos: el costo de coordinar superó al de calcular.</li>
+<li>Porque el cliente 1 tiene la cuarta parte de los pedidos y todas sus filas van a la misma partición: sesgo.</li>
+</ol>
+</details>
+<h3 id="experimento-1-opcional">Experimento 1 (opcional)</h3>
+<p>En la Configuración cambia <code>local[4]</code> por <code>local[1]</code> y por <code>local[2]</code>, reinicia el entorno y vuelve a ejecutar todo. ¿Cuánto cambia el tiempo de la acción de la sección 2? ¿Se reduce a la mitad al duplicar los hilos? ¿Por qué no exactamente?</p>
+<h3 id="experimento-2-opcional">Experimento 2 (opcional)</h3>
+<p>En la sección 6.2 cambia <code>repartition(8, 'cliente_id')</code> por <code>repartition(8)</code> (sin columna). Predice cómo quedan las ocho particiones y compruébalo. ¿Por qué entonces no se reparte siempre así?</p>
+<h2 id="si-algo-falla">🛟 Si algo falla</h2>
+<ul>
+<li><strong><code>JAVA_HOME is not set</code> o <code>Java gateway process exited</code></strong>: en Colab, ejecuta una celda con <code>!apt-get install -y openjdk-17-jdk-headless -qq</code> y reinicia el entorno.</li>
+<li><strong><code>ModuleNotFoundError: pyspark</code></strong>: ejecuta <code>!pip install -q pyspark==3.5.5</code> y reinicia el entorno.</li>
+<li><strong>Se queda sin memoria</strong>: en la Configuración baja <code>N</code> a <code>1_000_000</code> y vuelve a ejecutar todo.</li>
+<li><strong>Los tiempos no se parecen a los de la clase</strong>: es normal; Colab gratis tiene dos núcleos. Compara proporciones.</li>
+</ul></div>
+    <div class="btns nbend"><a class="btn" data-colab="semana2/proyectos/NB03_spark_por_dentro.ipynb" href="#">Abrir en Colab ↗</a><a class="btn alt" href="./">Volver al código de la semana</a></div>
+  </main>
+</div>
+<div id="nbhelp" hidden><div class="nbhelp-in"><h3>Atajos para presentar el código</h3>
+<table><tr><td><kbd>J</kbd> · <kbd>K</kbd></td><td>Celda de código siguiente · anterior (la centra en pantalla)</td></tr>
+<tr><td><kbd>+</kbd> · <kbd>−</kbd></td><td>Letra más grande · más pequeña (para proyectar)</td></tr>
+<tr><td><kbd>S</kbd></td><td>Ocultar o mostrar las salidas</td></tr>
+<tr><td><kbd>T</kbd></td><td>Solo código (oculta el texto)</td></tr>
+<tr><td><kbd>C</kbd></td><td>Copiar la celda actual</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>Cerrar esta ayuda</td></tr></table>
+<p class="small muted">También puedes hacer clic en cualquier línea para resaltarla mientras la explicas.</p></div></div>
+<script src="../../assets/config.js?v=20261202b"></script>
+<script src="../../assets/codigo.js?v=20261202b"></script>
+</body>
+</html>

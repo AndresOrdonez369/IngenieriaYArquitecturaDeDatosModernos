@@ -1,0 +1,1062 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NB04 · Del lago al modelo estrella · Código comentado · Semana 2</title>
+<link rel="stylesheet" href="../../assets/site.css?v=20261202b">
+</head>
+<body class="nbpage">
+<nav class="topbar"><div class="wrap"><a class="brand" href="../../">Datos <span>Modernos</span></a><a class="tab" href="../">← Semana 2</a><a class="tab" href="../slides/">Slides</a><a class="tab on" href="./">Código</a><a class="tab" href="../laboratorio/">Laboratorio SQL</a><a class="tab" href="../guia/">Guía</a></div></nav>
+
+<header class="hero nbhero"><div class="wrap">
+  <p class="kicker">Semana 2 · Código comentado · NB04</p>
+  <h1>NB04 · Del lago al modelo estrella</h1>
+  <p class="lead">Ingeniería y Arquitectura de Datos Modernas · Semana 2 · Tema 2: Arquitecturas modernas de almacenamiento analítico</p>
+  <div class="btns">
+    <a class="btn" data-colab="semana2/proyectos/NB04_del_lago_al_modelo_estrella.ipynb" href="#">Abrir en Colab ↗</a>
+    <a class="btn alt" href="../proyectos/NB04_del_lago_al_modelo_estrella.ipynb" download>Descargar el .ipynb</a>
+    <a class="btn alt" href="../laboratorio/">Probar SQL en vivo</a>
+  </div>
+</div></header>
+
+<div class="nbtools" role="toolbar" aria-label="Opciones de lectura"><div class="wrap">
+  <span class="nbt-l">14 celdas de código</span>
+  <button class="nbt" data-act="prev" title="Celda anterior (K)">↑ Anterior</button>
+  <button class="nbt" data-act="next" title="Celda siguiente (J)">↓ Siguiente</button>
+  <span class="lab-sp"></span>
+  <button class="nbt" data-act="smaller" title="Letra más pequeña (−)">A−</button>
+  <button class="nbt" data-act="bigger" title="Letra más grande (+)">A+</button>
+  <button class="nbt" data-act="outputs" aria-pressed="false" title="Ocultar o mostrar las salidas (S)">Ocultar salidas</button>
+  <button class="nbt" data-act="onlycode" aria-pressed="false" title="Ocultar el texto y dejar solo el código (T)">Solo código</button>
+  <button class="nbt" data-act="help" title="Atajos de teclado (?)">?</button>
+</div></div>
+
+<div class="wrap nbgrid">
+  <aside class="nbtoc"><p class="kicker">En este notebook</p><ol><li class="t2"><a href="#0-configuración">0 · Configuración</a></li><li class="t2"><a href="#1-un-lago-es-una-carpeta-y-eso-es-bueno-y-malo">1 · Un lago es una carpeta (y eso es bueno y malo)</a></li><li class="t2"><a href="#2-capas-bronce-plata-y-oro">2 · Capas: bronce, plata y oro</a></li><li class="t2"><a href="#3-lo-que-una-carpeta-de-parquet-no-resuelve">3 · Lo que una carpeta de Parquet no resuelve</a></li><li class="t2"><a href="#4-plata-en-delta-lake-la-carpeta-se-vuelve-tabla">4 · Plata en Delta Lake: la carpeta se vuelve tabla</a></li><li class="t3"><a href="#la-misma-caída-ahora-con-registro">La misma caída, ahora con registro</a></li><li class="t2"><a href="#5-actualizar-filas-y-viajar-en-el-tiempo">5 · Actualizar filas y viajar en el tiempo</a></li><li class="t2"><a href="#6-el-esquema-se-vigila-y-puede-evolucionar">6 · El esquema se vigila (y puede evolucionar)</a></li><li class="t2"><a href="#7-oro-modelar-para-la-pregunta">7 · Oro: modelar para la pregunta</a></li><li class="t2"><a href="#8-la-granularidad-decide-qué-se-puede-preguntar">8 · La granularidad decide qué se puede preguntar</a></li><li class="t2"><a href="#9-cuando-una-dimensión-cambia-reescribir-la-historia">9 · Cuando una dimensión cambia: ¿reescribir la historia?</a></li><li class="t2"><a href="#10-lo-mismo-en-spark-y-databricks">10 · Lo mismo en Spark y Databricks</a></li><li class="t2"><a href="#11-comprueba-lo-que-aprendiste">11 · Comprueba lo que aprendiste</a></li><li class="t3"><a href="#experimento-1-opcional">Experimento 1 (opcional)</a></li><li class="t3"><a href="#experimento-2-opcional">Experimento 2 (opcional)</a></li><li class="t2"><a href="#si-algo-falla">🛟 Si algo falla</a></li></ol></aside>
+  <main class="nbmain">
+    <p class="nbnote">Este es el notebook completo, ya ejecutado: puedes leer el código y sus resultados sin instalar nada. Las líneas que empiezan con <code>#</code> (y con <code>--</code> dentro del SQL) son comentarios en español que explican qué hace cada paso. Para ejecutarlo tú, ábrelo en Colab.</p>
+    <div class="cell md"><p>En el NB03 vimos cómo se reparte el trabajo. Ahora la otra mitad de la pregunta: <strong>¿dónde viven los datos y cómo se organizan</strong> para que el número siga siendo confiable cuando hay muchos archivos, muchas personas escribiendo y muchas preguntas distintas?</p>
+<p><strong>Qué vas a poder explicar al terminar</strong></p>
+<ol>
+<li>Qué diferencia a un <strong>lago</strong>, un <strong>almacén</strong> y un <strong>lakehouse</strong>, y qué le añade un formato de tabla (Delta Lake) a una carpeta de archivos.</li>
+<li>Para qué sirven las capas <strong>bronce, plata y oro</strong>.</li>
+<li>Cómo se <strong>modela para la pregunta</strong>: hechos, dimensiones y granularidad.</li>
+</ol>
+<p><strong>Cómo se usa.</strong> Ya viene completo y ejecutado. Lee la idea, apuesta en 🔮 <em>Antes de ejecutar</em>, ejecuta y compara.</p>
+<p><strong>Herramientas.</strong> El lago es una carpeta (<code>lago/</code>). Para consultar usamos DuckDB, que ya conoces, y para las tablas Delta la librería <code>deltalake</code>, que lee y escribe el mismo formato que usan Spark y Databricks, sin necesitar un clúster. Al final verás el mismo código en Spark.</p></div><div class="cell md"><h2 id="0-configuración">0 · Configuración</h2>
+<p>Instala <code>deltalake</code> y genera los datos de <em>Tiendas Killa</em> de 2025: doce archivos CSV, uno por mes, tal como los entregaría el sistema de ventas.</p></div><div class="cell code" id="celda-1" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 1</span><span class="cell-ec">[1]</span><span class="cell-meta">77 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Configuración: instala deltalake, crea el lago vacío y genera las ventas de 2025 en doce CSV</span>
+</span><span class="l"><span class="c"># mensuales «sucios» (con repetidos y mayúsculas), como los entregaría un sistema real.</span>
+</span><span class="l"><span class="c"># (En Colab, la primera línea instala la librería de Delta Lake)</span>
+</span><span class="l"><span class="k">import</span> subprocess, sys
+</span><span class="l"><span class="c"># pip -q instala sin mensajes; check=False evita que la celda falle si ya está instalada o sin red</span>
+</span><span class="l">subprocess.<span class="f">run</span>([sys.executable, <span class="s">'-m'</span>, <span class="s">'pip'</span>, <span class="s">'install'</span>, <span class="s">'-q'</span>, <span class="s">'deltalake'</span>], check=<span class="k">False</span>)
+</span><span class="l">
+</span><span class="l"><span class="k">import</span> os, glob, json, shutil, warnings          <span class="c"># archivos, patrones de rutas y JSON</span>
+</span><span class="l"><span class="k">import</span> numpy <span class="k">as</span> np
+</span><span class="l"><span class="k">import</span> pandas <span class="k">as</span> pd
+</span><span class="l"><span class="k">import</span> duckdb                                     <span class="c"># motor SQL embebido (Semana 1)</span>
+</span><span class="l"><span class="c"># deltalake (delta-rs) lee y escribe tablas Delta sin Spark: DeltaTable lee, write_deltalake escribe</span>
+</span><span class="l"><span class="k">from</span> deltalake <span class="k">import</span> DeltaTable, write_deltalake
+</span><span class="l">warnings.<span class="f">filterwarnings</span>(<span class="s">'ignore'</span>)                 <span class="c"># oculta avisos para que la salida quede limpia</span>
+</span><span class="l">
+</span><span class="l">rng = np.random.<span class="f">default_rng</span>(<span class="n">21</span>)                   <span class="c"># generador aleatorio con semilla: datos repetibles</span>
+</span><span class="l"><span class="c"># Se borra y se recrea el lago en cada ejecución, para empezar siempre desde cero</span>
+</span><span class="l">shutil.<span class="f">rmtree</span>(<span class="s">'lago'</span>, ignore_errors=<span class="k">True</span>); os.<span class="f">makedirs</span>(<span class="s">'lago/crudo'</span>)
+</span><span class="l">
+</span><span class="l">ciudades = [<span class="s">'Quito'</span>, <span class="s">'Guayaquil'</span>, <span class="s">'Cuenca'</span>, <span class="s">'Manta'</span>, <span class="s">'Loja'</span>, <span class="s">'Ambato'</span>]
+</span><span class="l">N_CLI, N = <span class="n">5_000</span>, <span class="n">240_000</span>                         <span class="c"># 5 000 clientes y 240 000 pedidos</span>
+</span><span class="l"><span class="c"># Clientes: ciudad sorteada con probabilidades distintas (p) y segmento hogar/negocio 80/20</span>
+</span><span class="l">clientes_df = pd.<span class="f">DataFrame</span>({
+</span><span class="l">    <span class="s">'cliente_id'</span>: np.<span class="f">arange</span>(<span class="n">1</span>, N_CLI + <span class="n">1</span>),
+</span><span class="l">    <span class="s">'ciudad'</span>: rng.<span class="f">choice</span>(ciudades, N_CLI, p=[<span class="n">0.30</span>, <span class="n">0.32</span>, <span class="n">0.13</span>, <span class="n">0.09</span>, <span class="n">0.07</span>, <span class="n">0.09</span>]),
+</span><span class="l">    <span class="s">'segmento'</span>: rng.<span class="f">choice</span>([<span class="s">'hogar'</span>, <span class="s">'negocio'</span>], N_CLI, p=[<span class="n">0.8</span>, <span class="n">0.2</span>]),
+</span><span class="l">})
+</span><span class="l"><span class="c"># Productos: 60 en total, 10 por categoría ('Abarrotes 01' … 'Mascotas 10'), precio entre 0.80 y 25</span>
+</span><span class="l">categorias = [<span class="s">'Abarrotes'</span>, <span class="s">'Bebidas'</span>, <span class="s">'Limpieza'</span>, <span class="s">'Cuidado personal'</span>, <span class="s">'Hogar'</span>, <span class="s">'Mascotas'</span>]
+</span><span class="l">productos_df = pd.<span class="f">DataFrame</span>({
+</span><span class="l">    <span class="s">'producto_id'</span>: np.<span class="f">arange</span>(<span class="n">1</span>, <span class="n">61</span>),
+</span><span class="l">    <span class="s">'producto'</span>: [<span class="s">f'{c} {i:02d}'</span> <span class="k">for</span> c <span class="k">in</span> categorias <span class="k">for</span> i <span class="k">in</span> <span class="f">range</span>(<span class="n">1</span>, <span class="n">11</span>)],
+</span><span class="l">    <span class="s">'categoria'</span>: np.<span class="f">repeat</span>(categorias, <span class="n">10</span>),       <span class="c"># cada categoría repetida 10 veces, mismo orden</span>
+</span><span class="l">    <span class="s">'precio'</span>: np.<span class="f">round</span>(rng.<span class="f">uniform</span>(<span class="n">0.8</span>, <span class="n">25</span>, <span class="n">60</span>), <span class="n">2</span>),
+</span><span class="l">})
+</span><span class="l">precio = productos_df[<span class="s">'precio'</span>].<span class="f">to_numpy</span>()        <span class="c"># arreglo: precio[i] es el del producto i + 1</span>
+</span><span class="l">
+</span><span class="l"><span class="k">def</span> <span class="f">pedidos</span>(n, primer_id, desde=<span class="s">'2025-01-01'</span>, dias=<span class="n">365</span>):
+</span><span class="l">    <span class="c"># Genera n pedidos con ids consecutivos desde primer_id, repartidos en `dias` días desde `desde`.</span>
+</span><span class="l">    prod, cant = rng.<span class="f">integers</span>(<span class="n">0</span>, <span class="n">60</span>, n), rng.<span class="f">integers</span>(<span class="n">1</span>, <span class="n">6</span>, n)   <span class="c"># índice de producto 0..59 y 1..5 uds.</span>
+</span><span class="l">    <span class="c"># Pesos de Pareto: pocos clientes concentran muchas compras, como en la realidad</span>
+</span><span class="l">    peso = rng.<span class="f">pareto</span>(<span class="n">1.5</span>, N_CLI) + <span class="n">1</span>
+</span><span class="l">    <span class="k">return</span> pd.<span class="f">DataFrame</span>({
+</span><span class="l">        <span class="s">'pedido_id'</span>: np.<span class="f">arange</span>(primer_id, primer_id + n),
+</span><span class="l">        <span class="s">'cliente_id'</span>: rng.<span class="f">choice</span>(N_CLI, n, p=peso / peso.<span class="f">sum</span>()) + <span class="n">1</span>,   <span class="c"># pesos normalizados a suma 1</span>
+</span><span class="l">        <span class="s">'producto_id'</span>: prod + <span class="n">1</span>,
+</span><span class="l">        <span class="c"># día al azar más una hora al azar entre las 08:00 y las 21:00 (en segundos)</span>
+</span><span class="l">        <span class="s">'fecha'</span>: pd.<span class="f">Timestamp</span>(desde) + pd.<span class="f">to_timedelta</span>(rng.<span class="f">integers</span>(<span class="n">0</span>, dias, n), unit=<span class="s">'D'</span>)
+</span><span class="l">                 + pd.<span class="f">to_timedelta</span>(rng.<span class="f">integers</span>(<span class="n">8</span> * <span class="n">3600</span>, <span class="n">21</span> * <span class="n">3600</span>, n), unit=<span class="s">'s'</span>),
+</span><span class="l">        <span class="s">'canal'</span>: rng.<span class="f">choice</span>([<span class="s">'tienda'</span>, <span class="s">'app'</span>, <span class="s">'web'</span>], n, p=[<span class="n">0.55</span>, <span class="n">0.30</span>, <span class="n">0.15</span>]),
+</span><span class="l">        <span class="s">'cantidad'</span>: cant,
+</span><span class="l">        <span class="s">'total'</span>: np.<span class="f">round</span>(precio[prod] * cant, <span class="n">2</span>),                     <span class="c"># precio de lista × cantidad</span>
+</span><span class="l">    })
+</span><span class="l">
+</span><span class="l">todo = <span class="f">pedidos</span>(N, <span class="n">1</span>)                              <span class="c"># los 240 000 pedidos de 2025, ids 1..N</span>
+</span><span class="l"><span class="c"># Se agrupa por mes ('2025-01', '2025-02', …) y se escribe un CSV por mes</span>
+</span><span class="l"><span class="k">for</span> mes, lote <span class="k">in</span> todo.<span class="f">groupby</span>(todo[<span class="s">'fecha'</span>].dt.<span class="f">strftime</span>(<span class="s">'%Y-%m'</span>)):
+</span><span class="l">    sucio = pd.<span class="f">concat</span>([lote, lote.<span class="f">sample</span>(frac=<span class="n">0.02</span>, random_state=<span class="n">1</span>)])        <span class="c"># el 2 % de las filas llega dos veces</span>
+</span><span class="l">    <span class="c"># suciedad típica: el 10 % de las filas trae el canal en mayúsculas ('TIENDA' en vez de 'tienda')</span>
+</span><span class="l">    sucio[<span class="s">'canal'</span>] = np.<span class="f">where</span>(rng.<span class="f">random</span>(<span class="f">len</span>(sucio)) &lt; <span class="n">0.1</span>, sucio[<span class="s">'canal'</span>].str.<span class="f">upper</span>(), sucio[<span class="s">'canal'</span>])
+</span><span class="l">    sucio.<span class="f">to_csv</span>(<span class="s">f'lago/crudo/pedidos_{mes}.csv'</span>, index=<span class="k">False</span>)
+</span><span class="l">
+</span><span class="l">con = duckdb.<span class="f">connect</span>()                            <span class="c"># base DuckDB en memoria</span>
+</span><span class="l"><span class="c"># register expone los DataFrames de pandas como tablas consultables con SQL</span>
+</span><span class="l">con.<span class="f">register</span>(<span class="s">'clientes'</span>, clientes_df); con.<span class="f">register</span>(<span class="s">'productos'</span>, productos_df)
+</span><span class="l">
+</span><span class="l"><span class="k">def</span> <span class="f">q</span>(sql):
+</span><span class="l">    <span class="s">"""Run SQL with DuckDB and return a DataFrame."""</span>
+</span><span class="l">    <span class="c"># Ejecuta SQL con DuckDB y devuelve un DataFrame de pandas</span>
+</span><span class="l">    <span class="k">return</span> con.<span class="f">sql</span>(sql).<span class="f">df</span>()
+</span><span class="l">
+</span><span class="l"><span class="k">def</span> <span class="f">peso_mb</span>(ruta):
+</span><span class="l">    <span class="c"># Suma el tamaño de todos los archivos bajo `ruta` (recursivo) y lo expresa en MB</span>
+</span><span class="l">    <span class="k">return</span> <span class="f">sum</span>(os.path.<span class="f">getsize</span>(f) <span class="k">for</span> f <span class="k">in</span> glob.<span class="f">glob</span>(ruta + <span class="s">'/**/*'</span>, recursive=<span class="k">True</span>) <span class="k">if</span> os.path.<span class="f">isfile</span>(f)) / 1e6
+</span><span class="l">
+</span><span class="l">pd.options.display.float_format = <span class="s">'{:,.2f}'</span>.format   <span class="c"># pandas: dos decimales y separador de miles</span>
+</span><span class="l"><span class="f">print</span>(<span class="f">len</span>(os.<span class="f">listdir</span>(<span class="s">'lago/crudo'</span>)), <span class="s">'archivos en lago/crudo ·'</span>, <span class="s">f"{peso_mb('lago/crudo'):.1f} MB"</span>)
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">12 archivos en lago/crudo · 11.9 MB</pre></div>
+</div><div class="cell md"><h2 id="1-un-lago-es-una-carpeta-y-eso-es-bueno-y-malo">1 · Un lago es una carpeta (y eso es bueno y malo)</h2>
+<p><strong>La idea.</strong> Un <strong>lago de datos</strong> es almacenamiento barato donde se guardan archivos tal como llegan. No hay que decidir el esquema antes de guardar: se decide <strong>al leer</strong>. Un <strong>almacén de datos</strong> hace lo contrario: impone el esquema <strong>al escribir</strong>, y por eso todo lo que hay adentro ya está ordenado y tipado.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Almacén (<em>warehouse</em>)</th>
+<th>Lago (<em>lake</em>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>El esquema se impone</td>
+<td>al escribir</td>
+<td>al leer</td>
+</tr>
+<tr>
+<td>Qué guarda</td>
+<td>tablas limpias</td>
+<td>archivos de cualquier tipo</td>
+</tr>
+<tr>
+<td>Fortaleza</td>
+<td>confiable y rápido para SQL</td>
+<td>barato y flexible</td>
+</tr>
+<tr>
+<td>Riesgo</td>
+<td>costoso y cerrado</td>
+<td>sin disciplina se vuelve un pantano</td>
+</tr>
+</tbody>
+</table>
+<p>Analogía: el almacén es una <strong>despensa ordenada</strong>, con cada cosa en su frasco con etiqueta. El lago es la <strong>bodega</strong> donde se descarga el camión: cabe todo, pero hay que saber dónde está cada caja.</p>
+<p>Nuestra pregunta de prueba para todo el notebook: <strong>ventas de diciembre por categoría</strong>.</p>
+<p>🔮 <strong>Antes de ejecutar.</strong> Los doce CSV traen el 2 % de las filas repetidas. Si consultamos el lago crudo directamente, ¿el total será correcto?</p></div><div class="cell code" id="celda-2" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 2</span><span class="cell-ec">[2]</span><span class="cell-meta">12 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Pregunta de prueba (ventas de diciembre por categoría) consultando el lago crudo tal cual.</span>
+</span><span class="l"><span class="c"># El esquema se decide al leer: DuckDB infiere las columnas y sus tipos de los CSV.</span>
+</span><span class="l">crudo = <span class="f">q</span>(<span class="s">"""</span>
+</span><span class="l"><span class="sq"><span class="k">SELECT</span> pr.categoria, <span class="f">round</span>(<span class="f">sum</span>(p.total), <span class="n">2</span>) <span class="k">AS</span> ventas, <span class="f">count</span>(*) <span class="k">AS</span> filas</span>
+</span><span class="l"><span class="sq"><span class="c">-- el comodín * lee los doce CSV como una sola tabla; USING une por la columna de igual nombre</span></span>
+</span><span class="l"><span class="sq"><span class="k">FROM</span> <span class="f">read_csv</span>(<span class="s">'lago/crudo/pedidos_*.csv'</span>) p <span class="k">JOIN</span> productos pr <span class="k">USING</span> (producto_id)</span>
+</span><span class="l"><span class="sq"><span class="k">WHERE</span> p.fecha &gt;= <span class="s">'2025-12-01'</span></span>
+</span><span class="l"><span class="sq"><span class="k">GROUP BY</span> pr.categoria <span class="k">ORDER BY</span> ventas <span class="k">DESC</span></span>
+</span><span class="l"><span class="s">"""</span>)
+</span><span class="l"><span class="c"># Las filas repetidas del crudo se suman como si fueran ventas distintas</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">f"Total diciembre desde el crudo: {crudo['ventas'].sum():,.2f}  ({crudo['filas'].sum():,} filas)"</span>)
+</span><span class="l">crudo
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">Total diciembre desde el crudo: 783,938.56  (20,682 filas)</pre><div class="out-html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>categoria</th>
+      <th>ventas</th>
+      <th>filas</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>Limpieza</td>
+      <td>150,330.48</td>
+      <td>3454</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>Cuidado personal</td>
+      <td>146,416.30</td>
+      <td>3353</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>Bebidas</td>
+      <td>127,651.58</td>
+      <td>3504</td>
+    </tr>
+    <tr>
+      <th>3</th>
+      <td>Mascotas</td>
+      <td>125,783.58</td>
+      <td>3521</td>
+    </tr>
+    <tr>
+      <th>4</th>
+      <td>Abarrotes</td>
+      <td>122,959.16</td>
+      <td>3350</td>
+    </tr>
+    <tr>
+      <th>5</th>
+      <td>Hogar</td>
+      <td>110,797.46</td>
+      <td>3500</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> Una respuesta, sin ningún error… y <strong>inflada</strong>: incluye las filas repetidas. El lago crudo acepta cualquier cosa y responde con lo que tenga. Por eso un lago se organiza en capas.</p></div><div class="cell md"><h2 id="2-capas-bronce-plata-y-oro">2 · Capas: bronce, plata y oro</h2>
+<p><strong>La idea.</strong> La arquitectura <strong>medallón</strong> organiza el lago en tres capas. Es la cocina de un restaurante:</p>
+<table>
+<thead>
+<tr>
+<th>Capa</th>
+<th>Qué contiene</th>
+<th>En la cocina</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Bronce</strong></td>
+<td>El dato crudo, tal como llegó, sin tocar</td>
+<td>Los ingredientes como los dejó el proveedor</td>
+</tr>
+<tr>
+<td><strong>Plata</strong></td>
+<td>Limpio, sin repetidos, con tipos y nombres consistentes</td>
+<td>Lavado, pelado y picado</td>
+</tr>
+<tr>
+<td><strong>Oro</strong></td>
+<td>Modelado para responder preguntas del negocio</td>
+<td>El plato servido</td>
+</tr>
+</tbody>
+</table>
+<p>Cada capa se construye <strong>a partir de la anterior</strong>, y la anterior no se borra: si una regla estaba mal, se reconstruye.</p>
+<p>Empezamos por bronce: los mismos datos crudos, pero en <strong>Parquet particionado por mes</strong> (lo que vimos en la Semana 1).</p>
+<p>🔮 <strong>Antes de ejecutar.</strong> ¿Cuánto pesará bronce en Parquet frente a los CSV?</p></div><div class="cell code" id="celda-3" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 3</span><span class="cell-ec">[3]</span><span class="cell-meta">13 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Capa bronce: los mismos datos crudos (con repetidos y todo) pasados a Parquet,</span>
+</span><span class="l"><span class="c"># particionados por mes. No se limpia nada: bronce conserva lo que llegó.</span>
+</span><span class="l">con.<span class="f">execute</span>(<span class="s">"""</span>
+</span><span class="l"><span class="s">-- se añade la columna mes ('2025-01', ...) a partir de la fecha, para usarla como partición</span>
+</span><span class="l"><span class="s">COPY (SELECT *, strftime(fecha, '%Y-%m') AS mes FROM read_csv('lago/crudo/pedidos_*.csv'))</span>
+</span><span class="l"><span class="s">-- PARTITION_BY crea una carpeta por valor: lago/bronce/mes=2025-01/, mes=2025-02/, ...</span>
+</span><span class="l"><span class="s">-- OVERWRITE_OR_IGNORE permite escribir aunque la carpeta ya exista</span>
+</span><span class="l"><span class="s">TO 'lago/bronce' (FORMAT PARQUET, PARTITION_BY (mes), OVERWRITE_OR_IGNORE)</span>
+</span><span class="l"><span class="s">"""</span>)
+</span><span class="l"><span class="c"># Parquet es columnar y comprimido: compara el peso con el de los CSV</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">f"crudo (CSV):      {peso_mb('lago/crudo'):6.1f} MB"</span>)
+</span><span class="l"><span class="f">print</span>(<span class="s">f"bronce (Parquet): {peso_mb('lago/bronce'):6.1f} MB"</span>)
+</span><span class="l"><span class="f">print</span>(<span class="f">sorted</span>(os.<span class="f">listdir</span>(<span class="s">'lago/bronce'</span>))[:<span class="n">3</span>], <span class="s">'...'</span>)   <span class="c"># primeras carpetas de partición</span>
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">crudo (CSV):        11.9 MB
+bronce (Parquet):    4.2 MB
+['mes=2025-01', 'mes=2025-02', 'mes=2025-03'] ...</pre></div>
+</div><div class="cell md"><h2 id="3-lo-que-una-carpeta-de-parquet-no-resuelve">3 · Lo que una carpeta de Parquet no resuelve</h2>
+<p><strong>La necesidad.</strong> Parquet es un gran formato de <strong>archivo</strong>, pero una carpeta de archivos no es una <strong>tabla</strong>. Falta algo que diga cuáles archivos forman la tabla en este momento.</p>
+<p>Simulemos algo que pasa de verdad: un proceso está <strong>reescribiendo diciembre</strong>, borra el archivo viejo, empieza a escribir el nuevo y <strong>se cae a la mitad</strong>.</p>
+<p>🔮 <strong>Antes de ejecutar.</strong> Después de la caída, ¿qué verá alguien que consulte las ventas de diciembre: un error, el dato anterior o algo distinto?</p></div><div class="cell code" id="celda-4" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 4</span><span class="cell-ec">[4]</span><span class="cell-meta">16 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Simula un proceso que reescribe diciembre en bronce y se cae a la mitad, para ver</span>
+</span><span class="l"><span class="c"># qué responde una carpeta de Parquet sin registro de transacciones.</span>
+</span><span class="l"><span class="k">def</span> <span class="f">ventas_dic_bronce</span>():
+</span><span class="l">    <span class="c"># hive_partitioning recupera la columna mes desde el nombre de la carpeta (mes=2025-12);</span>
+</span><span class="l">    <span class="c"># el filtro por mes hace que DuckDB solo lea la carpeta de diciembre</span>
+</span><span class="l">    <span class="k">return</span> con.<span class="f">execute</span>(<span class="s">"""</span><span class="sq"><span class="k">SELECT</span> <span class="f">count</span>(*), <span class="f">round</span>(<span class="f">sum</span>(total), <span class="n">2</span>)</span>
+</span><span class="l"><span class="sq">        <span class="k">FROM</span> <span class="f">read_parquet</span>(<span class="s">'lago/bronce/*/*.parquet'</span>, hive_partitioning = <span class="k">true</span>) <span class="k">WHERE</span> mes = <span class="s">'2025-12'</span></span><span class="s">"""</span>).<span class="f">fetchall</span>()[<span class="n">0</span>]
+</span><span class="l">
+</span><span class="l"><span class="f">print</span>(<span class="s">'Antes de la caída:  '</span>, <span class="f">ventas_dic_bronce</span>())          <span class="c"># tupla (filas, ventas)</span>
+</span><span class="l">archivo = glob.<span class="f">glob</span>(<span class="s">'lago/bronce/mes=2025-12/*.parquet'</span>)[<span class="n">0</span>]  <span class="c"># el archivo de diciembre</span>
+</span><span class="l">dic = pd.<span class="f">read_parquet</span>(archivo)                              <span class="c"># copia en memoria para repararlo luego</span>
+</span><span class="l">os.<span class="f">remove</span>(archivo)                                           <span class="c"># el proceso borra el archivo viejo...</span>
+</span><span class="l">dic.iloc[: <span class="f">len</span>(dic) // <span class="n">2</span>].<span class="f">to_parquet</span>(archivo, index=<span class="k">False</span>)   <span class="c"># ...escribe la mitad del nuevo y se cae</span>
+</span><span class="l"><span class="c"># Nadie avisa: la consulta lee lo que hay en la carpeta en este momento</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">'Después de la caída:'</span>, <span class="f">ventas_dic_bronce</span>())
+</span><span class="l">dic.<span class="f">to_parquet</span>(archivo, index=<span class="k">False</span>)                         <span class="c"># (lo reparamos a mano para continuar)</span>
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">Antes de la caída:   (20682, 783938.56)
+Después de la caída: (10341, 394815.72)</pre></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> Ni error ni dato anterior: <strong>la mitad de diciembre</strong>, entregada como si fuera correcta. Cualquier tablero que consulte en ese momento publica un número falso.</p>
+<p>A una carpeta de archivos le faltan cuatro cosas que un almacén siempre tuvo:</p>
+<ol>
+<li><strong>Transacciones</strong>: una escritura ocurre completa o no ocurre.</li>
+<li><strong>Versiones</strong>: poder ver la tabla como estaba ayer.</li>
+<li><strong>Esquema vigilado</strong>: rechazar un lote con columnas inesperadas.</li>
+<li><strong>Actualizar y borrar filas</strong>, no solo añadir archivos.</li>
+</ol>
+<p>Eso es lo que añade un <strong>formato de tabla</strong>. Un lago con formato de tabla es un <strong>lakehouse</strong>.</p></div><div class="cell md"><h2 id="4-plata-en-delta-lake-la-carpeta-se-vuelve-tabla">4 · Plata en Delta Lake: la carpeta se vuelve tabla</h2>
+<p><strong>La idea.</strong> <strong>Delta Lake</strong> guarda los datos en archivos Parquet normales y añade una carpeta <code>_delta_log</code> con un <strong>registro de transacciones</strong>: una lista ordenada de anotaciones que dicen «desde ahora, la tabla son estos archivos». Regla de oro: <strong>lo que no está en el registro, no existe.</strong></p>
+<p>Construimos plata desde bronce: sin repetidos, con el canal normalizado y con tipos.</p></div><div class="cell code" id="celda-5" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 5</span><span class="cell-ec">[5]</span><span class="cell-meta">17 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Capa plata: desde bronce se quitan los repetidos, se normaliza el canal y se guarda</span>
+</span><span class="l"><span class="c"># como tabla Delta (Parquet + registro de transacciones _delta_log).</span>
+</span><span class="l">plata_df = <span class="f">q</span>(<span class="s">"""</span>
+</span><span class="l"><span class="s">-- DISTINCT elimina filas idénticas. Se aplica DESPUÉS de calcular las columnas del SELECT,</span>
+</span><span class="l"><span class="s">-- así un repetido con 'TIENDA' y su original con 'tienda' quedan iguales y se fusionan.</span>
+</span><span class="l"><span class="s">-- lower() pasa a minúsculas y trim() quita espacios sobrantes.</span>
+</span><span class="l"><span class="s">SELECT DISTINCT pedido_id, cliente_id, producto_id, fecha, lower(trim(canal)) AS canal, cantidad, total, mes</span>
+</span><span class="l"><span class="s">FROM read_parquet('lago/bronce/*/*.parquet', hive_partitioning = true)</span>
+</span><span class="l"><span class="s">"""</span>)
+</span><span class="l"><span class="c"># Primera escritura de la tabla: crea la versión 0, con una carpeta mes=... por partición</span>
+</span><span class="l"><span class="f">write_deltalake</span>(<span class="s">'lago/plata'</span>, plata_df, partition_by=[<span class="s">'mes'</span>])
+</span><span class="l">
+</span><span class="l"><span class="c"># bronce tiene el 2 % extra de filas repetidas; plata debe quedar con los 240 000 pedidos</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">'Filas en bronce:'</span>, con.<span class="f">execute</span>(<span class="s">"</span><span class="sq"><span class="k">SELECT</span> <span class="f">count</span>(*) <span class="k">FROM</span> <span class="f">read_parquet</span>(<span class="s">'lago/bronce/*/*.parquet'</span>)</span><span class="s">"</span>).<span class="f">fetchall</span>()[<span class="n">0</span>][<span class="n">0</span>],
+</span><span class="l">      <span class="s">'→ filas en plata:'</span>, <span class="f">len</span>(plata_df))
+</span><span class="l"><span class="f">print</span>(<span class="s">'Dentro de lago/plata:'</span>, <span class="f">sorted</span>(os.<span class="f">listdir</span>(<span class="s">'lago/plata'</span>))[:<span class="n">3</span>], <span class="s">'...'</span>)
+</span><span class="l"><span class="f">print</span>(<span class="s">'Dentro de _delta_log:'</span>, os.<span class="f">listdir</span>(<span class="s">'lago/plata/_delta_log'</span>))   <span class="c"># un JSON por versión</span>
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">Filas en bronce: 244800 → filas en plata: 240000
+Dentro de lago/plata: ['_delta_log', 'mes=2025-01', 'mes=2025-02'] ...
+Dentro de _delta_log: ['00000000000000000000.json']</pre></div>
+</div><div class="cell code" id="celda-6" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 6</span><span class="cell-ec">[6]</span><span class="cell-meta">8 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Las primeras líneas del registro de transacciones: JSON plano que cualquiera puede leer</span>
+</span><span class="l"><span class="c"># Cada línea del archivo es un objeto JSON independiente con una sola «acción»</span>
+</span><span class="l"><span class="c"># (commitInfo, protocol, metaData, add...). Se imprime el tipo y el inicio del contenido.</span>
+</span><span class="l"><span class="k">with</span> <span class="f">open</span>(<span class="s">'lago/plata/_delta_log/00000000000000000000.json'</span>) <span class="k">as</span> f:
+</span><span class="l">    <span class="k">for</span> linea <span class="k">in</span> f.<span class="f">readlines</span>()[:<span class="n">4</span>]:              <span class="c"># solo las cuatro primeras líneas</span>
+</span><span class="l">        accion = json.<span class="f">loads</span>(linea)               <span class="c"># convierte el texto JSON en un diccionario</span>
+</span><span class="l">        clave = <span class="f">list</span>(accion)[<span class="n">0</span>]                  <span class="c"># la única clave dice el tipo de acción</span>
+</span><span class="l">        <span class="f">print</span>(clave.<span class="f">ljust</span>(<span class="n">10</span>), <span class="f">str</span>(accion[clave])[:<span class="n">150</span>])   <span class="c"># ljust alinea; se recorta a 150 caracteres</span>
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">commitInfo {'timestamp': 1796080454838, 'operation': 'WRITE', 'operationParameters': {'mode': 'ErrorIfExists', 'partitionBy': '["mes"]'}, 'engineInfo': 'delta-rs
+protocol   {'minReaderVersion': 3, 'minWriterVersion': 7, 'readerFeatures': ['timestampNtz'], 'writerFeatures': ['timestampNtz']}
+metaData   {'id': 'cbd709db-ef04-4e0a-9085-3d643aa22c6d', 'name': None, 'description': None, 'format': {'provider': 'parquet', 'options': {}}, 'schemaString': '{
+add        {'path': 'mes=2025-10/part-00000-df692522-9868-4204-818b-a9d47f670669-c000.snappy.parquet', 'partitionValues': {'mes': '2025-10'}, 'size': 418025, 'mo</pre></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> Las mismas carpetas <code>mes=…</code> con archivos Parquet, más <code>_delta_log</code> con un archivo <code>…000.json</code>. Adentro hay anotaciones: el protocolo, el esquema de la tabla (<code>metaData</code>) y una línea <code>add</code> por cada archivo que pertenece a la tabla.</p>
+<h3 id="la-misma-caída-ahora-con-registro">La misma caída, ahora con registro</h3>
+<p>Repetimos el accidente: un proceso deja un archivo en la carpeta de diciembre pero <strong>se cae antes de anotarlo en el registro</strong>.</p>
+<p>🔮 <strong>Antes de ejecutar.</strong> ¿Qué verá quien lea la tabla Delta? ¿Y quien lea la carpeta directamente, ignorando el registro?</p></div><div class="cell code" id="celda-7" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 7</span><span class="cell-ec">[7]</span><span class="cell-meta">23 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Repite el accidente en plata: un archivo llega a la carpeta pero nunca se anota en el registro.</span>
+</span><span class="l"><span class="k">def</span> <span class="f">plata</span>(version=<span class="k">None</span>):
+</span><span class="l">    <span class="s">"""Register the Delta table (optionally an old version) as the DuckDB view 'plata'."""</span>
+</span><span class="l">    <span class="c"># Registra la tabla Delta (opcionalmente una versión antigua) como la vista 'plata' de DuckDB.</span>
+</span><span class="l">    <span class="c"># DeltaTable lee _delta_log y arma un dataset con SOLO los archivos de esa versión.</span>
+</span><span class="l">    con.<span class="f">register</span>(<span class="s">'plata'</span>, <span class="f">DeltaTable</span>(<span class="s">'lago/plata'</span>, version=version).<span class="f">to_pyarrow_dataset</span>())
+</span><span class="l">
+</span><span class="l"><span class="k">def</span> <span class="f">ventas_dic</span>():
+</span><span class="l">    <span class="c"># (filas, ventas) de diciembre leyendo a través de la vista 'plata'</span>
+</span><span class="l">    <span class="k">return</span> con.<span class="f">execute</span>(<span class="s">"</span><span class="sq"><span class="k">SELECT</span> <span class="f">count</span>(*), <span class="f">round</span>(<span class="f">sum</span>(total), <span class="n">2</span>) <span class="k">FROM</span> plata <span class="k">WHERE</span> mes = <span class="s">'2025-12'</span></span><span class="s">"</span>).<span class="f">fetchall</span>()[<span class="n">0</span>]
+</span><span class="l">
+</span><span class="l"><span class="f">plata</span>(); antes = <span class="f">ventas_dic</span>()                    <span class="c"># foto de diciembre antes del accidente</span>
+</span><span class="l">un_archivo = glob.<span class="f">glob</span>(<span class="s">'lago/plata/mes=2025-12/*.parquet'</span>)[<span class="n">0</span>]
+</span><span class="l"><span class="c"># Copia un archivo válido de diciembre con otro nombre: está en la carpeta, no en el registro</span>
+</span><span class="l">shutil.<span class="f">copy</span>(un_archivo, <span class="s">'lago/plata/mes=2025-12/escritura_a_medias.parquet'</span>)   <span class="c"># escrito, pero nunca confirmado</span>
+</span><span class="l">
+</span><span class="l"><span class="f">plata</span>()                                          <span class="c"># se vuelve a leer el registro desde cero</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">'Tabla Delta, antes:           '</span>, antes)
+</span><span class="l"><span class="f">print</span>(<span class="s">'Tabla Delta, después:         '</span>, <span class="f">ventas_dic</span>())
+</span><span class="l"><span class="c"># read_parquet sobre la carpeta ignora el registro y lee todos los archivos que encuentre</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">'Leyendo la carpeta a ciegas:  '</span>, con.<span class="f">execute</span>(
+</span><span class="l">    <span class="s">"</span><span class="sq"><span class="k">SELECT</span> <span class="f">count</span>(*), <span class="f">round</span>(<span class="f">sum</span>(total), <span class="n">2</span>) <span class="k">FROM</span> <span class="f">read_parquet</span>(<span class="s">'lago/plata/mes=2025-12/*.parquet'</span>)</span><span class="s">"</span>).<span class="f">fetchall</span>()[<span class="n">0</span>])
+</span><span class="l"><span class="c"># (El archivo huérfano se queda en la carpeta; Delta lo ignora y un VACUUM lo borraría.)</span>
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">Tabla Delta, antes:           
+ (20276, 768478.43)
+Tabla Delta, después:          (20276, 768478.43)
+Leyendo la carpeta a ciegas:   (40552, 1536956.86)</pre></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> La tabla Delta no cambió: el archivo huérfano no está en el registro, así que no existe. Quien lee la carpeta a ciegas cuenta diciembre dos veces. Por eso una tabla Delta se lee <strong>siempre a través de su registro</strong> (con Spark, DuckDB, <code>deltalake</code>…), nunca como una carpeta suelta.</p></div><div class="cell md"><h2 id="5-actualizar-filas-y-viajar-en-el-tiempo">5 · Actualizar filas y viajar en el tiempo</h2>
+<p><strong>La idea.</strong> Como cada escritura es una anotación nueva en el registro, la tabla tiene <strong>versiones</strong>. Y como el registro puede marcar archivos como retirados y añadir otros, se pueden <strong>actualizar filas</strong>: es el <code>MERGE</code>, la carga idempotente de la Semana 1.</p>
+<p>Llega un lote tarde de diciembre: 500 pedidos nuevos y 300 correcciones de pedidos que ya estaban.</p>
+<p>🔮 <strong>Antes de ejecutar.</strong> ¿Cuántas filas se insertan y cuántas se actualizan? ¿Qué número de versión tendrá la tabla después?</p></div><div class="cell code" id="celda-8" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 8</span><span class="cell-ec">[8]</span><span class="cell-meta">23 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Carga idempotente con MERGE: llega un lote tardío de diciembre con pedidos nuevos y</span>
+</span><span class="l"><span class="c"># correcciones de pedidos existentes. Cada escritura crea una versión nueva de la tabla.</span>
+</span><span class="l">nuevos = <span class="f">pedidos</span>(<span class="n">500</span>, N + <span class="n">1</span>, desde=<span class="s">'2025-12-01'</span>, dias=<span class="n">31</span>)   <span class="c"># 500 pedidos con ids que no existen aún</span>
+</span><span class="l"><span class="c"># 300 pedidos de diciembre que ya están en plata (sin la columna mes, que se añade al final)</span>
+</span><span class="l">correcciones = plata_df[plata_df[<span class="s">'mes'</span>] == <span class="s">'2025-12'</span>].<span class="f">drop</span>(columns=<span class="s">'mes'</span>).<span class="f">sample</span>(<span class="n">300</span>, random_state=<span class="n">3</span>).<span class="f">copy</span>()
+</span><span class="l">correcciones[<span class="s">'cantidad'</span>] += <span class="n">1</span>                    <span class="c"># la corrección: una unidad más</span>
+</span><span class="l"><span class="c"># se recalcula el total con el precio de lista (producto_id - 1 es la posición en `precio`)</span>
+</span><span class="l">correcciones[<span class="s">'total'</span>] = np.<span class="f">round</span>(precio[correcciones[<span class="s">'producto_id'</span>].<span class="f">to_numpy</span>() - <span class="n">1</span>] * correcciones[<span class="s">'cantidad'</span>], <span class="n">2</span>)
+</span><span class="l"><span class="c"># astype fuerza los mismos tipos de columna que la tabla, para que el esquema coincida</span>
+</span><span class="l">tarde = pd.<span class="f">concat</span>([nuevos, correcciones]).<span class="f">astype</span>(plata_df.<span class="f">drop</span>(columns=<span class="s">'mes'</span>).dtypes.<span class="f">to_dict</span>())
+</span><span class="l">tarde[<span class="s">'mes'</span>] = <span class="s">'2025-12'</span>
+</span><span class="l">
+</span><span class="l">r = (<span class="f">DeltaTable</span>(<span class="s">'lago/plata'</span>)
+</span><span class="l">     <span class="c"># predicate: cómo se reconoce que una fila del lote (s, source) es la misma que una de la</span>
+</span><span class="l">     <span class="c"># tabla (t, target). Incluir mes permite tocar solo la partición de diciembre.</span>
+</span><span class="l">     .<span class="f">merge</span>(tarde, predicate=<span class="s">'t.pedido_id = s.pedido_id AND t.mes = s.mes'</span>, source_alias=<span class="s">'s'</span>, target_alias=<span class="s">'t'</span>)
+</span><span class="l">     .<span class="f">when_matched_update_all</span>()            <span class="c"># el pedido existe: se actualiza</span>
+</span><span class="l">     .<span class="f">when_not_matched_insert_all</span>()        <span class="c"># el pedido es nuevo: se inserta</span>
+</span><span class="l">     .<span class="f">execute</span>())                           <span class="c"># se confirma como UNA transacción (versión nueva)</span>
+</span><span class="l"><span class="c"># execute() devuelve métricas de la operación en un diccionario</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">'insertadas:'</span>, r[<span class="s">'num_target_rows_inserted'</span>], <span class="s">'· actualizadas:'</span>, r[<span class="s">'num_target_rows_updated'</span>])
+</span><span class="l"><span class="c"># history() lista las versiones registradas en _delta_log (la más reciente primero)</span>
+</span><span class="l">pd.<span class="f">DataFrame</span>(<span class="f">DeltaTable</span>(<span class="s">'lago/plata'</span>).<span class="f">history</span>())[[<span class="s">'version'</span>, <span class="s">'operation'</span>, <span class="s">'timestamp'</span>]]
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">insertadas: 500 · actualizadas: 300</pre><div class="out-html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>version</th>
+      <th>operation</th>
+      <th>timestamp</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>1</td>
+      <td>MERGE</td>
+      <td>1796080454945</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>0</td>
+      <td>WRITE</td>
+      <td>1796080454838</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div><div class="cell code" id="celda-9" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 9</span><span class="cell-ec">[9]</span><span class="cell-meta">5 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Viaje en el tiempo: el mismo cálculo sobre la versión 0 y sobre la versión actual.</span>
+</span><span class="l"><span class="f">plata</span>(version=<span class="n">0</span>); v0 = <span class="f">ventas_dic</span>()              <span class="c"># la tabla tal como quedó tras la primera escritura</span>
+</span><span class="l"><span class="f">plata</span>();          v1 = <span class="f">ventas_dic</span>()              <span class="c"># sin versión: la más reciente (tras el MERGE)</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">'Diciembre en la versión 0 (antes del lote tarde):'</span>, v0)
+</span><span class="l"><span class="f">print</span>(<span class="s">'Diciembre en la versión 1 (ahora):               '</span>, v1)
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">Diciembre en la versión 0 (antes del lote tarde): (20276, 768478.43)
+Diciembre en la versión 1 (ahora):                (20776, 791630.65)</pre></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> 500 insertadas y 300 actualizadas, y una tabla con dos versiones: <code>WRITE</code> (0) y <code>MERGE</code> (1). Con una línea se puede leer la tabla <strong>como estaba antes</strong>.</p>
+<p>A eso se le llama <strong>viaje en el tiempo</strong>, y resuelve un problema muy concreto: cuando alguien pregunta «¿por qué el informe del lunes decía otra cosa?», se puede reproducir exactamente el número del lunes.</p>
+<details>
+<summary><b>Pregunta para pensar:</b> si las versiones viejas se guardan, ¿la tabla crece para siempre?</summary>
+<p>Sí, hasta que se limpia. Los archivos retirados siguen en disco para que el viaje en el tiempo funcione. Periódicamente se ejecuta una operación de limpieza (<code>VACUUM</code>) que borra los archivos que ya no pertenecen a ninguna versión reciente. Es una decisión: cuántos días de historia se quieren poder reproducir, y cuánto cuesta guardarlos.</p>
+</details></div><div class="cell md"><h2 id="6-el-esquema-se-vigila-y-puede-evolucionar">6 · El esquema se vigila (y puede evolucionar)</h2>
+<p><strong>La idea.</strong> Un lago crudo acepta cualquier archivo. Una tabla Delta <strong>rechaza</strong> una escritura cuyas columnas no coinciden con su esquema. Si el cambio es intencional, se pide explícitamente que el esquema <strong>evolucione</strong>.</p>
+<p>El 31 de diciembre el sistema de ventas empieza a enviar una columna nueva: <code>descuento</code>.</p>
+<p>🔮 <strong>Antes de ejecutar.</strong> ¿Qué pasará al añadir ese lote sin avisar? ¿Y qué valor tendrán en <code>descuento</code> los pedidos anteriores cuando se acepte?</p></div><div class="cell code" id="celda-10" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 10</span><span class="cell-ec">[10]</span><span class="cell-meta">19 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Vigilancia y evolución del esquema: llega un lote con una columna nueva (descuento).</span>
+</span><span class="l"><span class="c"># Mismos tipos que plata para las columnas conocidas; ids a partir de N + 501 (después del lote tarde)</span>
+</span><span class="l">con_descuento = <span class="f">pedidos</span>(<span class="n">1_000</span>, N + <span class="n">501</span>, desde=<span class="s">'2025-12-31'</span>, dias=<span class="n">1</span>).<span class="f">astype</span>(plata_df.<span class="f">drop</span>(columns=<span class="s">'mes'</span>).dtypes.<span class="f">to_dict</span>())
+</span><span class="l">con_descuento[<span class="s">'descuento'</span>] = np.<span class="f">round</span>(rng.<span class="f">uniform</span>(<span class="n">0</span>, <span class="n">0.2</span>, <span class="n">1_000</span>), <span class="n">2</span>)   <span class="c"># descuento entre 0 % y 20 %</span>
+</span><span class="l">con_descuento[<span class="s">'mes'</span>] = <span class="s">'2025-12'</span>
+</span><span class="l">
+</span><span class="l"><span class="c"># Intento 1: añadir (append) sin avisar del cambio. Delta compara con el esquema y rechaza.</span>
+</span><span class="l"><span class="k">try</span>:
+</span><span class="l">    <span class="f">write_deltalake</span>(<span class="s">'lago/plata'</span>, con_descuento, mode=<span class="s">'append'</span>)
+</span><span class="l"><span class="k">except</span> Exception <span class="k">as</span> e:
+</span><span class="l">    <span class="c"># se muestra el tipo de error y solo la primera línea del mensaje</span>
+</span><span class="l">    <span class="f">print</span>(<span class="s">'RECHAZADO →'</span>, <span class="f">type</span>(e).__name__ + <span class="s">':'</span>, <span class="f">str</span>(e).<span class="f">split</span>(<span class="s">'\n'</span>)[<span class="n">0</span>][:<span class="n">110</span>])
+</span><span class="l">
+</span><span class="l"><span class="c"># Intento 2: schema_mode='merge' pide explícitamente que el esquema incorpore la columna nueva.</span>
+</span><span class="l"><span class="c"># El intento fallido no dejó rastro en la tabla: esta escritura es la siguiente versión.</span>
+</span><span class="l"><span class="f">write_deltalake</span>(<span class="s">'lago/plata'</span>, con_descuento, mode=<span class="s">'append'</span>, schema_mode=<span class="s">'merge'</span>)    <span class="c"># evolución explícita del esquema</span>
+</span><span class="l"><span class="f">plata</span>()                                          <span class="c"># se registra de nuevo la versión más reciente</span>
+</span><span class="l"><span class="c"># count(columna) no cuenta los NULL: así se ve cuántas filas no tienen descuento</span>
+</span><span class="l"><span class="f">q</span>(<span class="s">"</span><span class="sq"><span class="k">SELECT</span> <span class="f">count</span>(*) <span class="k">AS</span> filas, <span class="f">count</span>(descuento) <span class="k">AS</span> con_descuento, <span class="f">count</span>(*) - <span class="f">count</span>(descuento) <span class="k">AS</span> sin_descuento <span class="k">FROM</span> plata</span><span class="s">"</span>)
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">RECHAZADO → SchemaMismatchError: Cannot cast schema, number of fields does not match: 9 vs 8</pre><div class="out-html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>filas</th>
+      <th>con_descuento</th>
+      <th>sin_descuento</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>241500</td>
+      <td>1000</td>
+      <td>240500</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> El primer intento falla con un error de esquema: la tabla se protegió. El segundo, con <code>schema_mode='merge'</code>, añade la columna; los pedidos anteriores quedan con <code>descuento</code> vacío (<code>NULL</code>), que es lo honesto: de ellos no se sabe.</p>
+<p>Es el mismo fallo de la Semana 1 (la fuente cambió una columna), pero ahora lo detiene <strong>el almacenamiento</strong>, no solo el pipeline.</p></div><div class="cell md"><h2 id="7-oro-modelar-para-la-pregunta">7 · Oro: modelar para la pregunta</h2>
+<p><strong>La necesidad.</strong> Plata está limpia, pero sigue organizada como la produjo el sistema de ventas. Quien analiza quiere preguntar por categoría, por trimestre, por segmento, por fin de semana. Para eso se construye la capa oro.</p>
+<p><strong>La idea.</strong> El <strong>modelo estrella</strong> separa dos tipos de tablas:</p>
+<ul>
+<li><strong>Tabla de hechos</strong>: lo que <strong>pasó</strong> y se puede medir. Muchas filas, pocas columnas, casi todas números y claves. Aquí: cada línea de venta.</li>
+<li><strong>Dimensiones</strong>: el <strong>contexto</strong> para filtrar y agrupar. Pocas filas, muchas columnas descriptivas. Aquí: cliente, producto y fecha.</li>
+</ul>
+<p>Los hechos responden «¿cuánto?»; las dimensiones responden «¿quién, qué, cuándo, dónde?». Dibujado, los hechos quedan en el centro y las dimensiones alrededor: una estrella.</p>
+<p>Lo primero que se decide es la <strong>granularidad</strong> de los hechos: qué representa una fila. Aquí: <strong>una línea de pedido</strong>.</p></div><div class="cell code" id="celda-11" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 11</span><span class="cell-ec">[11]</span><span class="cell-meta">36 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Capa oro: modelo estrella con tres dimensiones (cliente, producto, fecha) y una tabla de</span>
+</span><span class="l"><span class="c"># hechos cuya granularidad es UNA LÍNEA DE PEDIDO.</span>
+</span><span class="l"><span class="f">plata</span>()                                          <span class="c"># garantiza leer la versión actual de plata</span>
+</span><span class="l">con.<span class="f">execute</span>(<span class="s">"""</span>
+</span><span class="l"><span class="s">-- Dimensión cliente. row_number() numera las filas 1, 2, 3... en orden de cliente_id:</span>
+</span><span class="l"><span class="s">-- es la clave sustituta (_sk), propia del modelo e independiente del sistema de origen.</span>
+</span><span class="l"><span class="s">CREATE OR REPLACE TABLE dim_cliente AS</span>
+</span><span class="l"><span class="s">SELECT row_number() OVER (ORDER BY cliente_id) AS cliente_sk, cliente_id, ciudad, segmento FROM clientes;</span>
+</span><span class="l">
+</span><span class="l"><span class="s">-- Dimensión producto. El precio se llama precio_lista para no confundirlo con el total cobrado.</span>
+</span><span class="l"><span class="s">CREATE OR REPLACE TABLE dim_producto AS</span>
+</span><span class="l"><span class="s">SELECT row_number() OVER (ORDER BY producto_id) AS producto_sk, producto_id, producto, categoria, precio AS precio_lista FROM productos;</span>
+</span><span class="l">
+</span><span class="l"><span class="s">-- Dimensión fecha: una fila por día de 2025, generada con generate_series.</span>
+</span><span class="l"><span class="s">-- fecha_id es un entero AAAAMMDD (20251225): legible y ordenable.</span>
+</span><span class="l"><span class="s">-- d::DATE convierte a fecha; isodow va de 1 (lunes) a 7 (domingo), así que &gt;= 6 es sábado o domingo.</span>
+</span><span class="l"><span class="s">CREATE OR REPLACE TABLE dim_fecha AS</span>
+</span><span class="l"><span class="s">SELECT CAST(strftime(d, '%Y%m%d') AS INT) AS fecha_id, d::DATE AS fecha, month(d) AS mes, quarter(d) AS trimestre,</span>
+</span><span class="l"><span class="s">       dayname(d) AS dia_semana, isodow(d) &gt;= 6 AS es_fin_de_semana</span>
+</span><span class="l"><span class="s">FROM generate_series(DATE '2025-01-01', DATE '2025-12-31', INTERVAL 1 DAY) AS t(d);</span>
+</span><span class="l">
+</span><span class="l"><span class="s">-- Tabla de hechos: claves hacia las dimensiones + medidas numéricas (cantidad, total).</span>
+</span><span class="l"><span class="s">-- Los JOIN cambian los identificadores de origen por las claves sustitutas.</span>
+</span><span class="l"><span class="s">-- pedido_id y canal se quedan en los hechos: no tienen atributos que justifiquen otra tabla.</span>
+</span><span class="l"><span class="s">CREATE OR REPLACE TABLE fact_ventas AS</span>
+</span><span class="l"><span class="s">SELECT p.pedido_id,</span>
+</span><span class="l"><span class="s">       CAST(strftime(p.fecha, '%Y%m%d') AS INT) AS fecha_id,</span>
+</span><span class="l"><span class="s">       c.cliente_sk, pr.producto_sk, p.canal, p.cantidad, p.total</span>
+</span><span class="l"><span class="s">FROM plata p</span>
+</span><span class="l"><span class="s">JOIN dim_cliente  c  USING (cliente_id)</span>
+</span><span class="l"><span class="s">JOIN dim_producto pr USING (producto_id);</span>
+</span><span class="l"><span class="s">"""</span>)
+</span><span class="l"><span class="c"># Control de calidad: fact_ventas debe tener las mismas filas que plata. Un JOIN interno</span>
+</span><span class="l"><span class="c"># pierde filas sin clave en la dimensión, y una clave repetida en la dimensión las multiplica.</span>
+</span><span class="l"><span class="f">q</span>(<span class="s">"""</span><span class="sq"><span class="k">SELECT</span> <span class="s">'fact_ventas'</span> <span class="k">AS</span> tabla, <span class="f">count</span>(*) <span class="k">AS</span> filas <span class="k">FROM</span> fact_ventas <span class="k">UNION ALL</span> <span class="k">SELECT</span> <span class="s">'dim_cliente'</span>, <span class="f">count</span>(*) <span class="k">FROM</span> dim_cliente</span>
+</span><span class="l"><span class="sq">     <span class="k">UNION ALL</span> <span class="k">SELECT</span> <span class="s">'dim_producto'</span>, <span class="f">count</span>(*) <span class="k">FROM</span> dim_producto <span class="k">UNION ALL</span> <span class="k">SELECT</span> <span class="s">'dim_fecha'</span>, <span class="f">count</span>(*) <span class="k">FROM</span> dim_fecha</span><span class="s">"""</span>)
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><div class="out-html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>tabla</th>
+      <th>filas</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>fact_ventas</td>
+      <td>241500</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>dim_cliente</td>
+      <td>5000</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>dim_producto</td>
+      <td>60</td>
+    </tr>
+    <tr>
+      <th>3</th>
+      <td>dim_fecha</td>
+      <td>365</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> Una tabla de hechos con cientos de miles de filas y tres dimensiones pequeñas. <code>fact_ventas</code> debe tener <strong>las mismas filas que plata</strong>: si un <code>JOIN</code> hubiera perdido o multiplicado filas, se vería aquí. (Las columnas <code>_sk</code> son <strong>claves sustitutas</strong>: números propios del modelo, independientes de los identificadores del sistema de origen.)</p>
+<p>Tres preguntas de negocio. Fíjate en que todas tienen la misma forma: <strong>hechos + las dimensiones que hagan falta + agrupar</strong>.</p></div><div class="cell code" id="celda-12" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 12</span><span class="cell-ec">[12]</span><span class="cell-meta">25 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Tres preguntas de negocio sobre el modelo estrella. Todas siguen el mismo patrón:</span>
+</span><span class="l"><span class="c"># hechos + las dimensiones necesarias + agrupar. display() muestra cada tabla en Jupyter.</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">'1. Ventas por categoría y trimestre'</span>)
+</span><span class="l"><span class="f">display</span>(<span class="f">q</span>(<span class="s">"""</span>
+</span><span class="l"><span class="sq"><span class="k">SELECT</span> pr.categoria, f.trimestre, <span class="f">round</span>(<span class="f">sum</span>(v.total), <span class="n">2</span>) <span class="k">AS</span> ventas</span>
+</span><span class="l"><span class="sq"><span class="k">FROM</span> fact_ventas v <span class="k">JOIN</span> dim_producto pr <span class="k">USING</span> (producto_sk) <span class="k">JOIN</span> dim_fecha f <span class="k">USING</span> (fecha_id)</span>
+</span><span class="l"><span class="sq"><span class="c">-- GROUP BY ALL (DuckDB) agrupa por todas las columnas del SELECT que no son agregados</span></span>
+</span><span class="l"><span class="sq"><span class="k">GROUP BY</span> <span class="k">ALL</span> <span class="k">ORDER BY</span> pr.categoria, f.trimestre</span>
+</span><span class="l"><span class="s">"""</span>).<span class="f">pivot</span>(index=<span class="s">'categoria'</span>, columns=<span class="s">'trimestre'</span>, values=<span class="s">'ventas'</span>))   <span class="c"># pivot: trimestres como columnas</span>
+</span><span class="l">
+</span><span class="l"><span class="f">print</span>(<span class="s">'2. ¿Se vende distinto el fin de semana? Ticket promedio por canal'</span>)
+</span><span class="l"><span class="f">display</span>(<span class="f">q</span>(<span class="s">"""</span>
+</span><span class="l"><span class="s">-- ticket promedio = total medio por línea de venta</span>
+</span><span class="l"><span class="s">SELECT v.canal, f.es_fin_de_semana, count(*) AS lineas, round(avg(v.total), 2) AS ticket_promedio</span>
+</span><span class="l"><span class="s">FROM fact_ventas v JOIN dim_fecha f USING (fecha_id)</span>
+</span><span class="l"><span class="s">GROUP BY ALL ORDER BY v.canal, f.es_fin_de_semana</span>
+</span><span class="l"><span class="s">"""</span>))
+</span><span class="l">
+</span><span class="l"><span class="f">print</span>(<span class="s">'3. Ventas por ciudad y segmento de cliente'</span>)
+</span><span class="l"><span class="f">display</span>(<span class="f">q</span>(<span class="s">"""</span>
+</span><span class="l"><span class="sq"><span class="k">SELECT</span> c.ciudad, c.segmento, <span class="f">round</span>(<span class="f">sum</span>(v.total), <span class="n">2</span>) <span class="k">AS</span> ventas</span>
+</span><span class="l"><span class="sq"><span class="k">FROM</span> fact_ventas v <span class="k">JOIN</span> dim_cliente c <span class="k">USING</span> (cliente_sk)</span>
+</span><span class="l"><span class="sq"><span class="c">-- LIMIT 6: solo las seis combinaciones con más ventas</span></span>
+</span><span class="l"><span class="sq"><span class="k">GROUP BY</span> <span class="k">ALL</span> <span class="k">ORDER BY</span> ventas <span class="k">DESC</span> <span class="k">LIMIT</span> <span class="n">6</span></span>
+</span><span class="l"><span class="s">"""</span>))
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">1. Ventas por categoría y trimestre</pre><div class="out-html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>trimestre</th>
+      <th>1</th>
+      <th>2</th>
+      <th>3</th>
+      <th>4</th>
+    </tr>
+    <tr>
+      <th>categoria</th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>Abarrotes</th>
+      <td>374,389.75</td>
+      <td>358,840.42</td>
+      <td>367,493.16</td>
+      <td>379,269.76</td>
+    </tr>
+    <tr>
+      <th>Bebidas</th>
+      <td>358,882.98</td>
+      <td>373,799.86</td>
+      <td>376,672.76</td>
+      <td>382,269.69</td>
+    </tr>
+    <tr>
+      <th>Cuidado personal</th>
+      <td>434,751.89</td>
+      <td>437,550.83</td>
+      <td>435,907.78</td>
+      <td>448,549.58</td>
+    </tr>
+    <tr>
+      <th>Hogar</th>
+      <td>302,551.42</td>
+      <td>307,172.80</td>
+      <td>317,289.09</td>
+      <td>323,768.49</td>
+    </tr>
+    <tr>
+      <th>Limpieza</th>
+      <td>417,707.59</td>
+      <td>440,787.56</td>
+      <td>436,989.02</td>
+      <td>439,543.28</td>
+    </tr>
+    <tr>
+      <th>Mascotas</th>
+      <td>356,230.11</td>
+      <td>353,976.91</td>
+      <td>356,225.41</td>
+      <td>373,910.45</td>
+    </tr>
+  </tbody>
+</table>
+</div></div><pre class="out-txt">2. ¿Se vende distinto el fin de semana? Ticket promedio por canal</pre><div class="out-html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>canal</th>
+      <th>es_fin_de_semana</th>
+      <th>lineas</th>
+      <th>ticket_promedio</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>app</td>
+      <td>False</td>
+      <td>52206</td>
+      <td>37.85</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>app</td>
+      <td>True</td>
+      <td>20836</td>
+      <td>38.00</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>tienda</td>
+      <td>False</td>
+      <td>94887</td>
+      <td>37.89</td>
+    </tr>
+    <tr>
+      <th>3</th>
+      <td>tienda</td>
+      <td>True</td>
+      <td>37624</td>
+      <td>37.88</td>
+    </tr>
+    <tr>
+      <th>4</th>
+      <td>web</td>
+      <td>False</td>
+      <td>25935</td>
+      <td>37.95</td>
+    </tr>
+    <tr>
+      <th>5</th>
+      <td>web</td>
+      <td>True</td>
+      <td>10012</td>
+      <td>38.18</td>
+    </tr>
+  </tbody>
+</table>
+</div></div><pre class="out-txt">3. Ventas por ciudad y segmento de cliente</pre><div class="out-html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>ciudad</th>
+      <th>segmento</th>
+      <th>ventas</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>Guayaquil</td>
+      <td>hogar</td>
+      <td>2,283,327.62</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>Quito</td>
+      <td>hogar</td>
+      <td>2,146,401.87</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>Manta</td>
+      <td>hogar</td>
+      <td>896,735.88</td>
+    </tr>
+    <tr>
+      <th>3</th>
+      <td>Cuenca</td>
+      <td>hogar</td>
+      <td>881,646.48</td>
+    </tr>
+    <tr>
+      <th>4</th>
+      <td>Ambato</td>
+      <td>hogar</td>
+      <td>629,697.76</td>
+    </tr>
+    <tr>
+      <th>5</th>
+      <td>Quito</td>
+      <td>negocio</td>
+      <td>477,289.53</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div><div class="cell md"><details>
+<summary><b>Pregunta para pensar:</b> ¿y si guardo todo en una sola tabla ancha, con la ciudad y la categoría repetidas en cada fila?</summary>
+<p>Es una alternativa real y muy usada en motores columnares: evita las uniones y es cómoda para quien consulta. El costo: si cambia la categoría de un producto hay que reescribir millones de filas, las definiciones se repiten y es fácil que dos tablas anchas no coincidan. Muchas arquitecturas hacen las dos cosas: el modelo estrella como fuente de verdad y, encima, tablas anchas para tableros concretos.</p>
+</details></div><div class="cell md"><h2 id="8-la-granularidad-decide-qué-se-puede-preguntar">8 · La granularidad decide qué se puede preguntar</h2>
+<p><strong>La idea.</strong> Resumir ahorra espacio, pero <strong>lo que se resume no se recupera</strong>. Construyamos una tabla de hechos más pequeña: ventas por día y producto.</p>
+<p>🔮 <strong>Antes de ejecutar.</strong> Con esa tabla resumida, ¿se pueden obtener las ventas por categoría? ¿Y las ventas por canal?</p></div><div class="cell code" id="celda-13" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 13</span><span class="cell-ec">[13]</span><span class="cell-meta">20 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Granularidad: se resume la tabla de hechos por día y producto, y se comprueba qué</span>
+</span><span class="l"><span class="c"># preguntas siguen teniendo respuesta.</span>
+</span><span class="l">con.<span class="f">execute</span>(<span class="s">"""</span>
+</span><span class="l"><span class="s">-- Nueva granularidad: una fila por (día, producto). Todo lo demás (canal, cliente) se pierde.</span>
+</span><span class="l"><span class="s">CREATE OR REPLACE TABLE fact_ventas_diaria AS</span>
+</span><span class="l"><span class="s">SELECT fecha_id, producto_sk, sum(cantidad) AS cantidad, sum(total) AS total</span>
+</span><span class="l"><span class="s">FROM fact_ventas GROUP BY ALL</span>
+</span><span class="l"><span class="s">"""</span>)
+</span><span class="l">n_detalle = con.<span class="f">execute</span>(<span class="s">"</span><span class="sq"><span class="k">SELECT</span> <span class="f">count</span>(*) <span class="k">FROM</span> fact_ventas</span><span class="s">"</span>).<span class="f">fetchall</span>()[<span class="n">0</span>][<span class="n">0</span>]
+</span><span class="l">n_diaria = con.<span class="f">execute</span>(<span class="s">"</span><span class="sq"><span class="k">SELECT</span> <span class="f">count</span>(*) <span class="k">FROM</span> fact_ventas_diaria</span><span class="s">"</span>).<span class="f">fetchall</span>()[<span class="n">0</span>][<span class="n">0</span>]
+</span><span class="l"><span class="f">print</span>(<span class="s">f'fact_ventas: {n_detalle:,} filas  →  fact_ventas_diaria: {n_diaria:,} filas ({n_detalle / n_diaria:.0f} veces menos)'</span>)
+</span><span class="l">
+</span><span class="l"><span class="c"># Por categoría SÍ se puede: producto_sk sigue en la tabla y permite unir con dim_producto</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">'\nPor categoría:'</span>, <span class="f">q</span>(<span class="s">"""</span><span class="sq"><span class="k">SELECT</span> <span class="f">round</span>(<span class="f">sum</span>(d.total), <span class="n">2</span>) <span class="k">AS</span> total_bebidas <span class="k">FROM</span> fact_ventas_diaria d</span>
+</span><span class="l"><span class="sq">      <span class="k">JOIN</span> dim_producto pr <span class="k">USING</span> (producto_sk) <span class="k">WHERE</span> pr.categoria = <span class="s">'Bebidas'</span></span><span class="s">"""</span>).iloc[<span class="n">0</span>, <span class="n">0</span>])
+</span><span class="l"><span class="c"># Por canal NO: la columna ya no existe y DuckDB lanza un error, que se captura y se muestra</span>
+</span><span class="l"><span class="k">try</span>:
+</span><span class="l">    <span class="f">q</span>(<span class="s">"</span><span class="sq"><span class="k">SELECT</span> canal, <span class="f">sum</span>(total) <span class="k">FROM</span> fact_ventas_diaria <span class="k">GROUP BY</span> canal</span><span class="s">"</span>)
+</span><span class="l"><span class="k">except</span> Exception <span class="k">as</span> e:
+</span><span class="l">    <span class="f">print</span>(<span class="s">'Por canal:     IMPOSIBLE →'</span>, <span class="f">str</span>(e).<span class="f">split</span>(<span class="s">'\n'</span>)[<span class="n">0</span>][:<span class="n">90</span>])
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">fact_ventas: 241,500 filas  →  fact_ventas_diaria: 21,900 filas (11 veces menos)
+
+Por categoría: 1491625.29
+Por canal:     IMPOSIBLE → Binder Error: Referenced column "canal" not found in FROM clause!</pre></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> La tabla diaria es mucho más pequeña y responde bien por categoría. Por canal, <strong>no puede</strong>: el canal se perdió al resumir. Lo mismo pasaría con cualquier pregunta por cliente.</p>
+<p>Por eso la recomendación clásica del modelado dimensional es guardar los hechos en la <strong>granularidad más fina disponible</strong> y resumir después, encima.</p></div><div class="cell md"><h2 id="9-cuando-una-dimensión-cambia-reescribir-la-historia">9 · Cuando una dimensión cambia: ¿reescribir la historia?</h2>
+<p><strong>La necesidad.</strong> El 1 de julio, el cliente que más compra se muda de ciudad. ¿De qué ciudad son sus compras de marzo?</p>
+<ul>
+<li><strong>Tipo 1 (sobrescribir):</strong> se cambia la ciudad en la dimensión. Es simple, y <strong>toda su historia se muda con él</strong>.</li>
+<li><strong>Tipo 2 (guardar versiones):</strong> se cierra la fila vieja con una fecha de fin y se añade una nueva. Cada venta se une con la versión del cliente que estaba vigente <strong>ese día</strong>.</li>
+</ul>
+<p>🔮 <strong>Antes de ejecutar.</strong> Con el tipo 1, ¿cambiarán las ventas del primer semestre de su ciudad original?</p></div><div class="cell code" id="celda-14" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 14</span><span class="cell-ec">[14]</span><span class="cell-meta">45 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Dimensión que cambia (SCD): el mejor cliente se muda el 1 de julio. Se comparan el tipo 1</span>
+</span><span class="l"><span class="c"># (sobrescribir) y el tipo 2 (guardar versiones) midiendo las ventas del primer semestre.</span>
+</span><span class="l"><span class="c"># El cliente con más ventas: se agrupa por cliente y ciudad, y se toma el primero.</span>
+</span><span class="l">top = <span class="f">q</span>(<span class="s">"""</span><span class="sq"><span class="k">SELECT</span> c.cliente_id, c.ciudad <span class="k">FROM</span> fact_ventas v <span class="k">JOIN</span> dim_cliente c <span class="k">USING</span> (cliente_sk)</span>
+</span><span class="l"><span class="sq">           <span class="k">GROUP BY</span> <span class="k">ALL</span> <span class="k">ORDER BY</span> <span class="f">sum</span>(v.total) <span class="k">DESC</span> <span class="k">LIMIT</span> <span class="n">1</span></span><span class="s">"""</span>).iloc[<span class="n">0</span>]
+</span><span class="l">cli, origen = <span class="f">int</span>(top[<span class="s">'cliente_id'</span>]), top[<span class="s">'ciudad'</span>]
+</span><span class="l">destino = <span class="s">'Cuenca'</span> <span class="k">if</span> origen != <span class="s">'Cuenca'</span> <span class="k">else</span> <span class="s">'Quito'</span>   <span class="c"># cualquier ciudad distinta de la original</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">f'El cliente {cli} se muda de {origen} a {destino} el 1 de julio de 2025.\n'</span>)
+</span><span class="l">
+</span><span class="l"><span class="c"># f-string: los valores {cli} y {destino} se insertan en el texto SQL. Sirve aquí porque los</span>
+</span><span class="l"><span class="c"># controla el notebook; con datos que escribe un usuario se usan parámetros, no f-strings.</span>
+</span><span class="l">con.<span class="f">execute</span>(<span class="s">f"""</span>
+</span><span class="l"><span class="s">-- Tipo 1: sobrescribir. Misma fila y misma clave; solo cambia la ciudad del cliente.</span>
+</span><span class="l"><span class="s">CREATE OR REPLACE TABLE dim_cliente_t1 AS</span>
+</span><span class="l"><span class="s">SELECT cliente_sk, cliente_id, CASE WHEN cliente_id = {cli} THEN '{destino}' ELSE ciudad END AS ciudad, segmento FROM dim_cliente;</span>
+</span><span class="l">
+</span><span class="l"><span class="s">-- Tipo 2: conservar las dos versiones con sus fechas de vigencia</span>
+</span><span class="l"><span class="s">-- Cada fila vale en el intervalo [valido_desde, valido_hasta). 1900-01-01 significa desde siempre</span>
+</span><span class="l"><span class="s">-- y 9999-12-31, vigente hoy. La fila vieja del cliente que se muda se cierra el 2025-07-01.</span>
+</span><span class="l"><span class="s">-- (Simplificación: en un modelo completo cada versión tendría su propia clave sustituta.)</span>
+</span><span class="l"><span class="s">CREATE OR REPLACE TABLE dim_cliente_t2 AS</span>
+</span><span class="l"><span class="s">SELECT cliente_id, ciudad, segmento, DATE '1900-01-01' AS valido_desde,</span>
+</span><span class="l"><span class="s">       CASE WHEN cliente_id = {cli} THEN DATE '2025-07-01' ELSE DATE '9999-12-31' END AS valido_hasta FROM dim_cliente</span>
+</span><span class="l"><span class="s">UNION ALL</span>
+</span><span class="l"><span class="s">-- y se añade la versión nueva, vigente desde el 2025-07-01</span>
+</span><span class="l"><span class="s">SELECT cliente_id, '{destino}', segmento, DATE '2025-07-01', DATE '9999-12-31' FROM dim_cliente WHERE cliente_id = {cli};</span>
+</span><span class="l"><span class="s">"""</span>)
+</span><span class="l">
+</span><span class="l"><span class="c"># Ventas de enero a junio de la ciudad original, con cada versión de la dimensión.</span>
+</span><span class="l"><span class="c"># El nombre de la columna se arma con la ciudad (p. ej. ventas_Quito_ene_jun).</span>
+</span><span class="l">semestre1 = <span class="s">f"""</span>
+</span><span class="l"><span class="s">-- 1) dimensión original, sin cambios</span>
+</span><span class="l"><span class="s">SELECT 'original' AS version, round(sum(p.total), 2) AS ventas_{origen}_ene_jun</span>
+</span><span class="l"><span class="s">FROM plata p JOIN dim_cliente c USING (cliente_id) WHERE c.ciudad = '{origen}' AND p.fecha &lt; '2025-07-01'</span>
+</span><span class="l"><span class="s">UNION ALL</span>
+</span><span class="l"><span class="s">-- 2) tipo 1: el cliente aparece con la ciudad nueva también en sus compras antiguas</span>
+</span><span class="l"><span class="s">SELECT 'tipo 1: sobrescribir', round(sum(p.total), 2)</span>
+</span><span class="l"><span class="s">FROM plata p JOIN dim_cliente_t1 c USING (cliente_id) WHERE c.ciudad = '{origen}' AND p.fecha &lt; '2025-07-01'</span>
+</span><span class="l"><span class="s">UNION ALL</span>
+</span><span class="l"><span class="s">-- 3) tipo 2: cada venta se une con la versión vigente en su fecha (unión por rango de fechas)</span>
+</span><span class="l"><span class="s">SELECT 'tipo 2: versiones', round(sum(p.total), 2)</span>
+</span><span class="l"><span class="s">FROM plata p JOIN dim_cliente_t2 c ON p.cliente_id = c.cliente_id AND p.fecha &gt;= c.valido_desde AND p.fecha &lt; c.valido_hasta</span>
+</span><span class="l"><span class="s">WHERE c.ciudad = '{origen}' AND p.fecha &lt; '2025-07-01'</span>
+</span><span class="l"><span class="s">"""</span>
+</span><span class="l"><span class="f">q</span>(semestre1)
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">El cliente 2641 se muda de Manta a Cuenca el 1 de julio de 2025.</pre><div class="out-html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>version</th>
+      <th>ventas_Manta_ene_jun</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>original</td>
+      <td>616,712.39</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>tipo 1: sobrescribir</td>
+      <td>505,372.51</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>tipo 2: versiones</td>
+      <td>616,712.39</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> Con el <strong>tipo 1</strong>, las ventas de enero a junio de la ciudad original <strong>bajaron</strong>: un informe ya publicado cambió sin que cambiara ninguna venta. Con el <strong>tipo 2</strong>, el primer semestre queda exactamente como estaba, y las compras posteriores al 1 de julio cuentan para la ciudad nueva.</p>
+<p>Ninguno es «el correcto»: depende de la pregunta. Para corregir un error de digitación sirve el tipo 1. Para todo lo que deba poder auditarse en el tiempo, el tipo 2.</p></div><div class="cell md"><h2 id="10-lo-mismo-en-spark-y-databricks">10 · Lo mismo en Spark y Databricks</h2>
+<p>En este notebook usamos <code>deltalake</code> y DuckDB para no depender de un clúster. El formato en disco es el mismo que escribe Spark. En Databricks, o en cualquier Spark con Delta Lake, lo que hiciste se escribe así (no se ejecuta aquí):</p>
+<div class="codebox"><pre class="py" data-hl="1"><span class="c"># Silver as a Delta table, partitioned by month</span>
+plata_df.write.<span class="f">format</span>(<span class="s">'delta'</span>).<span class="f">partitionBy</span>(<span class="s">'mes'</span>).<span class="f">save</span>(<span class="s">'lago/plata'</span>)
+
+<span class="c"># Upsert the late batch</span>
+<span class="k">from</span> delta.tables <span class="k">import</span> DeltaTable
+(DeltaTable.<span class="f">forPath</span>(spark, <span class="s">'lago/plata'</span>).<span class="f">alias</span>(<span class="s">'t'</span>)
+    .<span class="f">merge</span>(tarde.<span class="f">alias</span>(<span class="s">'s'</span>), <span class="s">'t.pedido_id = s.pedido_id'</span>)
+    .<span class="f">whenMatchedUpdateAll</span>()
+    .<span class="f">whenNotMatchedInsertAll</span>()
+    .<span class="f">execute</span>())
+
+<span class="c"># Time travel and schema evolution</span>
+spark.read.<span class="f">format</span>(<span class="s">'delta'</span>).<span class="f">option</span>(<span class="s">'versionAsOf'</span>, <span class="n">0</span>).<span class="f">load</span>(<span class="s">'lago/plata'</span>)
+con_descuento.write.<span class="f">format</span>(<span class="s">'delta'</span>).<span class="f">mode</span>(<span class="s">'append'</span>).<span class="f">option</span>(<span class="s">'mergeSchema'</span>, <span class="s">'true'</span>).<span class="f">save</span>(<span class="s">'lago/plata'</span>)</pre></div>
+<div class="codebox"><pre class="sql" data-hl="1"><span class="c">-- And in SQL</span>
+<span class="k">MERGE INTO</span> plata t <span class="k">USING</span> tarde s <span class="k">ON</span> t.pedido_id = s.pedido_id
+<span class="k">WHEN</span> <span class="k">MATCHED</span> <span class="k">THEN</span> <span class="k">UPDATE</span> <span class="k">SET</span> * <span class="k">WHEN</span> <span class="k">NOT</span> <span class="k">MATCHED</span> <span class="k">THEN</span> INSERT *;
+<span class="k">SELECT</span> * <span class="k">FROM</span> plata VERSION <span class="k">AS</span> OF <span class="n">0</span>;</pre></div>
+<p>Delta Lake no es el único formato de tabla: <strong>Apache Iceberg</strong> y <strong>Apache Hudi</strong> resuelven lo mismo con un diseño parecido. La lectura de tendencia de esta semana trata de esa competencia.</p></div><div class="cell md"><h2 id="11-comprueba-lo-que-aprendiste">11 · Comprueba lo que aprendiste</h2>
+<p>Responde <strong>leyendo los resultados de arriba</strong>.</p>
+<ol>
+<li>En la sección 1 la consulta sobre el crudo no dio error. ¿Por qué su total no es confiable?</li>
+<li>En la sección 3, ¿qué vio quien consultó diciembre justo después de la caída?</li>
+<li>En la sección 4, el archivo huérfano está en la carpeta de la tabla. ¿Por qué la tabla Delta no lo cuenta?</li>
+<li>En la sección 5, ¿cómo recuperarías el número de diciembre que se publicó antes del lote tarde?</li>
+<li>En la sección 8, ¿qué pregunta dejó de poder responderse y por qué?</li>
+<li>En la sección 9, ¿qué tipo de cambio usarías para corregir un nombre de ciudad mal escrito? ¿Y para una mudanza?</li>
+</ol>
+<details>
+<summary><b>Ver respuestas</b></summary>
+<ol>
+<li>Porque el crudo incluye el 2 % de filas repetidas: el lago acepta cualquier cosa y responde con lo que tenga.</li>
+<li>La mitad de las filas de diciembre, sin ningún aviso.</li>
+<li>Porque no está anotado en el registro de transacciones. Lo que no está en el registro no pertenece a la tabla.</li>
+<li>Leyendo la versión 0 de la tabla (viaje en el tiempo).</li>
+<li>Las ventas por canal (y cualquiera por cliente): al resumir por día y producto esas columnas desaparecieron.</li>
+<li>Tipo 1 para el error de escritura (no hay historia que conservar). Tipo 2 para la mudanza (las ventas pasadas siguen siendo de la ciudad anterior).</li>
+</ol>
+</details>
+<h3 id="experimento-1-opcional">Experimento 1 (opcional)</h3>
+<p>En la sección 5, lee la tabla con <code>plata(version=0)</code> y vuelve a ejecutar la sección 7. ¿Qué preguntas de negocio cambian su respuesta? Después vuelve a <code>plata()</code>.</p>
+<h3 id="experimento-2-opcional">Experimento 2 (opcional)</h3>
+<p>En la sección 8, crea una tabla de hechos resumida por <strong>mes y canal</strong>. Antes de ejecutar, predice cuántas filas tendrá y escribe dos preguntas que responde y dos que no.</p>
+<h2 id="si-algo-falla">🛟 Si algo falla</h2>
+<ul>
+<li><strong><code>ModuleNotFoundError: deltalake</code></strong>: ejecuta una celda con <code>!pip install -q deltalake</code> y reinicia el entorno.</li>
+<li><strong><code>Table … does not exist</code> o números distintos a los del notebook</strong>: ejecutaste celdas fuera de orden. La Configuración borra y regenera <code>lago/</code>: <em>Entorno de ejecución → Ejecutar todo</em>.</li>
+<li><strong>Error al escribir en <code>lago/plata</code></strong>: borra la carpeta <code>lago</code> desde el panel de archivos y ejecuta todo de nuevo.</li>
+</ul></div>
+    <div class="btns nbend"><a class="btn" data-colab="semana2/proyectos/NB04_del_lago_al_modelo_estrella.ipynb" href="#">Abrir en Colab ↗</a><a class="btn alt" href="./">Volver al código de la semana</a></div>
+  </main>
+</div>
+<div id="nbhelp" hidden><div class="nbhelp-in"><h3>Atajos para presentar el código</h3>
+<table><tr><td><kbd>J</kbd> · <kbd>K</kbd></td><td>Celda de código siguiente · anterior (la centra en pantalla)</td></tr>
+<tr><td><kbd>+</kbd> · <kbd>−</kbd></td><td>Letra más grande · más pequeña (para proyectar)</td></tr>
+<tr><td><kbd>S</kbd></td><td>Ocultar o mostrar las salidas</td></tr>
+<tr><td><kbd>T</kbd></td><td>Solo código (oculta el texto)</td></tr>
+<tr><td><kbd>C</kbd></td><td>Copiar la celda actual</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>Cerrar esta ayuda</td></tr></table>
+<p class="small muted">También puedes hacer clic en cualquier línea para resaltarla mientras la explicas.</p></div></div>
+<script src="../../assets/config.js?v=20261202b"></script>
+<script src="../../assets/codigo.js?v=20261202b"></script>
+</body>
+</html>

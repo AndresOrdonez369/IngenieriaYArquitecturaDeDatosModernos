@@ -1,0 +1,951 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NB06 · Datos listos para sistemas analíticos e inteligentes · Código comentado · Semana 3</title>
+<link rel="stylesheet" href="../../assets/site.css?v=20261202b">
+</head>
+<body class="nbpage">
+<nav class="topbar"><div class="wrap"><a class="brand" href="../../">Datos <span>Modernos</span></a><a class="tab" href="../">← Semana 3</a><a class="tab" href="../slides/">Slides</a><a class="tab on" href="./">Código</a><a class="tab" href="../laboratorio/">Laboratorio SQL</a><a class="tab" href="../guia/">Guía</a></div></nav>
+
+<header class="hero nbhero"><div class="wrap">
+  <p class="kicker">Semana 3 · Código comentado · NB06</p>
+  <h1>NB06 · Datos listos para sistemas analíticos e inteligentes</h1>
+  <p class="lead">Ingeniería y Arquitectura de Datos Modernas · Semana 3 · Tema 2: Ingeniería de datos para sistemas analíticos</p>
+  <div class="btns">
+    <a class="btn" data-colab="semana3/proyectos/NB06_datos_listos_para_sistemas_inteligentes.ipynb" href="#">Abrir en Colab ↗</a>
+    <a class="btn alt" href="../proyectos/NB06_datos_listos_para_sistemas_inteligentes.ipynb" download>Descargar el .ipynb</a>
+    <a class="btn alt" href="../laboratorio/">Probar SQL en vivo</a>
+  </div>
+</div></header>
+
+<div class="nbtools" role="toolbar" aria-label="Opciones de lectura"><div class="wrap">
+  <span class="nbt-l">9 celdas de código</span>
+  <button class="nbt" data-act="prev" title="Celda anterior (K)">↑ Anterior</button>
+  <button class="nbt" data-act="next" title="Celda siguiente (J)">↓ Siguiente</button>
+  <span class="lab-sp"></span>
+  <button class="nbt" data-act="smaller" title="Letra más pequeña (−)">A−</button>
+  <button class="nbt" data-act="bigger" title="Letra más grande (+)">A+</button>
+  <button class="nbt" data-act="outputs" aria-pressed="false" title="Ocultar o mostrar las salidas (S)">Ocultar salidas</button>
+  <button class="nbt" data-act="onlycode" aria-pressed="false" title="Ocultar el texto y dejar solo el código (T)">Solo código</button>
+  <button class="nbt" data-act="help" title="Atajos de teclado (?)">?</button>
+</div></div>
+
+<div class="wrap nbgrid">
+  <aside class="nbtoc"><p class="kicker">En este notebook</p><ol><li class="t2"><a href="#0-configuración">0 · Configuración</a></li><li class="t2"><a href="#1-cada-consumidor-pide-una-arquitectura-distinta">1 · Cada consumidor pide una arquitectura distinta</a></li><li class="t2"><a href="#2-lote-completo-o-incremental">2 · Lote completo o incremental</a></li><li class="t2"><a href="#3-los-datos-que-llegan-tarde">3 · Los datos que llegan tarde</a></li><li class="t3"><a href="#la-solución-procesar-por-llegada-y-tolerar-un-retraso">La solución: procesar por llegada y tolerar un retraso</a></li><li class="t2"><a href="#4-copiar-solo-los-cambios-cdc">4 · Copiar solo los cambios: CDC</a></li><li class="t2"><a href="#5-la-tabla-para-ciencia-de-datos-y-la-fuga-temporal">5 · La tabla para ciencia de datos y la fuga temporal</a></li><li class="t2"><a href="#6-reproducir-el-experimento-de-ayer">6 · Reproducir el experimento de ayer</a></li><li class="t2"><a href="#7-decidir-y-dejarlo-escrito-el-registro-de-decisiones">7 · Decidir y dejarlo escrito: el registro de decisiones</a></li><li class="t2"><a href="#8-comprueba-lo-que-aprendiste">8 · Comprueba lo que aprendiste</a></li><li class="t3"><a href="#experimento-1-opcional">Experimento 1 (opcional)</a></li><li class="t3"><a href="#experimento-2-opcional">Experimento 2 (opcional)</a></li><li class="t2"><a href="#si-algo-falla">🛟 Si algo falla</a></li></ol></aside>
+  <main class="nbmain">
+    <p class="nbnote">Este es el notebook completo, ya ejecutado: puedes leer el código y sus resultados sin instalar nada. Las líneas que empiezan con <code>#</code> (y con <code>--</code> dentro del SQL) son comentarios en español que explican qué hace cada paso. Para ejecutarlo tú, ábrelo en Colab.</p>
+    <div class="cell md"><p>Un tablero, un analista, un científico de datos y una aplicación consumen los mismos pedidos, pero piden cosas distintas: unos quieren el dato completo y otros lo quieren ya; unos miran el pasado y otros lo usan para anticipar lo que viene. Este notebook trata del <strong>flujo de los datos hacia cada consumidor</strong>, y de los errores de ingeniería que hacen que un sistema inteligente parezca bueno en pruebas y falle en la realidad.</p>
+<p><strong>Qué vas a poder explicar al terminar</strong></p>
+<ol>
+<li>Cuándo conviene procesar <strong>por lotes</strong>, <strong>por lotes incrementales</strong> o <strong>en flujo continuo</strong>, y qué hace un dato que llega tarde.</li>
+<li>Cómo se copian solo <strong>los cambios</strong> de una fuente (CDC).</li>
+<li>Qué es la <strong>fuga temporal</strong> y por qué una tabla para ciencia de datos debe ser <strong>correcta a la fecha</strong>.</li>
+</ol>
+<p><strong>Lo que este notebook no hace.</strong> No se entrena ningún modelo: eso corresponde a otras asignaturas del programa. Aquí se prepara la tabla que un científico de datos recibiría, y se demuestra con datos por qué debe prepararse de cierta manera.</p></div><div class="cell md"><h2 id="0-configuración">0 · Configuración</h2>
+<p>Genera un año de pedidos de <em>Tiendas Killa</em> (2025) con clientes que compran a ritmos distintos, algunos que dejan de comprar y un 4 % de pedidos que llega al sistema con días de retraso.</p></div><div class="cell code" id="celda-1" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 1</span><span class="cell-ec">[1]</span><span class="cell-meta">65 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Configuración (en Colab, la primera línea instala la biblioteca Delta Lake).</span>
+</span><span class="l"><span class="c"># Genera un año de pedidos con DOS fechas por pedido: cuándo ocurrió y cuándo llegó al sistema.</span>
+</span><span class="l"><span class="k">import</span> subprocess, sys
+</span><span class="l"><span class="c"># pip install -q (silencioso); check=False: si falla o ya está instalada, el notebook sigue</span>
+</span><span class="l">subprocess.<span class="f">run</span>([sys.executable, <span class="s">'-m'</span>, <span class="s">'pip'</span>, <span class="s">'install'</span>, <span class="s">'-q'</span>, <span class="s">'deltalake'</span>], check=<span class="k">False</span>)
+</span><span class="l">
+</span><span class="l"><span class="k">import</span> os, shutil, time, warnings
+</span><span class="l"><span class="k">import</span> numpy <span class="k">as</span> np
+</span><span class="l"><span class="k">import</span> pandas <span class="k">as</span> pd
+</span><span class="l"><span class="k">import</span> duckdb                                      <span class="c"># motor SQL en memoria</span>
+</span><span class="l"><span class="k">import</span> matplotlib.pyplot <span class="k">as</span> plt
+</span><span class="l"><span class="k">from</span> deltalake <span class="k">import</span> DeltaTable, write_deltalake  <span class="c"># tablas Delta con versiones (Semana 2)</span>
+</span><span class="l">warnings.<span class="f">filterwarnings</span>(<span class="s">'ignore'</span>)                  <span class="c"># oculta avisos que no aportan aquí</span>
+</span><span class="l">
+</span><span class="l">rng = np.random.<span class="f">default_rng</span>(<span class="n">66</span>)                    <span class="c"># semilla fija: mismos datos siempre</span>
+</span><span class="l">pd.options.display.float_format = <span class="s">'{:,.2f}'</span>.format
+</span><span class="l"><span class="c"># El año simulado: desde el 1 de enero de 2025 (incluido) hasta el 1 de enero de 2026 (excluido)</span>
+</span><span class="l">INICIO, FIN = pd.<span class="f">Timestamp</span>(<span class="s">'2025-01-01'</span>), pd.<span class="f">Timestamp</span>(<span class="s">'2026-01-01'</span>)
+</span><span class="l">
+</span><span class="l">N_CLI = <span class="n">2_000</span>
+</span><span class="l"><span class="c"># Ritmo de compra de cada cliente con una distribución gamma de forma 0.7: muchos compran poco</span>
+</span><span class="l"><span class="c"># y unos pocos compran mucho</span>
+</span><span class="l">ritmo = rng.<span class="f">gamma</span>(<span class="n">0.7</span>, <span class="n">1.6</span>, N_CLI)                                    <span class="c"># pedidos/mes, muy desiguales</span>
+</span><span class="l"><span class="c"># Fecha en que cada cliente deja de comprar: un día entre el 60 y el 365 del año para el 35 %;</span>
+</span><span class="l"><span class="c"># FIN (no deja de comprar en 2025) para el resto</span>
+</span><span class="l">deja = np.<span class="f">where</span>(rng.<span class="f">random</span>(N_CLI) &lt; <span class="n">0.35</span>,                             <span class="c"># 35 % deja de comprar</span>
+</span><span class="l">                INICIO + pd.<span class="f">to_timedelta</span>(rng.<span class="f">integers</span>(<span class="n">60</span>, <span class="n">365</span>, N_CLI), unit=<span class="s">'D'</span>), FIN)
+</span><span class="l">filas = []
+</span><span class="l"><span class="c"># Pedidos de cada cliente: la cantidad sigue una Poisson con media ritmo × meses activos</span>
+</span><span class="l"><span class="c"># (30,4 días ≈ un mes), y los instantes se reparten al azar entre el 1 de enero y el día</span>
+</span><span class="l"><span class="c"># en que deja de comprar</span>
+</span><span class="l"><span class="k">for</span> c <span class="k">in</span> <span class="f">range</span>(N_CLI):
+</span><span class="l">    meses = (pd.<span class="f">Timestamp</span>(deja[c]) - INICIO).days / <span class="n">30.4</span>             <span class="c"># meses activos</span>
+</span><span class="l">    n = rng.<span class="f">poisson</span>(ritmo[c] * meses)
+</span><span class="l">    <span class="k">if</span> n:                                                             <span class="c"># 0 pedidos: sin filas</span>
+</span><span class="l">        <span class="c"># n instantes al azar, en segundos desde INICIO</span>
+</span><span class="l">        seg = rng.<span class="f">integers</span>(<span class="n">0</span>, <span class="f">int</span>((pd.<span class="f">Timestamp</span>(deja[c]) - INICIO).<span class="f">total_seconds</span>()), n)
+</span><span class="l">        filas.<span class="f">append</span>(pd.<span class="f">DataFrame</span>({<span class="s">'cliente_id'</span>: c + <span class="n">1</span>, <span class="s">'fecha'</span>: INICIO + pd.<span class="f">to_timedelta</span>(seg, unit=<span class="s">'s'</span>)}))
+</span><span class="l"><span class="c"># Une todos los pedidos, los ordena por fecha y los numera en ese orden</span>
+</span><span class="l">pedidos_df = pd.<span class="f">concat</span>(filas).<span class="f">sort_values</span>(<span class="s">'fecha'</span>).<span class="f">reset_index</span>(drop=<span class="k">True</span>)
+</span><span class="l">pedidos_df.<span class="f">insert</span>(<span class="n">0</span>, <span class="s">'pedido_id'</span>, np.<span class="f">arange</span>(<span class="n">1</span>, <span class="f">len</span>(pedidos_df) + <span class="n">1</span>))
+</span><span class="l"><span class="c"># Importe con distribución gamma (media cercana a 35): la mayoría pequeños, algunos grandes</span>
+</span><span class="l">pedidos_df[<span class="s">'total'</span>] = np.<span class="f">round</span>(rng.<span class="f">gamma</span>(<span class="n">2.2</span>, <span class="n">16</span>, <span class="f">len</span>(pedidos_df)), <span class="n">2</span>)
+</span><span class="l"><span class="c"># Retraso de llegada en segundos (simula el tiempo de procesamiento): el 4 % llega de 1 a 5</span>
+</span><span class="l"><span class="c"># días tarde; el resto, en menos de 10 minutos</span>
+</span><span class="l">retraso = np.<span class="f">where</span>(rng.<span class="f">random</span>(<span class="f">len</span>(pedidos_df)) &lt; <span class="n">0.04</span>,
+</span><span class="l">                   rng.<span class="f">integers</span>(<span class="n">24</span> * <span class="n">3600</span>, <span class="n">5</span> * <span class="n">24</span> * <span class="n">3600</span>, <span class="f">len</span>(pedidos_df)),   <span class="c"># 4 %: 1-5 días</span>
+</span><span class="l">                   rng.<span class="f">integers</span>(<span class="n">5</span>, <span class="n">600</span>, <span class="f">len</span>(pedidos_df)))                    <span class="c"># 96 %: minutos</span>
+</span><span class="l"><span class="c"># llegada = fecha del evento + retraso</span>
+</span><span class="l">pedidos_df[<span class="s">'llegada'</span>] = pedidos_df[<span class="s">'fecha'</span>] + pd.<span class="f">to_timedelta</span>(retraso, unit=<span class="s">'s'</span>)
+</span><span class="l">
+</span><span class="l">con = duckdb.<span class="f">connect</span>()
+</span><span class="l"><span class="c"># register crea en DuckDB una vista llamada «pedidos» sobre el DataFrame, sin copiarlo.</span>
+</span><span class="l"><span class="c"># Si luego se reemplaza el DataFrame, hay que volver a registrarlo (se hace en la sección 6)</span>
+</span><span class="l">con.<span class="f">register</span>(<span class="s">'pedidos'</span>, pedidos_df)
+</span><span class="l">
+</span><span class="l"><span class="k">def</span> <span class="f">q</span>(sql):
+</span><span class="l">    <span class="s">"""Run SQL with DuckDB and return a DataFrame."""</span>
+</span><span class="l">    <span class="c"># Atajo: ejecuta SQL en DuckDB y devuelve el resultado como DataFrame de pandas</span>
+</span><span class="l">    <span class="k">return</span> con.<span class="f">sql</span>(sql).<span class="f">df</span>()
+</span><span class="l">
+</span><span class="l"><span class="c"># Resumen: cuántos pedidos hay y qué proporción llega con más de un día de retraso</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">f'{len(pedidos_df):,} pedidos de {pedidos_df.cliente_id.nunique():,} clientes · '</span>
+</span><span class="l">      <span class="s">f'{(retraso &gt; 24 * 3600).mean():.1%} llegan con más de un día de retraso'</span>)
+</span><span class="l">pedidos_df.<span class="f">head</span>()
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">22,362 pedidos de 1,691 clientes · 3.9% llegan con más de un día de retraso</pre><div class="out-html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>pedido_id</th>
+      <th>cliente_id</th>
+      <th>fecha</th>
+      <th>total</th>
+      <th>llegada</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>1</td>
+      <td>495</td>
+      <td>2025-01-01 00:10:03</td>
+      <td>12.53</td>
+      <td>2025-01-01 00:19:06</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>2</td>
+      <td>1933</td>
+      <td>2025-01-01 00:22:44</td>
+      <td>51.54</td>
+      <td>2025-01-01 00:26:06</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>3</td>
+      <td>631</td>
+      <td>2025-01-01 00:49:44</td>
+      <td>54.37</td>
+      <td>2025-01-01 00:51:31</td>
+    </tr>
+    <tr>
+      <th>3</th>
+      <td>4</td>
+      <td>804</td>
+      <td>2025-01-01 00:54:14</td>
+      <td>21.33</td>
+      <td>2025-01-01 00:59:25</td>
+    </tr>
+    <tr>
+      <th>4</th>
+      <td>5</td>
+      <td>908</td>
+      <td>2025-01-01 01:01:33</td>
+      <td>22.69</td>
+      <td>2025-01-01 01:03:53</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div><div class="cell md"><p>Cada pedido tiene <strong>dos fechas</strong>, y esa diferencia es la base de todo el notebook:</p>
+<ul>
+<li><code>fecha</code>: cuándo <strong>ocurrió</strong> la venta (tiempo del evento).</li>
+<li><code>llegada</code>: cuándo <strong>llegó</strong> el registro a nuestro sistema (tiempo de procesamiento).</li>
+</ul></div><div class="cell md"><h2 id="1-cada-consumidor-pide-una-arquitectura-distinta">1 · Cada consumidor pide una arquitectura distinta</h2>
+<p><strong>La idea.</strong> Antes de diseñar el flujo hay que preguntar quién usa el dato y qué necesita. Tres medidas lo resumen:</p>
+<ul>
+<li><strong>Latencia</strong>: cuánto puede tardar el dato desde que ocurre hasta que está disponible.</li>
+<li><strong>Completitud</strong>: si puede usarse un dato provisional o tiene que estar cerrado.</li>
+<li><strong>Correctitud a la fecha</strong>: si importa saber qué se sabía en un momento del pasado.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Consumidor</th>
+<th>Pregunta típica</th>
+<th>Latencia aceptable</th>
+<th>¿Necesita el dato completo?</th>
+<th>Arquitectura habitual</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tablero de gerencia</td>
+<td>¿Cuánto vendimos ayer?</td>
+<td>Horas</td>
+<td>Sí</td>
+<td>Lote diario</td>
+</tr>
+<tr>
+<td>Analista</td>
+<td>¿Qué categoría creció este trimestre?</td>
+<td>Un día</td>
+<td>Sí</td>
+<td>Lote, sobre el modelo estrella</td>
+</tr>
+<tr>
+<td>Operaciones</td>
+<td>¿Cuántos pedidos van hoy?</td>
+<td>Minutos</td>
+<td>No: provisional sirve</td>
+<td>Micro-lotes o flujo continuo</td>
+</tr>
+<tr>
+<td>Científico de datos</td>
+<td>¿Qué clientes dejarán de comprar?</td>
+<td>Días</td>
+<td>Sí, y <strong>tal como era</strong> en cada fecha</td>
+<td>Tabla correcta a la fecha, versionada</td>
+</tr>
+<tr>
+<td>Aplicación de recomendaciones</td>
+<td>¿Qué le muestro a este cliente ahora?</td>
+<td>Segundos</td>
+<td>No</td>
+<td>Flujo continuo y almacén de baja latencia</td>
+</tr>
+</tbody>
+</table>
+<p>Analogía: un <strong>hospital</strong>. El laboratorio entrega resultados completos al día siguiente; el monitor de la sala de cuidados intensivos muestra un dato cada segundo aunque sea provisional. Nadie diseña los dos igual.</p>
+<p>El resto del notebook recorre las técnicas que hay detrás de cada fila.</p></div><div class="cell md"><h2 id="2-lote-completo-o-incremental">2 · Lote completo o incremental</h2>
+<p><strong>La necesidad.</strong> El tablero muestra las ventas por día. Cada noche hay que actualizarlo. La forma más simple es <strong>recalcular todo</strong> desde el 1 de enero. La alternativa es procesar <strong>solo lo nuevo</strong> y añadirlo: un pipeline <strong>incremental</strong>, que recuerda hasta dónde llegó con una <strong>marca de agua</strong> (<em>watermark</em>), como la tabla de control del NB02.</p>
+<p>Simulamos las 31 corridas nocturnas de diciembre.</p>
+<p>🔮 <strong>Antes de ejecutar.</strong> Al final de diciembre, ¿cuántas veces más filas habrá leído el recálculo completo que el incremental: el doble, diez veces, más?</p></div><div class="cell code" id="celda-2" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 2</span><span class="cell-ec">[2]</span><span class="cell-meta">42 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Lote completo frente a incremental: se simulan las 31 corridas nocturnas de diciembre con las</span>
+</span><span class="l"><span class="c"># dos estrategias y se cuenta cuántas filas lee cada una.</span>
+</span><span class="l">dias = pd.<span class="f">date_range</span>(<span class="s">'2025-12-01'</span>, <span class="s">'2025-12-31'</span>, freq=<span class="s">'D'</span>)   <span class="c"># las 31 noches de diciembre</span>
+</span><span class="l">leidas_completo, leidas_incremental = [], []                 <span class="c"># filas leídas en cada corrida</span>
+</span><span class="l">
+</span><span class="l"><span class="c"># Recálculo completo: cada noche se lee todo, desde el 1 de enero hasta ese día</span>
+</span><span class="l"><span class="k">for</span> d <span class="k">in</span> dias:
+</span><span class="l">    corte = d + pd.<span class="f">Timedelta</span>(days=<span class="n">1</span>)     <span class="c"># fecha &lt; corte significa «hasta el final del día d»</span>
+</span><span class="l">    leidas_completo.<span class="f">append</span>(con.<span class="f">execute</span>(<span class="s">f"</span><span class="sq"><span class="k">SELECT</span> <span class="f">count</span>(*) <span class="k">FROM</span> pedidos <span class="k">WHERE</span> fecha &lt; <span class="s">'{corte}'</span></span><span class="s">"</span>).<span class="f">fetchall</span>()[<span class="n">0</span>][<span class="n">0</span>])
+</span><span class="l">    <span class="c"># Ventas por día de todo el año. fecha::DATE quita la hora; GROUP BY 1 agrupa por la 1.ª columna</span>
+</span><span class="l">    tabla_completa = <span class="f">q</span>(<span class="s">f"</span><span class="sq"><span class="k">SELECT</span> fecha::DATE <span class="k">AS</span> dia, <span class="f">round</span>(<span class="f">sum</span>(total), <span class="n">2</span>) <span class="k">AS</span> ventas <span class="k">FROM</span> pedidos <span class="k">WHERE</span> fecha &lt; <span class="s">'{corte}'</span> <span class="k">GROUP BY</span> <span class="n">1</span></span><span class="s">"</span>)
+</span><span class="l">
+</span><span class="l"><span class="c"># Incremental: se parte de la tabla hasta noviembre y cada noche se añade un solo día,</span>
+</span><span class="l"><span class="c"># moviendo la marca de agua (watermark)</span>
+</span><span class="l">con.<span class="f">execute</span>(<span class="s">"</span><span class="sq"><span class="k">CREATE OR REPLACE</span> <span class="k">TABLE</span> ventas_dia <span class="k">AS</span> <span class="k">SELECT</span> fecha::DATE <span class="k">AS</span> dia, <span class="f">round</span>(<span class="f">sum</span>(total), <span class="n">2</span>) <span class="k">AS</span> ventas <span class="k">FROM</span> pedidos <span class="k">WHERE</span> fecha &lt; <span class="s">'2025-12-01'</span> <span class="k">GROUP BY</span> <span class="n">1</span></span><span class="s">"</span>)
+</span><span class="l"><span class="c"># Marca de agua: hasta dónde ya se procesó (lo anterior a esta fecha ya está en la tabla).</span>
+</span><span class="l"><span class="c"># Ojo: lo «nuevo» se decide por la fecha del evento; la sección 3 muestra el problema que causa</span>
+</span><span class="l">marca_de_agua = pd.<span class="f">Timestamp</span>(<span class="s">'2025-12-01'</span>)
+</span><span class="l"><span class="k">for</span> d <span class="k">in</span> dias:
+</span><span class="l">    siguiente = d + pd.<span class="f">Timedelta</span>(days=<span class="n">1</span>)
+</span><span class="l">    <span class="c"># Lee solo la ventana [marca_de_agua, siguiente): exactamente el día nuevo</span>
+</span><span class="l">    leidas_incremental.<span class="f">append</span>(con.<span class="f">execute</span>(<span class="s">f"</span><span class="sq"><span class="k">SELECT</span> <span class="f">count</span>(*) <span class="k">FROM</span> pedidos <span class="k">WHERE</span> fecha &gt;= <span class="s">'{marca_de_agua}'</span> <span class="k">AND</span> fecha &lt; <span class="s">'{siguiente}'</span></span><span class="s">"</span>).<span class="f">fetchall</span>()[<span class="n">0</span>][<span class="n">0</span>])
+</span><span class="l">    <span class="c"># Añade (INSERT) las ventas de ese día a la tabla existente, sin recalcular lo anterior</span>
+</span><span class="l">    con.<span class="f">execute</span>(<span class="s">f"</span><span class="sq"><span class="k">INSERT INTO</span> ventas_dia <span class="k">SELECT</span> fecha::DATE, <span class="f">round</span>(<span class="f">sum</span>(total), <span class="n">2</span>) <span class="k">FROM</span> pedidos <span class="k">WHERE</span> fecha &gt;= <span class="s">'{marca_de_agua}'</span> <span class="k">AND</span> fecha &lt; <span class="s">'{siguiente}'</span> <span class="k">GROUP BY</span> <span class="n">1</span></span><span class="s">"</span>)
+</span><span class="l">    marca_de_agua = siguiente            <span class="c"># la próxima noche empieza donde terminó esta</span>
+</span><span class="l">
+</span><span class="l"><span class="c"># Comprobación: las dos estrategias deben dar exactamente la misma tabla final.</span>
+</span><span class="l"><span class="c"># tabla_completa es el resultado de la última corrida del recálculo completo (31 de diciembre)</span>
+</span><span class="l">final_incremental = <span class="f">q</span>(<span class="s">'</span><span class="sq"><span class="k">SELECT</span> * <span class="k">FROM</span> ventas_dia</span><span class="s">'</span>).<span class="f">sort_values</span>(<span class="s">'dia'</span>).<span class="f">reset_index</span>(drop=<span class="k">True</span>)
+</span><span class="l">final_completo = tabla_completa.<span class="f">sort_values</span>(<span class="s">'dia'</span>).<span class="f">reset_index</span>(drop=<span class="k">True</span>)
+</span><span class="l"><span class="c"># Si no coinciden, assert detiene la ejecución con ese mensaje de error</span>
+</span><span class="l"><span class="k">assert</span> final_incremental.<span class="f">equals</span>(final_completo), <span class="s">'The two strategies do not give the same table!'</span>
+</span><span class="l">
+</span><span class="l"><span class="c"># Total de filas leídas en diciembre por cada estrategia, y cuántas veces más leyó el completo</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">f'Filas leídas en diciembre · recálculo completo: {sum(leidas_completo):,} · incremental: {sum(leidas_incremental):,} '</span>
+</span><span class="l">      <span class="s">f'({sum(leidas_completo) / sum(leidas_incremental):.0f} veces menos)'</span>)
+</span><span class="l"><span class="c"># Filas leídas acumuladas noche a noche: el completo crece cada día, el incremental casi no</span>
+</span><span class="l">fig, ax = plt.<span class="f">subplots</span>(figsize=(<span class="n">10</span>, <span class="n">3</span>))
+</span><span class="l">ax.<span class="f">plot</span>(dias, np.<span class="f">cumsum</span>(leidas_completo), color=<span class="s">'#d1495b'</span>, lw=<span class="n">2.5</span>, label=<span class="s">'recálculo completo'</span>)
+</span><span class="l">ax.<span class="f">plot</span>(dias, np.<span class="f">cumsum</span>(leidas_incremental), color=<span class="s">'#0d8f8a'</span>, lw=<span class="n">2.5</span>, label=<span class="s">'incremental'</span>)
+</span><span class="l">ax.<span class="f">set_ylabel</span>(<span class="s">'filas leídas (acumulado)'</span>); ax.<span class="f">legend</span>(frameon=<span class="k">False</span>); ax.spines[[<span class="s">'top'</span>, <span class="s">'right'</span>]].<span class="f">set_visible</span>(<span class="k">False</span>)
+</span><span class="l">ax.<span class="f">set_title</span>(<span class="s">'El mismo resultado, muy distinto trabajo'</span>); plt.<span class="f">tight_layout</span>(); plt.<span class="f">show</span>()
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">Filas leídas en diciembre · recálculo completo: 671,790 · incremental: 1,414 (475 veces menos)
+</pre><div class="out-img"><img alt="Gráfico generado por la celda" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA9wAAAEiCAYAAAALV9pdAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAPYQAAD2EBqD+naQAAcTBJREFUeJzt3Qd4FNXaB/B305MNgQChBwIhnYSiIqgoqAjoVREFxY4Ne8GLigXEhmLBdhUrot4PEEUUewXkioKCENJIQui9hfS2+z3/k8yyCZvd2c1uskn+v+fJk2R35kzd2XnnnPMeg9lsNgsRERERERERuZWPe4sjIiIiIiIiIgbcRERERERERB7CGm4iIiIiIiIiD2DATUREREREROQBDLiJiIiIiIiIPIABNxEREREREZEHMOAmIiIiIiIi8gAG3EREREREREQewICbiIiIiIiIyAMYcBMRebGHHnpI/Pz8WtyyWroePXrI9ddf32jLGzJkiAwfPrzRltdc2dpPnjhWjX38vUVoaKjceeedbi2zte5LImo5GHATETWyZ599VgwGQ70/H3/8MY9JC9SxY0e56aabmno1qBkcT0+VzXOQiKjxsSqDiKiJrF27Vk4++WSvehCAH6LWZOfOnc2izNaK+5KImjvWcBMRERERERF5AANuIqIW4NZbb5V27drJ0aNH5corr5S2bdtK165d5aWXXlLvHz58WK666io1TYcOHeSBBx4Qk8nksA/3li1bVHndu3eXkJAQ6devnzz11FNSXFzs1mXDL7/8IiNGjJA2bdqoZZ166qmyZMkSp7YdfT3bt28vCQkJlvc/+ugjGTx4sCoTfUxHjhwpa9asqVXG559/LkOHDlXlYH708/32228t76NsNPe31QIArRTOPffcetevsLBQzXvo0CF57733LF0HzjjjjFplaK/jGHTr1k2uvfZa2bVrV62yysrK5P7775cuXbqI0WiUUaNGqWNkS2VlpTzzzDMSFxcngYGBEhERIVdccUW90+vtn/vbb7/JKaecovYn1hstNWDFihVqPwcHB0t8fLx8//33teZ3Zh+i/OTkZJvrcfrpp6ttsseZ/WSrj7C980HP8bRVprb/cO6hbOyn3r17y9y5cy3T6CnbleOqp1xt/f73v//JaaedptYPn3Vnzk8NzgXMExQUJH379pXXX3/9hGn0lmlrX7r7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OiwD42737dtXBev33ntvrWAb43NjqC3Iy8uT0047TQW1gwcPVsNvJSYmyldffaVq2r1xGkcYcBO10AA7vK0luFY12N27sIk4ERERUSvm8rBgyLqNftwYCgxjag8aNEgmTJigu+k0Au4nnnjC5nuXXnqpnHLKKZb/Dx06JIsWLVLDhiUnJ6vxrusGt942jT0MuIm8LcDepcbAVpnEN2VI1TEnA+yaWuzA7l0ZYBMRERFRwwNuch0DbqKmwwCbiIiIiLwuadoff/yhu9AhQ4a4uj5ERG7FAJuIiIiIvD7gHjp0qO5CWWlORE2FATYRERERNbuAu6CgwLNrQkTkAgbYRERERNTsA+7Q0FDPrgkRkdNZxDOZ5IyIiIiImn/ATUTUbIfp6pcgxv7MIk5EREREjYsBNxG1vACbw3QRERERkRdgwE1ETR9gb91RHWBvymSATUREREQthlsCbpPJJBs3bpTu3btLRESEO4okotYQYKMGe1MWa7CJiIiIqEVyKeBetWqVfPjhh/L222+r/y+55BL58ssvJSgoSL766is555xz3L2eRNScA+y8HdXB9UYE2JlSVViku4l4aEqipZl4QPcuYjAYPL7ORERERERNFnA/+OCD8tJLL6m/161bpwLwzMxM+e677+Sxxx5jwE3UijUowG7fztL/mgE2ERERETV3BrPZbHZ2JqPRKIcOHVI12rNnz5bs7Gx55513pLi4WDp37swxux04duyYtG3bVvLz8yUsLMzlg0fkDcxVaCK+XQoRXKdqAXaxrnlZg01ERERELZlLNdzh4eGSlZUl/fv3ly+++ELuvPNO9frBgwfVe0TUsgPskrxtltprpwJs1GCjiXhyPGuwiYiIiKjFcyngvuqqq2T06NESExMjOTk5csEFF6jXv/76a7nooovcvY5E5CUBtpbkzFSkM8DuEF67iXi3zuyDTURERESthksB96xZsyQxMVG2bdummpJrzaL3798vjz76qLvXkYgaO8Desk01D1fNxNP0B9j+HcJVcG1MTpDQlAQJ6MoAm4iIiIhaL5f6cFPDsA83eRNzVZWU5NYJsItLnAiwa5qIM8AmIiIiInL/ONxE1NwC7K3Hk5ylbdYfYHdsb6m9Rk12QJdObCJOREREROTOgLusrExlJ1+8eLFs375dKisra71fWFjoSrFE5KkAO8c6wM4SU0mp/gA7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"></div></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> Las dos estrategias producen <strong>exactamente la misma tabla</strong> (lo comprueba el <code>assert</code>), pero el recálculo completo leyó cientos de veces más filas. Y la diferencia crece cada día: en diciembre de 2026 el recálculo leería dos años.</p>
+<p>Hay un problema escondido: el incremental usó la columna <code>fecha</code> para decidir qué es «nuevo». ¿Qué pasa con un pedido del 3 de diciembre que llega el 6?</p></div><div class="cell md"><h2 id="3-los-datos-que-llegan-tarde">3 · Los datos que llegan tarde</h2>
+<p><strong>La idea.</strong> El 4 % de los pedidos llega con días de retraso. Si cada noche publicamos las ventas del día con lo que <strong>ha llegado</strong> hasta ese momento, el número publicado será provisional.</p>
+<p>🔮 <strong>Antes de ejecutar.</strong> Si el 4 % de los pedidos llega tarde, ¿en cuánto subestima el número publicado cada noche a las ventas reales del día, en promedio?</p></div><div class="cell code" id="celda-3" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 3</span><span class="cell-ec">[3]</span><span class="cell-meta">22 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Datos que llegan tarde: para cada día de diciembre se compara lo publicado esa noche (solo lo</span>
+</span><span class="l"><span class="c"># que había llegado) con el total real, que se conoce cuando ya llegó todo.</span>
+</span><span class="l">publicado = <span class="f">q</span>(<span class="s">"""</span>
+</span><span class="l"><span class="sq"><span class="k">SELECT</span> fecha::DATE <span class="k">AS</span> dia,</span>
+</span><span class="l"><span class="sq">       <span class="c">-- publicado esa noche: solo los pedidos que llegaron antes de que terminara su día</span></span>
+</span><span class="l"><span class="sq">       <span class="f">round</span>(<span class="f">sum</span>(total) <span class="k">FILTER</span> (<span class="k">WHERE</span> llegada &lt; fecha::DATE + <span class="k">INTERVAL</span> <span class="n">1</span> DAY), <span class="n">2</span>) <span class="k">AS</span> publicado_esa_noche,</span>
+</span><span class="l"><span class="sq">       <span class="c">-- real: todos los pedidos de ese día, sin importar cuándo llegaron</span></span>
+</span><span class="l"><span class="sq">       <span class="f">round</span>(<span class="f">sum</span>(total), <span class="n">2</span>)                                                   <span class="k">AS</span> real_final</span>
+</span><span class="l"><span class="sq"><span class="k">FROM</span> pedidos <span class="k">WHERE</span> fecha &gt;= <span class="s">'2025-12-01'</span> <span class="k">GROUP BY</span> <span class="n">1</span> <span class="k">ORDER BY</span> <span class="n">1</span></span>
+</span><span class="l"><span class="s">"""</span>)
+</span><span class="l"><span class="c"># Porcentaje de las ventas reales que faltaba en el número publicado</span>
+</span><span class="l">publicado[<span class="s">'faltante_pct'</span>] = <span class="n">100</span> * (<span class="n">1</span> - publicado[<span class="s">'publicado_esa_noche'</span>] / publicado[<span class="s">'real_final'</span>])
+</span><span class="l"><span class="f">print</span>(<span class="s">f"Diferencia promedio entre lo publicado y lo real: {publicado['faltante_pct'].mean():.1f} % "</span>
+</span><span class="l">      <span class="s">f"(máxima {publicado['faltante_pct'].max():.1f} %)"</span>)
+</span><span class="l">
+</span><span class="l"><span class="c"># Lo que el pipeline incremental de la sección 2 habría perdido de verdad: pedidos cuya fecha ya</span>
+</span><span class="l"><span class="c"># estaba detrás de la marca de agua cuando llegaron</span>
+</span><span class="l">perdidos = con.<span class="f">execute</span>(<span class="s">"""</span><span class="sq"><span class="k">SELECT</span> <span class="f">count</span>(*), <span class="f">round</span>(<span class="f">sum</span>(total), <span class="n">2</span>) <span class="k">FROM</span> pedidos</span>
+</span><span class="l"><span class="sq">                          <span class="c">-- llegaron después del fin de su día: la corrida de esa noche no los vio</span></span>
+</span><span class="l"><span class="sq">                          <span class="k">WHERE</span> fecha &gt;= <span class="s">'2025-12-01'</span> <span class="k">AND</span> llegada &gt;= fecha::DATE + <span class="k">INTERVAL</span> <span class="n">1</span> DAY</span><span class="s">"""</span>).<span class="f">fetchall</span>()[<span class="n">0</span>]
+</span><span class="l"><span class="f">print</span>(<span class="s">f'Pedidos de diciembre que llegaron después de cerrar su día: {perdidos[0]:,} ({perdidos[1]:,.2f} en ventas)'</span>)
+</span><span class="l">publicado.<span class="f">head</span>(<span class="n">5</span>)
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">Diferencia promedio entre lo publicado y lo real: 3.0 % (máxima 8.8 %)
+Pedidos de diciembre que llegaron después de cerrar su día: 46 (1,514.24 en ventas)</pre><div class="out-html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>dia</th>
+      <th>publicado_esa_noche</th>
+      <th>real_final</th>
+      <th>faltante_pct</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>2025-12-01</td>
+      <td>1,652.04</td>
+      <td>1,652.04</td>
+      <td>0.00</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>2025-12-02</td>
+      <td>1,467.39</td>
+      <td>1,467.39</td>
+      <td>0.00</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>2025-12-03</td>
+      <td>1,362.64</td>
+      <td>1,381.76</td>
+      <td>1.38</td>
+    </tr>
+    <tr>
+      <th>3</th>
+      <td>2025-12-04</td>
+      <td>2,029.85</td>
+      <td>2,063.65</td>
+      <td>1.64</td>
+    </tr>
+    <tr>
+      <th>4</th>
+      <td>2025-12-05</td>
+      <td>1,379.19</td>
+      <td>1,394.62</td>
+      <td>1.11</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> Cada noche se publica un número algo menor que el real, y el pipeline incremental de la sección 2 <strong>nunca recibió</strong> los pedidos que llegaron después de cerrar su día. En la sección 2 la tabla cuadró porque la simulación leyó por <code>fecha</code>, sabiendo de antemano todo lo que iba a llegar; en la vida real, esos pedidos se habrían perdido.</p>
+<h3 id="la-solución-procesar-por-llegada-y-tolerar-un-retraso">La solución: procesar por llegada y tolerar un retraso</h3>
+<p>Los sistemas de flujo resuelven esto con dos decisiones:</p>
+<ol>
+<li>Lo nuevo se decide por la <strong>llegada</strong>, no por la fecha del evento. Así ningún registro se salta.</li>
+<li>Un día se considera abierto durante un <strong>plazo de tolerancia</strong> (por ejemplo, 3 días). Lo que llega dentro del plazo <strong>actualiza</strong> el día (por eso la carga debe ser idempotente, como en el NB02). Lo que llega después, se aparta.</li>
+</ol>
+<p>🔮 <strong>Antes de ejecutar.</strong> ¿Cuántos pedidos de diciembre quedarían fuera con un plazo de 1 día? ¿Y con 3?</p></div><div class="cell code" id="celda-4" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 4</span><span class="cell-ec">[4]</span><span class="cell-meta">13 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Plazo de tolerancia: un día sigue abierto N días más después de terminar. Para cada plazo,</span>
+</span><span class="l"><span class="c"># ¿cuántos pedidos de diciembre llegan todavía más tarde y quedarían fuera del cierre?</span>
+</span><span class="l">plazos = []
+</span><span class="l"><span class="k">for</span> dias_tolerancia <span class="k">in</span> [<span class="n">0</span>, <span class="n">1</span>, <span class="n">2</span>, <span class="n">3</span>, <span class="n">4</span>, <span class="n">5</span>]:
+</span><span class="l">    <span class="c"># Fuera = llegó después del fin de su día más los días de tolerancia.</span>
+</span><span class="l">    <span class="c"># coalesce(..., 0) devuelve 0 en lugar de NULL cuando no queda ningún pedido fuera</span>
+</span><span class="l">    fuera = con.<span class="f">execute</span>(<span class="s">f"""</span><span class="sq"><span class="k">SELECT</span> <span class="f">count</span>(*), <span class="f">coalesce</span>(<span class="f">sum</span>(total), <span class="n">0</span>) <span class="k">FROM</span> pedidos <span class="k">WHERE</span> fecha &gt;= <span class="s">'2025-12-01'</span></span>
+</span><span class="l"><span class="sq">        <span class="k">AND</span> llegada &gt;= fecha::DATE + <span class="k">INTERVAL</span> {<span class="n">1</span> + dias_tolerancia} DAY</span><span class="s">"""</span>).<span class="f">fetchall</span>()[<span class="n">0</span>]
+</span><span class="l">    plazos.<span class="f">append</span>({<span class="s">'dias_de_tolerancia'</span>: dias_tolerancia, <span class="s">'pedidos_fuera'</span>: fuera[<span class="n">0</span>], <span class="s">'ventas_fuera'</span>: fuera[<span class="n">1</span>]})
+</span><span class="l">plazos = pd.<span class="f">DataFrame</span>(plazos)
+</span><span class="l"><span class="c"># Lo que queda fuera, como porcentaje de las ventas reales de diciembre</span>
+</span><span class="l">plazos[<span class="s">'ventas_fuera_pct'</span>] = <span class="n">100</span> * plazos[<span class="s">'ventas_fuera'</span>] / publicado[<span class="s">'real_final'</span>].<span class="f">sum</span>()
+</span><span class="l">plazos
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><div class="out-html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>dias_de_tolerancia</th>
+      <th>pedidos_fuera</th>
+      <th>ventas_fuera</th>
+      <th>ventas_fuera_pct</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>0</td>
+      <td>46</td>
+      <td>1,514.24</td>
+      <td>3.05</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>1</td>
+      <td>35</td>
+      <td>978.97</td>
+      <td>1.97</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>2</td>
+      <td>29</td>
+      <td>847.12</td>
+      <td>1.70</td>
+    </tr>
+    <tr>
+      <th>3</th>
+      <td>3</td>
+      <td>21</td>
+      <td>567.68</td>
+      <td>1.14</td>
+    </tr>
+    <tr>
+      <th>4</th>
+      <td>4</td>
+      <td>8</td>
+      <td>252.19</td>
+      <td>0.51</td>
+    </tr>
+    <tr>
+      <th>5</th>
+      <td>5</td>
+      <td>0</td>
+      <td>0.00</td>
+      <td>0.00</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> Con más días de tolerancia quedan menos pedidos fuera, y con 5 días, ninguno (en estos datos el retraso máximo es de 5 días). El costo es que cada día tarda más en <strong>cerrarse</strong>: el número definitivo del 1 de diciembre recién existe el 6.</p>
+<p>Esta es la decisión central de cualquier sistema de flujo: <strong>cuánto esperar antes de dar un número por cerrado</strong>. No tiene una respuesta técnica; la decide el consumidor. Operaciones prefiere el número provisional ya; contabilidad prefiere esperar.</p>
+<details>
+<summary><b>Pregunta para pensar:</b> ¿qué es entonces «tiempo real»?</summary>
+<p>Casi nunca significa «el dato definitivo al instante», porque eso es imposible si hay datos que llegan tarde. Significa que se publica un número <strong>provisional</strong> con muy poca latencia y que ese número se <strong>corrige</strong> cuando llega lo que faltaba. Por eso las arquitecturas de flujo continuo (las llamadas <em>lambda</em> y <em>kappa</em>, o herramientas como Spark Structured Streaming y Apache Flink) siempre definen un plazo de tolerancia, que en esas herramientas se llama <em>watermark</em>.</p>
+</details></div><div class="cell md"><h2 id="4-copiar-solo-los-cambios-cdc">4 · Copiar solo los cambios: CDC</h2>
+<p><strong>La necesidad.</strong> La tabla de clientes vive en el sistema de CRM. Cada noche hay que copiarla al lago. Copiarla entera funciona con 2 000 clientes; con 20 millones, no. Además, una copia completa no dice <strong>qué cambió</strong>, y esa historia es la que necesitan las dimensiones tipo 2 de la Semana 2.</p>
+<p><strong>La idea.</strong> <strong>CDC</strong> (<em>Change Data Capture</em>, captura de cambios) es copiar solo las altas, modificaciones y bajas. Las herramientas profesionales (Debezium, los conectores de Fivetran o de Azure Data Factory) leen el registro interno de la base de datos de origen. Aquí lo hacemos de la forma más sencilla: comparando dos fotos de la tabla.</p></div><div class="cell code" id="celda-5" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 5</span><span class="cell-ec">[5]</span><span class="cell-meta">35 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># CDC comparando dos fotos de la tabla de clientes: la de ayer y la de hoy.</span>
+</span><span class="l"><span class="c"># Primero se fabrica la foto de hoy con cambios conocidos, para poder comprobar el resultado.</span>
+</span><span class="l">clientes_ayer = pd.<span class="f">DataFrame</span>({<span class="s">'cliente_id'</span>: np.<span class="f">arange</span>(<span class="n">1</span>, N_CLI + <span class="n">1</span>),
+</span><span class="l">                              <span class="s">'ciudad'</span>: rng.<span class="f">choice</span>([<span class="s">'Quito'</span>, <span class="s">'Guayaquil'</span>, <span class="s">'Cuenca'</span>, <span class="s">'Manta'</span>, <span class="s">'Loja'</span>, <span class="s">'Ambato'</span>], N_CLI),
+</span><span class="l">                              <span class="s">'segmento'</span>: rng.<span class="f">choice</span>([<span class="s">'hogar'</span>, <span class="s">'negocio'</span>], N_CLI, p=[<span class="n">0.8</span>, <span class="n">0.2</span>])})
+</span><span class="l">clientes_hoy = clientes_ayer.<span class="f">copy</span>()
+</span><span class="l">mudan = rng.<span class="f">choice</span>(N_CLI, <span class="n">40</span>, replace=<span class="k">False</span>)    <span class="c"># 40 posiciones distintas al azar (sin repetir)</span>
+</span><span class="l"><span class="c"># Quien vivía en Quito se muda a Cuenca y el resto se muda a Quito: la ciudad siempre cambia</span>
+</span><span class="l">clientes_hoy.loc[mudan, <span class="s">'ciudad'</span>] = np.<span class="f">where</span>(clientes_hoy.loc[mudan, <span class="s">'ciudad'</span>] == <span class="s">'Quito'</span>, <span class="s">'Cuenca'</span>, <span class="s">'Quito'</span>)   <span class="c"># 40 se mudan</span>
+</span><span class="l"><span class="c"># Se van 12 clientes elegidos entre los que NO se mudaron (setdiff1d), para no contar dos veces</span>
+</span><span class="l">clientes_hoy = clientes_hoy.<span class="f">drop</span>(index=rng.<span class="f">choice</span>(np.<span class="f">setdiff1d</span>(np.<span class="f">arange</span>(N_CLI), mudan), <span class="n">12</span>, replace=<span class="k">False</span>))  <span class="c"># 12 bajas</span>
+</span><span class="l"><span class="c"># Llegan 25 clientes nuevos, con id a partir de 2001</span>
+</span><span class="l">nuevos = pd.<span class="f">DataFrame</span>({<span class="s">'cliente_id'</span>: np.<span class="f">arange</span>(N_CLI + <span class="n">1</span>, N_CLI + <span class="n">26</span>), <span class="s">'ciudad'</span>: <span class="s">'Loja'</span>, <span class="s">'segmento'</span>: <span class="s">'hogar'</span>})
+</span><span class="l">clientes_hoy = pd.<span class="f">concat</span>([clientes_hoy, nuevos], ignore_index=<span class="k">True</span>)                                            <span class="c"># 25 altas</span>
+</span><span class="l"><span class="c"># Las dos fotos se registran en DuckDB para compararlas con SQL</span>
+</span><span class="l">con.<span class="f">register</span>(<span class="s">'ayer'</span>, clientes_ayer); con.<span class="f">register</span>(<span class="s">'hoy'</span>, clientes_hoy)
+</span><span class="l">
+</span><span class="l">cambios = <span class="f">q</span>(<span class="s">"""</span>
+</span><span class="l"><span class="s">-- Una fila por cliente que cambió, con el tipo de operación</span>
+</span><span class="l"><span class="s">-- coalesce toma el id de la foto que lo tenga: en un alta solo existe hoy; en una baja, solo ayer</span>
+</span><span class="l"><span class="s">SELECT coalesce(h.cliente_id, a.cliente_id) AS cliente_id,</span>
+</span><span class="l"><span class="s">       -- sin fila ayer → alta; sin fila hoy → baja; en las dos pero distinta → modificación</span>
+</span><span class="l"><span class="s">       CASE WHEN a.cliente_id IS NULL THEN 'alta'</span>
+</span><span class="l"><span class="s">            WHEN h.cliente_id IS NULL THEN 'baja'</span>
+</span><span class="l"><span class="s">            ELSE 'modificación' END AS operacion,</span>
+</span><span class="l"><span class="s">       a.ciudad AS ciudad_antes, h.ciudad AS ciudad_ahora</span>
+</span><span class="l"><span class="s">-- FULL OUTER JOIN conserva también los clientes que están en una sola de las dos fotos</span>
+</span><span class="l"><span class="s">FROM hoy h FULL OUTER JOIN ayer a USING (cliente_id)</span>
+</span><span class="l"><span class="s">-- solo las filas con algún cambio. IS DISTINCT FROM compara bien aunque haya NULL</span>
+</span><span class="l"><span class="s">-- (un = con NULL devolvería NULL, no verdadero ni falso)</span>
+</span><span class="l"><span class="s">WHERE a.cliente_id IS NULL OR h.cliente_id IS NULL</span>
+</span><span class="l"><span class="s">   OR h.ciudad IS DISTINCT FROM a.ciudad OR h.segmento IS DISTINCT FROM a.segmento</span>
+</span><span class="l"><span class="s">"""</span>)
+</span><span class="l"><span class="f">print</span>(cambios[<span class="s">'operacion'</span>].<span class="f">value_counts</span>().<span class="f">to_string</span>())   <span class="c"># cuántas altas, bajas y modificaciones</span>
+</span><span class="l">cambios.<span class="f">sample</span>(<span class="n">5</span>, random_state=<span class="n">1</span>)                         <span class="c"># 5 al azar; random_state los fija</span>
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">operacion
+modificación    40
+alta            25
+baja            12</pre><div class="out-html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>cliente_id</th>
+      <th>operacion</th>
+      <th>ciudad_antes</th>
+      <th>ciudad_ahora</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>31</th>
+      <td>1756</td>
+      <td>modificación</td>
+      <td>Ambato</td>
+      <td>Quito</td>
+    </tr>
+    <tr>
+      <th>43</th>
+      <td>2004</td>
+      <td>alta</td>
+      <td>NaN</td>
+      <td>Loja</td>
+    </tr>
+    <tr>
+      <th>26</th>
+      <td>1358</td>
+      <td>modificación</td>
+      <td>Quito</td>
+      <td>Cuenca</td>
+    </tr>
+    <tr>
+      <th>74</th>
+      <td>830</td>
+      <td>baja</td>
+      <td>Cuenca</td>
+      <td>NaN</td>
+    </tr>
+    <tr>
+      <th>58</th>
+      <td>2019</td>
+      <td>alta</td>
+      <td>NaN</td>
+      <td>Loja</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div><div class="cell md"><p>🔮 <strong>Antes de ejecutar.</strong> Aplicamos solo esos cambios sobre la copia de ayer que tenemos en el lago. ¿Quedará idéntica a la tabla de hoy en el CRM?</p></div><div class="cell code" id="celda-6" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 6</span><span class="cell-ec">[6]</span><span class="cell-meta">16 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Aplica solo los cambios sobre la copia de ayer que está en el lago</span>
+</span><span class="l"><span class="c"># La copia del lago empieza igual a la foto de ayer</span>
+</span><span class="l">con.<span class="f">execute</span>(<span class="s">'</span><span class="sq"><span class="k">CREATE OR REPLACE</span> <span class="k">TABLE</span> copia_lago <span class="k">AS</span> <span class="k">SELECT</span> * <span class="k">FROM</span> ayer</span><span class="s">'</span>)
+</span><span class="l">con.<span class="f">register</span>(<span class="s">'cambios_df'</span>, cambios)
+</span><span class="l"><span class="c"># Bajas y modificaciones: se borra la versión vieja de esas filas</span>
+</span><span class="l">con.<span class="f">execute</span>(<span class="s">'</span><span class="sq"><span class="k">DELETE</span> <span class="k">FROM</span> copia_lago <span class="k">WHERE</span> cliente_id <span class="k">IN</span> (<span class="k">SELECT</span> cliente_id <span class="k">FROM</span> cambios_df <span class="k">WHERE</span> operacion <span class="k">IN</span> (\</span><span class="s">'</span>baja\<span class="s">', \'</span>modificación\<span class="s">'))'</span>)
+</span><span class="l"><span class="c"># Altas y modificaciones: se inserta la versión de hoy (modificar = borrar + insertar)</span>
+</span><span class="l">con.<span class="f">execute</span>(<span class="s">'</span><span class="sq"><span class="k">INSERT INTO</span> copia_lago <span class="k">SELECT</span> * <span class="k">FROM</span> hoy <span class="k">WHERE</span> cliente_id <span class="k">IN</span> (<span class="k">SELECT</span> cliente_id <span class="k">FROM</span> cambios_df <span class="k">WHERE</span> operacion <span class="k">IN</span> (\</span><span class="s">'</span>alta\<span class="s">', \'</span>modificación\<span class="s">'))'</span>)
+</span><span class="l">
+</span><span class="l"><span class="c"># ¿Quedó idéntica? Se comparan las dos tablas completas, ordenadas por cliente_id</span>
+</span><span class="l">identica = <span class="f">q</span>(<span class="s">'</span><span class="sq"><span class="k">SELECT</span> * <span class="k">FROM</span> copia_lago <span class="k">ORDER BY</span> cliente_id</span><span class="s">'</span>).<span class="f">reset_index</span>(drop=<span class="k">True</span>).<span class="f">equals</span>(
+</span><span class="l">           <span class="f">q</span>(<span class="s">'</span><span class="sq"><span class="k">SELECT</span> * <span class="k">FROM</span> hoy <span class="k">ORDER BY</span> cliente_id</span><span class="s">'</span>).<span class="f">reset_index</span>(drop=<span class="k">True</span>))
+</span><span class="l"><span class="f">print</span>(<span class="s">f'¿La copia del lago quedó igual a la tabla de hoy? {identica}'</span>)
+</span><span class="l"><span class="c"># Filas que habría movido una copia completa frente a las que movió el CDC</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">f'Filas movidas · copia completa: {len(clientes_hoy):,} · solo cambios: {len(cambios):,} '</span>
+</span><span class="l">      <span class="s">f'({len(clientes_hoy) / len(cambios):.0f} veces menos)'</span>)
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">¿La copia del lago quedó igual a la tabla de hoy? True
+Filas movidas · copia completa: 2,013 · solo cambios: 77 (26 veces menos)</pre></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> La copia quedó idéntica moviendo una fracción de las filas, y además quedó un <strong>registro de qué cambió</strong>: 40 modificaciones, 12 bajas y 25 altas. Ese registro es exactamente lo que alimenta una dimensión tipo 2 (Semana 2) y lo que permite auditar.</p>
+<details>
+<summary><b>Pregunta para pensar:</b> comparar dos fotos funciona aquí. ¿Por qué las herramientas profesionales leen el registro de la base de datos?</summary>
+<p>Porque comparar fotos exige leer la tabla completa dos veces, que es justo lo que se quería evitar, y porque pierde los cambios intermedios: si un cliente cambió de ciudad dos veces en el día, la comparación solo ve el último estado. El registro de transacciones de la base de datos de origen tiene cada cambio, en orden, sin volver a leer la tabla.</p>
+</details></div><div class="cell md"><h2 id="5-la-tabla-para-ciencia-de-datos-y-la-fuga-temporal">5 · La tabla para ciencia de datos y la fuga temporal</h2>
+<p><strong>La necesidad.</strong> El equipo de ciencia de datos quiere anticipar qué clientes <strong>no comprarán en octubre</strong>, para ofrecerles algo antes. Para eso necesitan una tabla con una fila por cliente: varias <strong>características</strong> (lo que se sabía del cliente) y una <strong>etiqueta</strong> (lo que pasó después). Esa tabla la construye ingeniería de datos.</p>
+<p>La pregunta que manda es: <strong>¿qué se sabía el 1 de octubre?</strong> Todo lo que se use para describir al cliente tiene que ser <strong>anterior</strong> a esa fecha. Si se cuela información posterior, aparece la <strong>fuga temporal</strong> (<em>data leakage</em>).</p>
+<p>Analogía: preparar el examen <strong>con las respuestas del examen</strong>. La nota sale altísima y no dice nada de lo que el estudiante sabe.</p>
+<p>Construimos la tabla de dos maneras.</p></div><div class="cell code" id="celda-7" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 7</span><span class="cell-ec">[7]</span><span class="cell-meta">42 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Tabla para ciencia de datos (una fila por cliente), construida de dos maneras: correcta a la</span>
+</span><span class="l"><span class="c"># fecha de corte y con fuga temporal. Aquí solo se prepara la tabla; no se entrena ningún modelo.</span>
+</span><span class="l">CORTE = <span class="s">'2025-10-01'</span>                     <span class="c"># fecha de corte: «lo que se sabía el 1 de octubre»</span>
+</span><span class="l"><span class="c"># Etiqueta: lo que pasó DESPUÉS del corte. Es igual en las dos tablas; mirar octubre aquí es</span>
+</span><span class="l"><span class="c"># correcto, porque la etiqueta es justamente la respuesta que se quiere anticipar</span>
+</span><span class="l">ETIQUETA = <span class="s">"""    -- etiqueta: ¿el cliente compró al menos una vez en octubre?</span>
+</span><span class="l"><span class="s">    -- subconsulta correlacionada: cuenta los pedidos de octubre de ese mismo cliente</span>
+</span><span class="l"><span class="s">    (SELECT count(*) FROM pedidos p2 WHERE p2.cliente_id = c.cliente_id</span>
+</span><span class="l"><span class="s">       AND p2.fecha &gt;= DATE '2025-10-01' AND p2.fecha &lt; DATE '2025-11-01') &gt; 0 AS compra_en_octubre"""</span>
+</span><span class="l">
+</span><span class="l"><span class="c"># Tabla CORRECTA a la fecha: todas las características usan solo pedidos anteriores al corte</span>
+</span><span class="l">correcta = <span class="f">q</span>(<span class="s">f"""</span>
+</span><span class="l"><span class="sq"><span class="k">SELECT</span> c.cliente_id,</span>
+</span><span class="l"><span class="sq">       <span class="c">-- compras y gasto en los 90 días anteriores al corte</span></span>
+</span><span class="l"><span class="sq">       <span class="f">count</span>(p.pedido_id) <span class="k">FILTER</span> (<span class="k">WHERE</span> p.fecha &gt;= DATE <span class="s">'{CORTE}'</span> - <span class="k">INTERVAL</span> <span class="n">90</span> DAY) <span class="k">AS</span> compras_90d,</span>
+</span><span class="l"><span class="sq">       <span class="c">-- coalesce(..., 0): sin compras en esos 90 días, la suma sería NULL</span></span>
+</span><span class="l"><span class="sq">       <span class="f">coalesce</span>(<span class="f">sum</span>(p.total) <span class="k">FILTER</span> (<span class="k">WHERE</span> p.fecha &gt;= DATE <span class="s">'{CORTE}'</span> - <span class="k">INTERVAL</span> <span class="n">90</span> DAY), <span class="n">0</span>) <span class="k">AS</span> gasto_90d,</span>
+</span><span class="l"><span class="sq">       <span class="c">-- días entre la última compra anterior al corte y el corte: siempre positivo</span></span>
+</span><span class="l"><span class="sq">       <span class="f">date_diff</span>(<span class="s">'day'</span>, <span class="f">max</span>(p.fecha), DATE <span class="s">'{CORTE}'</span>) <span class="k">AS</span> dias_desde_ultima,</span>
+</span><span class="l"><span class="sq">{ETIQUETA}</span>
+</span><span class="l"><span class="sq"><span class="c">-- una fila por cada cliente que ya había comprado antes del corte (los que se conocían)</span></span>
+</span><span class="l"><span class="sq"><span class="k">FROM</span> (<span class="k">SELECT</span> <span class="k">DISTINCT</span> cliente_id <span class="k">FROM</span> pedidos <span class="k">WHERE</span> fecha &lt; <span class="s">'{CORTE}'</span>) c</span>
+</span><span class="l"><span class="sq"><span class="c">-- el filtro de fecha va en el JOIN: ningún pedido posterior al corte entra en los cálculos</span></span>
+</span><span class="l"><span class="sq"><span class="k">LEFT JOIN</span> pedidos p <span class="k">ON</span> p.cliente_id = c.cliente_id <span class="k">AND</span> p.fecha &lt; <span class="s">'{CORTE}'</span>     <span class="c">-- SOLO lo que se sabía en la fecha de corte</span></span>
+</span><span class="l"><span class="sq"><span class="k">GROUP BY</span> c.cliente_id</span>
+</span><span class="l"><span class="s">"""</span>)
+</span><span class="l">
+</span><span class="l"><span class="c"># Tabla CON FUGA: mismas columnas y nombres, pero calculadas con pedidos de todo el año</span>
+</span><span class="l">con_fuga = <span class="f">q</span>(<span class="s">f"""</span>
+</span><span class="l"><span class="sq"><span class="k">SELECT</span> c.cliente_id,</span>
+</span><span class="l"><span class="sq">       <span class="f">count</span>(p.pedido_id) * <span class="n">90</span> / <span class="n">365.0</span> <span class="k">AS</span> compras_90d,        <span class="c">-- «trimestre promedio», calculado sobre todo el año</span></span>
+</span><span class="l"><span class="sq">       <span class="f">sum</span>(p.total) * <span class="n">90</span> / <span class="n">365.0</span>       <span class="k">AS</span> gasto_90d,</span>
+</span><span class="l"><span class="sq">       <span class="c">-- sin filtro de fecha, max(p.fecha) puede ser posterior al corte: días negativos</span></span>
+</span><span class="l"><span class="sq">       <span class="f">date_diff</span>(<span class="s">'day'</span>, <span class="f">max</span>(p.fecha), DATE <span class="s">'{CORTE}'</span>) <span class="k">AS</span> dias_desde_ultima,</span>
+</span><span class="l"><span class="sq">{ETIQUETA}</span>
+</span><span class="l"><span class="sq"><span class="k">FROM</span> (<span class="k">SELECT</span> <span class="k">DISTINCT</span> cliente_id <span class="k">FROM</span> pedidos <span class="k">WHERE</span> fecha &lt; <span class="s">'{CORTE}'</span>) c</span>
+</span><span class="l"><span class="sq"><span class="k">LEFT JOIN</span> pedidos p <span class="k">ON</span> p.cliente_id = c.cliente_id             <span class="c">-- TODO 2025, incluidos octubre a diciembre</span></span>
+</span><span class="l"><span class="sq"><span class="k">GROUP BY</span> c.cliente_id</span>
+</span><span class="l"><span class="s">"""</span>)
+</span><span class="l"><span class="c"># Cuántos clientes tiene la tabla y qué proporción compró en octubre (el balance de la etiqueta)</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">f"{len(correcta):,} clientes · compraron en octubre: {correcta['compra_en_octubre'].mean():.1%}"</span>)
+</span><span class="l">correcta.<span class="f">head</span>()
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">1,666 clientes · compraron en octubre: 42.4%</pre><div class="out-html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>cliente_id</th>
+      <th>compras_90d</th>
+      <th>gasto_90d</th>
+      <th>dias_desde_ultima</th>
+      <th>compra_en_octubre</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>1755</td>
+      <td>2</td>
+      <td>64.18</td>
+      <td>22</td>
+      <td>True</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>1850</td>
+      <td>1</td>
+      <td>20.10</td>
+      <td>63</td>
+      <td>True</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>969</td>
+      <td>17</td>
+      <td>745.02</td>
+      <td>2</td>
+      <td>True</td>
+    </tr>
+    <tr>
+      <th>3</th>
+      <td>31</td>
+      <td>9</td>
+      <td>381.40</td>
+      <td>46</td>
+      <td>False</td>
+    </tr>
+    <tr>
+      <th>4</th>
+      <td>1268</td>
+      <td>5</td>
+      <td>131.08</td>
+      <td>1</td>
+      <td>True</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div><div class="cell md"><p>Las dos tablas tienen las mismas columnas y los mismos nombres. Un científico de datos que las reciba no puede distinguirlas a simple vista. Miremos qué tan fuerte se relaciona cada característica con la etiqueta (la <strong>correlación</strong>: 0 es ninguna relación, 1 es relación perfecta). No es un modelo; es una medida de cuánto «sabe» cada columna sobre la respuesta.</p>
+<p>🔮 <strong>Antes de ejecutar.</strong> ¿Qué tabla tendrá las correlaciones más altas? ¿Aparecerá algún valor imposible en <code>dias_desde_ultima</code>?</p></div><div class="cell code" id="celda-8" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 8</span><span class="cell-ec">[8]</span><span class="cell-meta">18 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Compara cuánto «sabe» cada característica sobre la etiqueta en las dos tablas. No es un</span>
+</span><span class="l"><span class="c"># modelo: es una medida descriptiva (correlación) calculada directamente sobre los datos.</span>
+</span><span class="l"><span class="k">def</span> <span class="f">relacion</span>(t):
+</span><span class="l">    <span class="c"># Correlación de cada característica con la etiqueta convertida a 0/1, en valor absoluto</span>
+</span><span class="l">    <span class="c"># (abs), porque interesa la fuerza de la relación y no su signo</span>
+</span><span class="l">    <span class="k">return</span> t[[<span class="s">'compras_90d'</span>, <span class="s">'gasto_90d'</span>, <span class="s">'dias_desde_ultima'</span>]].<span class="f">corrwith</span>(t[<span class="s">'compra_en_octubre'</span>].<span class="f">astype</span>(int)).<span class="f">abs</span>()
+</span><span class="l">
+</span><span class="l"><span class="c"># Una columna por tabla, redondeada a 3 decimales</span>
+</span><span class="l">comparacion = pd.<span class="f">DataFrame</span>({<span class="s">'correcta a la fecha'</span>: <span class="f">relacion</span>(correcta), <span class="s">'con fuga'</span>: <span class="f">relacion</span>(con_fuga)}).<span class="f">round</span>(<span class="n">3</span>)
+</span><span class="l"><span class="f">display</span>(comparacion)
+</span><span class="l"><span class="c"># Señal de fuga: proporción de clientes cuya «última compra» es posterior al corte (días &lt; 0)</span>
+</span><span class="l">negativos = (con_fuga[<span class="s">'dias_desde_ultima'</span>] &lt; <span class="n">0</span>).<span class="f">mean</span>()
+</span><span class="l"><span class="f">print</span>(<span class="s">f'Clientes con «días desde la última compra» NEGATIVO en la tabla con fuga: {negativos:.1%}'</span>)
+</span><span class="l">
+</span><span class="l"><span class="c"># Barras horizontales: las dos tablas lado a lado para cada característica</span>
+</span><span class="l">ax = comparacion.plot.<span class="f">barh</span>(color=[<span class="s">'#0d8f8a'</span>, <span class="s">'#d1495b'</span>], figsize=(<span class="n">8</span>, <span class="n">2.8</span>))
+</span><span class="l">ax.<span class="f">set_xlabel</span>(<span class="s">'|correlación con la etiqueta|'</span>); ax.spines[[<span class="s">'top'</span>, <span class="s">'right'</span>]].<span class="f">set_visible</span>(<span class="k">False</span>)
+</span><span class="l">ax.<span class="f">set_title</span>(<span class="s">'La tabla con fuga parece saber mucho más… porque mira el futuro'</span>); plt.<span class="f">tight_layout</span>(); plt.<span class="f">show</span>()
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><div class="out-html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>correcta a la fecha</th>
+      <th>con fuga</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>compras_90d</th>
+      <td>0.46</td>
+      <td>0.50</td>
+    </tr>
+    <tr>
+      <th>gasto_90d</th>
+      <td>0.44</td>
+      <td>0.49</td>
+    </tr>
+    <tr>
+      <th>dias_desde_ultima</th>
+      <td>0.49</td>
+      <td>0.61</td>
+    </tr>
+  </tbody>
+</table>
+</div></div><pre class="out-txt">Clientes con «días desde la última compra» NEGATIVO en la tabla con fuga: 58.2%</pre><div class="out-img"><img alt="Gráfico generado por la celda" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAxYAAAEOCAYAAAAUpIF4AAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAPYQAAD2EBqD+naQAASahJREFUeJzt3QeYE1X7//+z9N5770U6KFWkSZGuIEhReFQUURQs2HlEUVSwIGIFEUUUQREFRMRHFATpXURQepHeO8zv+pz/d/LPhmw2m8my7PJ+XVdYMpnMnClJzj3nnHtiHMdxDAAAAAB4kMrLmwEAAACAwAIAAABAVNBiAQAAAMAzAgsAAAAAnhFYAAAAAPCMwAIAAACAZwQWAAAAADwjsAAAAADgGYEFAAAAAM8ILAAAgCfnz583N9xwg2nQoIE5deoUexO4ShFYAEnsgQceMFmyZAlr3meeecbExMSYlOrXX381tWvXNpkyZbLbuXLlyqQuEhJJjhw5TN++fdm/KWS/DBo0yBw4cMB89913JmPGjEldHETR2rVr7ffxF198kSzLtH//ftOtWzeTN29e+54nnnjispTxakVggRRtxIgR9ovk999/T5TlP/rooyZNmjSJsuyrzcmTJ03nzp3NNddcY38IHMcx1atXT+piAYjH5MmTzZQpU8wPP/xgcuXKxf7CFUWBxG+//WaWLl1qf1defvnlBL1f71M9Quc44keNCMAVYf369Wbfvn2mU6dOtsUCQPJw66232gdSpsqVK9sKeXL1yy+/mIYNG5rixYsndVGuCrRYALgiqJVC6EYBAIjmbwu/K5cPgQWuem+//bZt5nQf2bJls4MQZ8yYEXLfqNvOa6+9Zi5cuBDr/Zs2bYpouYcPHzY9evQw2bNnNzlz5jS9evXyVbYTo/yuP/74w/Y/LVCggP3yrVGjhvnoo4/MxYsXffPMnTvXNG3a1GTNmtW2JmgchLo/BBsrcuLECXP33XfbvuLaFm3TkSNHQpbhxhtvNK1atbL/b968ud2OunXr2ucdO3Y0FSpUiHO7d+zYEWv6V199ZapWrWoyZMhgypcvbz777DPz3nvv2Xm3bNkSlf3mbms4xyzc9bjLPHr0qLnzzjtN7ty5TdmyZX2vazvq1KljMmfObOdr1qxZ0C5+EydOtANoday0jHbt2plVq1bFmifcZQWaNm2aXba2VV1eGjVqZKZPnx5rHh03d1vVTbBgwYLm9ttvv+Q4uebNm2euu+46e+6VLl3avPXWW0HnC6fM7viEhQsX2nJqmc8991yc2+POr24S7tieWrVqmUWLFvnKpnVqOTqXZs6cGev9x48ft9s5dOjQS5at/dC4ceOIjo/b/cLdhhIlSpjRo0dfMo++e1555RX7+UifPr3JkyeP6dq1q+87KBSv256QYx3OeZNY3O0M5zwLd3+GOs/0HXPzzTfbc1TH9/777zf//vuv3Uf+XXA0NiDYODJ9f2i6uvEGdhV9+umn7XeCypYvXz77PbF3796Q2z9//ny7PO1vfRfpXNK5p5bhgwcP2nm0L0qWLGm/M/VdvHXr1njHM/gv99133zVlypQxqVOntuetuw3uQ+XVOTRkyBBz7ty5eI9ZpNsaaMyYMXb9+p4eO3asrzw6RuHuf3V/0nkjapVzl+F+5hNyHOeH2Gfyv//9zzRp0sT3O6vP39dff22SHQdIwYYPH672W2fhwoVhzX/hwgVn69atzsMPP+ykSZPGWbx4ccj5H3nkESd16tSelnv//fc7mTNndm677Tbnu+++c44cOeLMnTvXKVq0qFOjRg3nzJkzvnmffvppuz3RKv+iRYucTJkyOc2aNXOWLVvmHD9+3Fm1apVz5513On/88YedZ+bMmXYbe/bs6WzevNnZvXu38+STT9pyjB49+pLt0Hvd7Zg9e7aTLVs256677op3H33//fd2mT/++GOs6R06dHDKly9/yfyjRo2y82/fvt037euvv3ZiYmKc/v37Ozt37rSv9evXzy5D86r80dhvCTlm4a7HXWa3bt2cadOmOQcPHnTGjh1rX3vmmWectGnTOiNGjLD7X48BAwY46dKlc37//XffMp544gm73Oeff97ZsmWLXcb06dOd3r17++YJd1nBzhWdB1r2vn37nKNHjzrz58932rVrZ8+bYE6dOmWXed111znVq1d3zp4963ste/bsTosWLez7169f7+zfv9+WKVWqVM5LL70Uaznhltl/mevWrbPHX/syLu78Xbp0cTZt2uTs3bvX6dSpk5MrVy7nt99+c26++Wbnr7/+sturefRZ0TyuY8eO2fPqhRdeuGTZderUcRo1ahRrWjjHR2Vq1aqV07lzZ7tfNI/7efv5559jLe/22293MmTIYM+TQ4cO2c9u7dq1bfn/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fftMtWrVTP/+/U327NljzfPPP/+Yt99+22zdutWULVvWDBgwwBQoUCDkclesWGEyZMiQyKUHAABAckWLRQry8ssvm1tuucUULVrUdOrUySxevNjUr1/fnDhxwjfP33//ba699lqza9cu07FjR7Nq1Sr7XIEIAAAAcFW2WKxbt86MHTvWbN++3VSpUsVeec+WLZvv9Z9//tlMnDjRHDx40FStWtU88MADJnfu3L7Xn3nmGVOqVCkTExNj5s+fb86ePWv+85//mMaNG5uPPvrIzJkzx17t1/u0fP/3lSlTxqROndqu48KFC773+c+j1gDNM3PmTFOiRAnz0ksvmXfeecc+F5Wlbt26pk+fPiZNmv//UPz77792vj///NMUKlTI9O7d27Y+hKIyvPDCC+b55583jzzyiJ3WuXNnW4Z3333XPProo3aaXtc2f/7553a7u3btardFXZ0UmLimTZtmJk2aZLJmzWpat27t8UgBAAAgpUu2LRYzZswwtWrVMseOHTM333yzrVh369bN9/oXX3xhWrZsafLnz2+vzCtIUCX+5MmTvnl+//1389BDD5kffvjBNG/e3AYl+tuiRQvzyy+/2PedP3/eNGzY0AYnge8bP368adq0qcmXL599n7ohBc4zefJk0759e9OuXTs7Xcvq27evfdxwww220t+9e3ff+7Qdmmf16tW21aF06dLm3nvvtUFGKEeOHLHbpiDBpWClePHidl+5Zs2aZfeXggpJly6dLZumu7RdCjgqVqxoWzwUsEyfPj2i4wQAAICrQ4zjOI5JZi5evGgrzKr8jhgxwjf98OHDJkeOHPb1YsWKmXvuuccMHjzYvnbq1CnbaqCr+YMGDbLTbrzxRnP8+HEbBIh2hZarK/pz5871VfQVnGjgshu46H2q6Gusgirmcv/999uuR0uWLPHNs2fPHrNmzRpfJT6YnTt3miJFipjNmzfb8m3atMm2MqhrUp48eew8Cm7OnDljMmfOHHK/6H0KttRKkypVKvPXX3+ZGjVq2OVoPIUCDy3j448/Nr169fK9Ty0Vw4YNs8GJtlf74MEHH/TtpwMHDtj9qe0fM2ZM0HWrfHq4jh49artk/XZjF5MlbdqQ5QYAAJdP1ZkT2N1IFMmyK9SGDRvMjh07YrVQiIIK2bZtm62wd+jQwfdaxowZTatWrczChQtjvadevXq+/ysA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+fPnzXfffWf/r/Llz5/fFChQwNSpUyfovtX5pEeZMmXsefDVV1+ZVq1amRw5cpj9+/ebOXPmmC5dutj1iLroff311755Ii1Po0aNIt52AEnEAQAkK/v27XP09a2/ruPHjzvt27d3smfP7rRs2dKpWrWq07VrV9/r+/fvd6699lqncOHCTqtWrZycOXM6HTp0cM6ePeub595773WqVKnilCtXzmnRooXTr18/O718+fJO06ZNneLFi9t1vP3223b6xIkTnRw5cjiNGze269S6P/jgA9/ytm/fbsu5fv16+/zChQu2THrccsstTqlSpWw5d+3aFWv7JkyY4GTNmtWpWbOm07x5c1ueZcuWBV2mjBgxwsmYMaPTpEkTu7w8efI4v/32m+91zav3qOyVK1d22rRp42TKlMl57LHHQu7nUOVIrPVGus8ChTo2p0+fdtq2bWvXozJp2UOHDg26b4cMGeJkyJDBufHGG52KFSs6N910k51nxYoV9vV58+bZ56dOnbrk/HTnibQ84W57jx49nKeffjrk/gBweRBYAEAKCCzuu+8+W/HauXOnb9o333zj+3/fvn1tpezo0aP2+datW51cuXI5I0eOjBVYpEqVylm0aFGs9SmwKFasmA1OXH/++aeTOXNmZ8GCBb5pqlSrEvr333/b58Eqqv7Onz9vK5Qqm2vdunVOmjRpnPfee883TRXJxYsXB12m5k+dOnWsbe3Tp48NAtygya3gax9dvHjRTps1a5bd1t27dwctW3zlSKz1RrLPAoVzbDZv3mzXs3HjxjjXvXbtWlvW2bNn2+eq6KuCn9DAItLyhLvtBBbAlYP2RABI5tTFacKECWbYsGGmUKFCvunqguNSl5JXXnnF182lWLFi5o477rADZh988EHffOoOU7t27UvW0aNHD5M7d27f888++8x2V1EXn8mTJ9suO6Ll//bbb7YrVlzWrl1rNm/ebAfsqtuLumf5L7dkyZLm3nvv9U0rWLCgfQSjdZcvXz7Wtj799NPmww8/NCtWrIi1LX379jUxMTH2/40bN7b7bdOmTXY7AsVXjsRabyT7LFjZIz02/vTeqlWrmubNm9vn6sL06KOP2m5OCeG1PAnZdgBJi8ACAJK5Q4cO2f785cqVi3OcgOYJrMBpnIVSs/qLqwIfOH3Lli12DMaUKVNiTW/atKnJmTNn0GWoYti6dWvzxx9/mGuvvdYOEtZy9u7d65tn27Ztth9/uLZu3XrJdiloUj98veZfwc+VK5fv/+nTp7d/tQ3BxFeOxFpvJPssUCTHJq59oDEh/hRsJVSk5Ylk2wEkLQILAEjmNKA4derUNl1oMLoynCFDBnPw4MFY0/U8T548saa5V9YDBU5XJU+Db9XiEa6xY8faq9aqsGoQtowYMcK8+eabvnk02Hfjxo1hL1Pl18BifwqyNCA4cNsSIr5yJNZ6I9lngSI5NsGoheqff/6JNU0Bqj93wLZaYVyBQVOk5Ylk2wEkLdLNAkAyp6vgyqDzySefXJLC0w0KlNHIvwuLKoJ6fv3110e0TmX8Wblypb05mT9l/tGV5mCUSlRX9d1KorrEBHaradGihc1OpavU/pR9KBiVX1mZlBXKpe42CrYCs14lRHzlSKz1RrLPIjk2bnarUC0n2kYtwz8FbOC6CxcubP+qa5fr559/jkp5Itl2AEmLFgsASAFGjhxp++/fdNNNtt//7t27zfTp082yZcvs68OHDzcNGza0N5BTWtSpU6faituzzz4b0fratm1rx2i0bNnS9O/f33aRWb9+vZk2bZqZO3durLSrLqWuffXVV20/fY1PUNcYvcd/Xi23c+fOdls09kNXzVWZvO+++8wtt9xyyTLbt29vmjRpYpo1a2bLoVYbrePFF1+M1QUpku0LVY7EWm8k+yySY6NWFXVzUnm1Do3NUTpZf9rG6667zm5jv379bBCle4X4UwrYG264wfTq1cs3j8ZURKM8kWw7gKRFiwUApAC6N8KaNWtMgwYN7JXhdOnSmdmzZ/ter1Wrlh1UrMGv8+fPt/eh0FVk/wHEqkQGa8Fo06ZN0PEbH3/8sZk4caK98qz7Xujqte754F7FDrzhmlpNVJHUVWndz0AVdI3x8B8ArdaVzz//3Lzzzju2kqqK5FNPPeULKoLdxE33QFDlc/ny5bb/vYKmgQMH+l7XvHqP3utP0+IaQB1fORJrvZHss2DiOzYya9YsU6RIEXvvCA2iDly39oHmUVCg1ht1qfvll18uWZcCWN3HQuedKv1qsdBy/MdPRFKeSLcdQNKJUWqoJFw/ACCB1B1HN6lTV6do9ucH4nP48GEbMChI1U3urgQ9e/a0rR1Dhw5N6qIAVz1aLAAAAAB4xhgLAEiGg7XV1cRNXQpcLupiF9jNKampy5Ra8AAkPbpCAQAAAPCMrlAAAAAAPCOwAAAAAOAZgQUAAAAAzwgsAAAAAHhGYAEAAADAMwILAAAAAJ4RWAAAAADwjMACAAAAgGcEFgAAAACMV/8PglDLasWusnEAAAAASUVORK5CYII="></div></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> La tabla con fuga tiene correlaciones claramente más altas, sobre todo en <code>dias_desde_ultima</code>, y una buena parte de los clientes tiene <strong>días negativos</strong>: su «última compra» es posterior a la fecha de corte. Esa columna está contando, literalmente, si el cliente compró después del 1 de octubre, que es la respuesta.</p>
+<p>Un modelo construido con esa tabla parecería excelente en las pruebas y fallaría el primer día en producción, porque el 1 de octubre real nadie conoce las compras de octubre. <strong>El error no es del modelo: es de la tabla</strong>, y por eso es responsabilidad de ingeniería de datos.</p>
+<details>
+<summary><b>Pregunta para pensar:</b> las otras dos columnas con fuga no tienen valores imposibles. ¿Cómo se detectaría la fuga ahí?</summary>
+<p>No mirando los valores, sino el <strong>origen</strong>: el linaje del NB05 diría que <code>gasto_90d</code> lee pedidos sin filtro de fecha. Por eso la regla práctica es estructural: toda característica se calcula con un filtro <code>fecha &lt; corte</code> explícito, y se revisa en el código, no en el resultado. Una señal de alarma útil es una característica que se relaciona «demasiado bien» con la etiqueta.</p>
+</details></div><div class="cell md"><h2 id="6-reproducir-el-experimento-de-ayer">6 · Reproducir el experimento de ayer</h2>
+<p><strong>La necesidad.</strong> El 15 de noviembre el equipo de ciencia de datos analizó la tabla de octubre. El 20 de noviembre llegan 300 pedidos de septiembre que estaban atrasados, y la tabla se recalcula. Una semana después alguien pregunta: «¿con qué datos exactamente se hizo el análisis del 15?».</p>
+<p><strong>La idea.</strong> Es el viaje en el tiempo de la Semana 2, aplicado a una tabla de ciencia de datos: se guarda la tabla en Delta y cada recálculo crea una <strong>versión</strong>. El análisis se registra junto con la versión que usó.</p>
+<p>🔮 <strong>Antes de ejecutar.</strong> Con 300 pedidos más de septiembre, ¿cuántos clientes cambiarán sus características?</p></div><div class="cell code" id="celda-9" tabindex="-1">
+  <div class="cell-bar"><span class="cell-n">Celda 9</span><span class="cell-ec">[9]</span><span class="cell-meta">49 líneas</span><span class="lab-sp"></span><button class="cell-b" data-copy title="Copiar el código de esta celda (C)">Copiar</button></div>
+  <pre class="py nbcode" data-hl="1"><span class="l"><span class="c"># Reproducibilidad con versiones Delta: se guarda la tabla, se recalcula con pedidos atrasados y</span>
+</span><span class="l"><span class="c"># se comprueba que la versión usada en el análisis sigue disponible, idéntica.</span>
+</span><span class="l">shutil.<span class="f">rmtree</span>(<span class="s">'lago'</span>, ignore_errors=<span class="k">True</span>)               <span class="c"># borra el lago anterior, si existe</span>
+</span><span class="l"><span class="f">write_deltalake</span>(<span class="s">'lago/caracteristicas_oct'</span>, correcta)   <span class="c"># primera escritura → versión 0</span>
+</span><span class="l"><span class="c"># Lo que registra el análisis del 15 de noviembre: qué tabla y qué versión usó</span>
+</span><span class="l">analisis_15_nov = {<span class="s">'tabla'</span>: <span class="s">'lago/caracteristicas_oct'</span>, <span class="s">'version'</span>: <span class="f">DeltaTable</span>(<span class="s">'lago/caracteristicas_oct'</span>).<span class="f">version</span>()}
+</span><span class="l">
+</span><span class="l"><span class="c"># 300 pedidos de septiembre que llegan atrasados el 20 de noviembre: id nuevos, clientes existentes</span>
+</span><span class="l">atrasados = pd.<span class="f">DataFrame</span>({<span class="s">'pedido_id'</span>: np.<span class="f">arange</span>(<span class="f">len</span>(pedidos_df) + <span class="n">1</span>, <span class="f">len</span>(pedidos_df) + <span class="n">301</span>),
+</span><span class="l">                          <span class="s">'cliente_id'</span>: rng.<span class="f">choice</span>(pedidos_df[<span class="s">'cliente_id'</span>].<span class="f">unique</span>(), <span class="n">300</span>),
+</span><span class="l">                          <span class="c"># Un instante al azar dentro de los 30 días de septiembre</span>
+</span><span class="l">                          <span class="s">'fecha'</span>: pd.<span class="f">Timestamp</span>(<span class="s">'2025-09-01'</span>) + pd.<span class="f">to_timedelta</span>(rng.<span class="f">integers</span>(<span class="n">0</span>, <span class="n">30</span> * <span class="n">24</span> * <span class="n">3600</span>, <span class="n">300</span>), unit=<span class="s">'s'</span>),
+</span><span class="l">                          <span class="s">'total'</span>: np.<span class="f">round</span>(rng.<span class="f">gamma</span>(<span class="n">2.2</span>, <span class="n">16</span>, <span class="n">300</span>), <span class="n">2</span>),
+</span><span class="l">                          <span class="s">'llegada'</span>: pd.<span class="f">Timestamp</span>(<span class="s">'2025-11-20'</span>)})
+</span><span class="l">pedidos_df = pd.<span class="f">concat</span>([pedidos_df, atrasados], ignore_index=<span class="k">True</span>)   <span class="c"># se añaden a la fuente</span>
+</span><span class="l">con.<span class="f">register</span>(<span class="s">'pedidos'</span>, pedidos_df)      <span class="c"># otra vez: la vista apuntaba al DataFrame viejo</span>
+</span><span class="l"><span class="c"># Recálculo con la MISMA consulta correcta a la fecha (mismo corte), ahora con los atrasados</span>
+</span><span class="l">recalculada = <span class="f">q</span>(<span class="s">f"""</span>
+</span><span class="l"><span class="sq"><span class="k">SELECT</span> c.cliente_id,</span>
+</span><span class="l"><span class="sq">       <span class="f">count</span>(p.pedido_id) <span class="k">FILTER</span> (<span class="k">WHERE</span> p.fecha &gt;= DATE <span class="s">'{CORTE}'</span> - <span class="k">INTERVAL</span> <span class="n">90</span> DAY) <span class="k">AS</span> compras_90d,</span>
+</span><span class="l"><span class="sq">       <span class="f">coalesce</span>(<span class="f">sum</span>(p.total) <span class="k">FILTER</span> (<span class="k">WHERE</span> p.fecha &gt;= DATE <span class="s">'{CORTE}'</span> - <span class="k">INTERVAL</span> <span class="n">90</span> DAY), <span class="n">0</span>) <span class="k">AS</span> gasto_90d,</span>
+</span><span class="l"><span class="sq">       <span class="f">date_diff</span>(<span class="s">'day'</span>, <span class="f">max</span>(p.fecha), DATE <span class="s">'{CORTE}'</span>) <span class="k">AS</span> dias_desde_ultima,</span>
+</span><span class="l"><span class="sq">{ETIQUETA}</span>
+</span><span class="l"><span class="sq"><span class="k">FROM</span> (<span class="k">SELECT</span> <span class="k">DISTINCT</span> cliente_id <span class="k">FROM</span> pedidos <span class="k">WHERE</span> fecha &lt; <span class="s">'{CORTE}'</span>) c</span>
+</span><span class="l"><span class="sq"><span class="c">-- mismo filtro que antes: solo pedidos anteriores al corte</span></span>
+</span><span class="l"><span class="sq"><span class="k">LEFT JOIN</span> pedidos p <span class="k">ON</span> p.cliente_id = c.cliente_id <span class="k">AND</span> p.fecha &lt; <span class="s">'{CORTE}'</span></span>
+</span><span class="l"><span class="sq"><span class="k">GROUP BY</span> c.cliente_id</span>
+</span><span class="l"><span class="s">"""</span>)
+</span><span class="l"><span class="c"># Sobrescribe la tabla Delta → versión 1. astype(...) fuerza los mismos tipos de columna que</span>
+</span><span class="l"><span class="c"># la versión 0, para que el esquema coincida: por defecto, Delta no acepta sobrescribir con</span>
+</span><span class="l"><span class="c"># otro esquema</span>
+</span><span class="l"><span class="f">write_deltalake</span>(<span class="s">'lago/caracteristicas_oct'</span>, recalculada.<span class="f">astype</span>(correcta.dtypes.<span class="f">to_dict</span>()), mode=<span class="s">'overwrite'</span>)
+</span><span class="l">
+</span><span class="l"><span class="c"># Viaje en el tiempo: se lee la versión registrada por el análisis y la versión actual</span>
+</span><span class="l">v_antes = <span class="f">DeltaTable</span>(<span class="s">'lago/caracteristicas_oct'</span>, version=analisis_15_nov[<span class="s">'version'</span>]).<span class="f">to_pandas</span>().<span class="f">sort_values</span>(<span class="s">'cliente_id'</span>).<span class="f">reset_index</span>(drop=<span class="k">True</span>)
+</span><span class="l">v_ahora = <span class="f">DeltaTable</span>(<span class="s">'lago/caracteristicas_oct'</span>).<span class="f">to_pandas</span>().<span class="f">sort_values</span>(<span class="s">'cliente_id'</span>).<span class="f">reset_index</span>(drop=<span class="k">True</span>)
+</span><span class="l"><span class="c"># Une las dos versiones por cliente; indicator=True añade la columna _merge, que dice si cada</span>
+</span><span class="l"><span class="c"># cliente está en las dos versiones (both) o solo en una (left_only / right_only)</span>
+</span><span class="l">junta = v_antes.<span class="f">merge</span>(v_ahora, on=<span class="s">'cliente_id'</span>, how=<span class="s">'outer'</span>, suffixes=(<span class="s">'_antes'</span>, <span class="s">'_ahora'</span>), indicator=<span class="k">True</span>)
+</span><span class="l">nuevos_en_tabla = (junta[<span class="s">'_merge'</span>] == <span class="s">'right_only'</span>).<span class="f">sum</span>()    <span class="c"># solo en la versión nueva</span>
+</span><span class="l">ambas = junta[junta[<span class="s">'_merge'</span>] == <span class="s">'both'</span>]                     <span class="c"># en las dos versiones</span>
+</span><span class="l"><span class="c"># Clientes que ya estaban y cambiaron sus compras o su gasto de los últimos 90 días</span>
+</span><span class="l">cambiaron = ((ambas[<span class="s">'compras_90d_antes'</span>] != ambas[<span class="s">'compras_90d_ahora'</span>]) | (ambas[<span class="s">'gasto_90d_antes'</span>] != ambas[<span class="s">'gasto_90d_ahora'</span>])).<span class="f">sum</span>()
+</span><span class="l"><span class="f">print</span>(<span class="s">f'Clientes en la tabla ahora: {len(v_ahora):,} (antes: {len(v_antes):,}, {nuevos_en_tabla} aparecen por primera vez) · '</span>
+</span><span class="l">      <span class="s">f'clientes que ya estaban y cambiaron sus características: {cambiaron:,}'</span>)
+</span><span class="l"><span class="c"># ¿La versión registrada es idéntica a la tabla que se analizó? Debería ser True</span>
+</span><span class="l"><span class="f">print</span>(<span class="s">f'¿La versión {analisis_15_nov["version"]} es idéntica a lo que se analizó el 15 de noviembre? {v_antes.equals(correcta.sort_values("cliente_id").reset_index(drop=True))}'</span>)
+</span><span class="l"><span class="c"># Historial de la tabla Delta: cada escritura es una versión, con su operación y su fecha</span>
+</span><span class="l">pd.<span class="f">DataFrame</span>(<span class="f">DeltaTable</span>(<span class="s">'lago/caracteristicas_oct'</span>).<span class="f">history</span>())[[<span class="s">'version'</span>, <span class="s">'operation'</span>, <span class="s">'timestamp'</span>]]
+</span></pre>
+  <div class="cell-out"><div class="out-label">Salida guardada</div><pre class="out-txt">Clientes en la tabla ahora: 1,669 (antes: 1,666, 3 aparecen por primera vez) · clientes que ya estaban y cambiaron sus características: 275
+¿La versión 0 es idéntica a lo que se analizó el 15 de noviembre? True</pre><div class="out-html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>version</th>
+      <th>operation</th>
+      <th>timestamp</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>1</td>
+      <td>WRITE</td>
+      <td>1796135899167</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>0</td>
+      <td>WRITE</td>
+      <td>1796135899124</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div><div class="cell md"><p><strong>Qué deberías ver.</strong> Cientos de clientes cambiaron sus características con los pedidos atrasados, y sin embargo la <strong>versión 0</strong> sigue siendo exactamente la tabla que se analizó el 15 de noviembre. Basta con que el análisis registre <code>{'tabla': …, 'version': 0}</code> para que cualquiera pueda reproducirlo.</p>
+<p>Fíjate en que la etiqueta (<code>compra_en_octubre</code>) no cambió: los pedidos atrasados son de septiembre. Cambiaron las características, que es lo que un modelo usa para decidir.</p></div><div class="cell md"><h2 id="7-decidir-y-dejarlo-escrito-el-registro-de-decisiones">7 · Decidir y dejarlo escrito: el registro de decisiones</h2>
+<p><strong>La idea.</strong> Las decisiones de este notebook (lote o flujo, cuántos días de tolerancia, cada cuánto se versiona) no son técnicas puras: tienen un costo y alguien las toma. Un <strong>registro de decisiones de arquitectura</strong> (<em>ADR</em>, por sus siglas en inglés) es una nota corta que deja escrito qué se decidió, por qué y qué se descartó, para que dentro de un año nadie tenga que adivinarlo.</p>
+<blockquote>
+<p><strong>ADR-007 · Cierre diario de ventas con 3 días de tolerancia</strong></p>
+<p><strong>Contexto.</strong> El 4 % de los pedidos llega con 1 a 5 días de retraso. El tablero de gerencia publica cada noche; contabilidad necesita cifras definitivas.</p>
+<p><strong>Opciones.</strong> (a) Publicar cada noche y no corregir. (b) Publicar cada noche como provisional y corregir durante 3 días. (c) Publicar solo cuando el día esté cerrado, 5 días después.</p>
+<p><strong>Decisión.</strong> (b). El tablero muestra el número de los últimos 3 días marcado como «provisional»; la carga es idempotente por <code>pedido_id</code>; lo que llega después de 3 días se aparta en una tabla de revisión.</p>
+<p><strong>Costo aceptado.</strong> Con 3 días de tolerancia, una pequeña fracción de las ventas de diciembre habría quedado fuera del cierre (ver la tabla de la sección 3) y se revisa a mano. Contabilidad usa el número a partir del cuarto día.</p>
+<p><strong>Responsable.</strong> Equipo Comercial (dueño de <code>plata_pedidos</code>). <strong>Fecha.</strong> 2026-01-05.</p>
+</blockquote>
+<p>Fíjate en que el ADR cita una cifra del notebook. Una decisión de arquitectura sin un número detrás es una opinión.</p></div><div class="cell md"><h2 id="8-comprueba-lo-que-aprendiste">8 · Comprueba lo que aprendiste</h2>
+<p>Responde <strong>leyendo los resultados de arriba</strong>.</p>
+<ol>
+<li>En la sección 2, ¿por qué el incremental leyó muchas menos filas y dio la misma tabla?</li>
+<li>En la sección 3, ¿qué pedidos se habría perdido de verdad el pipeline incremental de la sección 2?</li>
+<li>En la sección 3, ¿qué se gana y qué se pierde al aumentar los días de tolerancia?</li>
+<li>En la sección 4, ¿qué produjo el CDC además de una copia idéntica?</li>
+<li>En la sección 5, ¿qué valor imposible delató la fuga y por qué aparece?</li>
+<li>En la sección 6, ¿qué hay que guardar junto con un análisis para poder reproducirlo?</li>
+</ol>
+<details>
+<summary><b>Ver respuestas</b></summary>
+<ol>
+<li>Porque procesó solo el día nuevo cada noche, guiado por la marca de agua, en lugar de releer todo el año; el resultado es el mismo porque sumar por día es una operación que se puede hacer por partes.</li>
+<li>Los que llegaron después de cerrado su día: el incremental decidía lo nuevo por <code>fecha</code>, así que un pedido del día 3 que llegó el 6 nunca entró.</li>
+<li>Se gana completitud (quedan menos pedidos fuera); se pierde rapidez para cerrar el número definitivo.</li>
+<li>El registro de cambios: 40 modificaciones, 12 bajas y 25 altas, que sirve para auditar y para alimentar dimensiones tipo 2.</li>
+<li>Días negativos desde la última compra: la «última compra» se calculó con pedidos posteriores a la fecha de corte.</li>
+<li>La tabla y la versión exacta que se usó.</li>
+</ol>
+</details>
+<h3 id="experimento-1-opcional">Experimento 1 (opcional)</h3>
+<p>En la sección 3, cambia el 4 % de pedidos atrasados de la Configuración por un 15 %. Antes de ejecutar, predice qué pasa con la diferencia entre lo publicado y lo real, y con la tabla de tolerancia.</p>
+<h3 id="experimento-2-opcional">Experimento 2 (opcional)</h3>
+<p>En la sección 5, crea una tercera versión de la tabla con una fuga más sutil: <code>gasto_90d</code> calculado entre el 1 de julio y el <strong>15 de octubre</strong>. ¿Cuánto sube su correlación con la etiqueta? ¿Habrías notado esa fuga mirando solo los valores?</p>
+<h2 id="si-algo-falla">🛟 Si algo falla</h2>
+<ul>
+<li><strong><code>ModuleNotFoundError: deltalake</code></strong>: ejecuta una celda con <code>!pip install -q deltalake</code> y reinicia el entorno.</li>
+<li><strong>Los números no coinciden con los del notebook original</strong>: la sección 6 añade pedidos. Si la ejecutaste antes que otras, vuelve a empezar desde la Configuración.</li>
+</ul></div>
+    <div class="btns nbend"><a class="btn" data-colab="semana3/proyectos/NB06_datos_listos_para_sistemas_inteligentes.ipynb" href="#">Abrir en Colab ↗</a><a class="btn alt" href="./">Volver al código de la semana</a></div>
+  </main>
+</div>
+<div id="nbhelp" hidden><div class="nbhelp-in"><h3>Atajos para presentar el código</h3>
+<table><tr><td><kbd>J</kbd> · <kbd>K</kbd></td><td>Celda de código siguiente · anterior (la centra en pantalla)</td></tr>
+<tr><td><kbd>+</kbd> · <kbd>−</kbd></td><td>Letra más grande · más pequeña (para proyectar)</td></tr>
+<tr><td><kbd>S</kbd></td><td>Ocultar o mostrar las salidas</td></tr>
+<tr><td><kbd>T</kbd></td><td>Solo código (oculta el texto)</td></tr>
+<tr><td><kbd>C</kbd></td><td>Copiar la celda actual</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>Cerrar esta ayuda</td></tr></table>
+<p class="small muted">También puedes hacer clic en cualquier línea para resaltarla mientras la explicas.</p></div></div>
+<script src="../../assets/config.js?v=20261202b"></script>
+<script src="../../assets/codigo.js?v=20261202b"></script>
+</body>
+</html>

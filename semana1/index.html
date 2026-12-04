@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Semana 1 · Ingeniería y automatización de datos</title>
-<link rel="stylesheet" href="../assets/site.css">
-<script src="../assets/config.js"></script>
+<link rel="stylesheet" href="../assets/site.css?v=20261202b">
+<script src="../assets/config.js?v=20261202b"></script>
 </head>
 <body>
 <nav class="topbar"><div class="wrap">
@@ -31,7 +31,7 @@
   <h2>Haz esto, en este orden</h2>
   <div class="grid g4">
     <div class="card t-teal"><span class="step-n">1</span><h3>Pre-quiz</h3><p>Al empezar la clase. No es nota: es tu punto de partida.</p><div class="btns"><a class="btn teal" href="quiz/?pre">Empezar</a></div></div>
-    <div class="card t-teal"><span class="step-n">2</span><h3>Proyectos en clase</h3><p>Dos notebooks: SQL avanzado y tu primer pipeline.</p><div class="btns"><a class="btn alt" href="#proyectos">Ver los notebooks</a></div></div>
+    <div class="card t-teal"><span class="step-n">2</span><h3>Proyectos en clase</h3><p>Dos notebooks: SQL avanzado y tu primer pipeline.</p><div class="btns"><a class="btn alt" href="#proyectos">Ver los notebooks</a><a class="btn alt" href="codigo/">Código comentado</a></div></div>
     <div class="card t-teal"><span class="step-n">3</span><h3>Repasa</h3><p>Las slides de la clase y la guía de estudio.</p><div class="btns"><a class="btn alt" href="slides/">Slides</a><a class="btn alt" href="guia/">Guía</a></div></div>
     <div class="card t-teal"><span class="step-n">4</span><h3>Quiz final</h3><p>Las cinco ideas clave del pre-quiz vuelven: mide tu avance.</p><div class="btns"><a class="btn teal" href="quiz/?final">Empezar</a></div></div>
   </div>
@@ -78,6 +78,7 @@
       </ul>
       <p class="small muted" style="margin-top:10px">Experimento opcional: pedir todas las columnas y ver qué le pasa a la ventaja de Parquet.</p>
       <div class="btns">
+        <a class="btn teal" href="codigo/nb01.html">Leer el código comentado</a>
         <a class="btn" data-colab="semana1/proyectos/NB01_preguntas_que_un_group_by_no_responde.ipynb" href="#">Abrir en Colab ↗</a>
         <a class="btn alt" href="proyectos/NB01_preguntas_que_un_group_by_no_responde.ipynb" download>Descargar el .ipynb</a>
       </div>
@@ -94,6 +95,7 @@
       </ul>
       <p class="small muted" style="margin-top:10px">Experimento opcional: añadir una regla de rechazo y predecir cuántas filas dejan de pasar.</p>
       <div class="btns">
+        <a class="btn teal" href="codigo/nb02.html">Leer el código comentado</a>
         <a class="btn" data-colab="semana1/proyectos/NB02_tu_primer_pipeline.ipynb" href="#">Abrir en Colab ↗</a>
         <a class="btn alt" href="proyectos/NB02_tu_primer_pipeline.ipynb" download>Descargar el .ipynb</a>
       </div>
@@ -113,9 +115,11 @@
   <p class="kicker">Material de apoyo</p>
   <h2>Para repasar después de la clase</h2>
   <div class="grid g3">
-    <div class="card"><h3>Slides interactivas</h3><p>Las de la clase, con el mapa de la sesión y las animaciones: la ventana que se desliza, las columnas que se leen, el DAG que reintenta.</p><div class="btns"><a class="btn alt" href="slides/">Abrir las slides</a></div></div>
+    <div class="card"><h3>Slides interactivas</h3><p>Las de la clase, con el mapa de la sesión y las animaciones: la ventana que se desliza, las columnas que se leen, el DAG que reintenta.</p><p class="small muted">Teclas: <kbd>→</kbd> avanza, <kbd>O</kbd> vista general, <kbd>P</kbd> vista del profesor con notas, <kbd>Q</kbd> SQL en vivo, <kbd>?</kbd> todos los atajos.</p><div class="btns"><a class="btn alt" href="slides/">Abrir las slides</a></div></div>
+    <div class="card t-teal"><h3>Código comentado</h3><p>Los notebooks completos para leer sin instalar nada: cada línea explicada en español, con sus resultados a la vista. Para proyectar: <kbd>J</kbd>/<kbd>K</kbd> recorren las celdas y <kbd>+</kbd> agranda la letra.</p><div class="btns"><a class="btn alt" href="codigo/">Leer el código</a></div></div>
+    <div class="card t-violet"><h3>Laboratorio SQL en vivo</h3><p>Las consultas de la semana listas para ejecutar en el navegador, con un DuckDB real y los datos de Tiendas Killa. Cambia una línea, pulsa <b>Ejecutar</b> y mira qué pasa.</p><div class="btns"><a class="btn alt" href="laboratorio/">Abrir el laboratorio</a></div></div>
     <div class="card"><h3>Guía de estudio</h3><p>Los dos temas explicados paso a paso, con ejemplos pequeños resueltos a mano, fórmulas de bolsillo y glosario.</p><div class="btns"><a class="btn alt" href="guia/">Abrir la guía</a></div></div>
-    <div class="card"><h3>En Canvas</h3><p>La lectura de tendencia con su encuesta, el test de la semana y el entregable práctico se publican y se entregan en Canvas.</p></div>
+    <div class="card"><h3>En Canvas</h3><p>Las dos lecturas de tendencia con su cuestionario, el test de la semana y el entregable práctico se publican y se entregan en Canvas.</p></div>
   </div>
 </div></section>
 

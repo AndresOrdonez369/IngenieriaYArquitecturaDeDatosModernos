@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slides · Semana 3 · ¿Quién responde por este dato?</title>
-<link rel="stylesheet" href="../../assets/deck.css">
+<link rel="stylesheet" href="../../assets/deck.css?v=20261202b">
 <style>
   .smap .bx { fill: #fffdf8; stroke: #10202f; stroke-width: 1.8; }
   .smap .tx { font: 600 17px Sora, sans-serif; fill: #10202f; text-anchor: middle; }
@@ -179,7 +179,7 @@
     <div class="scard fr"><b style="font-family:var(--head);font-size:26px">Feb. 2026</b><p style="margin-top:6px">La Superintendencia publica una norma para sistemas de inteligencia artificial.</p></div>
   </div>
   <div class="analogy fr" style="margin-top:22px"><b>«Medidas técnicas» en lenguaje de ingeniería de datos:</b> ¿saben qué columnas tienen datos personales? ¿Pueden decir a qué tablas llegó el dato de una persona? ¿Pueden borrarlo en todas? Sin clasificación y sin linaje, no se puede responder.</div>
-  <p class="small muted fr" style="margin-top:10px">Detalles y fuentes en la lectura de tendencia de la semana.</p>
+  <p class="small muted fr" style="margin-top:10px">Detalles y fuentes en las lecturas de tendencia de la semana.</p>
 </section>
 
 <section class="slide" data-st="3" id="s-lg">
@@ -231,7 +231,7 @@
   <p class="kicker">Cómo se escribe un contrato</p>
   <h2>La ficha técnica del lote, comprobada en el puerto</h2>
   <div class="cols">
-    <pre class="yml" style="font-size:15px">tabla: plata_pedidos
+    <pre class="yml" data-lab="contrato" style="font-size:15px">tabla: plata_pedidos
 version: 1.0.0
 dominio: Ventas
 responsable: Equipo Comercial
@@ -384,7 +384,7 @@ frescura: {max_horas_desde_ultimo_dato: 36}</pre>
     </ol>
     <div>
       <div class="scard g fr"><h3>¿Confiarías en este número?</h3><p>Ahora sí puedes responder con evidencia: de dónde sale, que aguanta, quién responde por él y qué promete.</p></div>
-      <div class="scard t fr" style="margin-top:16px"><h3>Esta semana, en Canvas</h3><p>Lectura de tendencia con su encuesta · test · entregable práctico. Y después, la entrega final: las tres entregas corregidas.</p></div>
+      <div class="scard t fr" style="margin-top:16px"><h3>Esta semana, en Canvas</h3><p>Dos lecturas de tendencia con su cuestionario · test · entregable práctico. Y después, la entrega final: las tres entregas corregidas.</p></div>
     </div>
   </div>
 </section>
@@ -398,8 +398,11 @@ frescura: {max_horas_desde_ultimo_dato: 36}</pre>
 </section>
 </div>
 
-<script src="../../assets/hl.js"></script>
-<script src="../../assets/deck.js"></script>
+<script src="../../assets/hl.js?v=20261202b"></script>
+<script src="../../assets/sqllab.js?v=20261202b"></script>
+<script src="../laboratorio/ejemplos.js?v=20261202b"></script>
+<script src="notes.js?v=20261202b"></script>
+<script src="../../assets/deck.js?v=20261202b"></script>
 <script>
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

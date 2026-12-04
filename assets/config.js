@@ -1,7 +1,7 @@
-// Course-wide settings. Fill REPO once the GitHub repository exists (format: "user/repo").
-// While it is empty, the "Abrir en Colab" buttons stay disabled and only the download works.
+// Course-wide settings. REPO is the public GitHub repository (format: "user/repo") used by the Colab buttons.
+// Colab opens the notebook as it is on GitHub: push the repository so it shows the latest version.
 window.CURSO = {
-  REPO: '',
+  REPO: 'AndresOrdonez369/IngenieriaYArquitecturaDeDatosModernos',
   BRANCH: 'main',
 };
 
