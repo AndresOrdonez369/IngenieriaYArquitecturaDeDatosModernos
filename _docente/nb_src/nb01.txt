@@ -18,84 +18,111 @@ La pregunta del curso es **¿confiarías en este número?** Hoy empezamos por el
 @@md
 ## 0 · Configuración
 
-Ejecuta esta celda primero (Shift + Enter). Crea los datos y los carga en **DuckDB**, un motor de SQL analítico que funciona dentro del notebook, sin servidor. El SQL que vas a escribir es el mismo que usarías en Snowflake, BigQuery o Databricks SQL, con diferencias pequeñas.
+Son tres celdas. Ejecútalas en orden (Shift + Enter) antes de seguir.
+
+### 0.1 Librerías
 
 @@code
-# Configuración: librerías, datos sintéticos y una base DuckDB en memoria.
-# Todo se genera aquí mismo, así que el notebook no depende de archivos externos.
-import time, os                          # time: cronometrar consultas; os: tamaños de archivo
-import numpy as np                       # números aleatorios y vectores rápidos
-import pandas as pd                      # tablas en memoria (DataFrames)
-import duckdb                            # motor SQL analítico que corre dentro de Python
-import matplotlib.pyplot as plt          # gráficos
+import os                          # tamaño de los archivos
+import time                        # cronometrar consultas
+import numpy as np                 # números al azar
+import pandas as pd                # tablas en memoria (DataFrames)
+import duckdb                      # el motor SQL que corre dentro del notebook
+import matplotlib.pyplot as plt    # gráficos
 
-rng = np.random.default_rng(7)          # semilla fija: todos obtienen exactamente los mismos datos
-# Un millón de pedidos: suficiente para que las diferencias de rendimiento se noten (sección 8)
-N_CLIENTES, N_PEDIDOS = 20_000, 1_000_000
+print('DuckDB', duckdb.__version__)
 
-# --- Tabla de clientes: una fila por cliente ---
+@@md
+### 0.2 Los datos de Tiendas Killa
+
+Esta celda **inventa** los datos del caso: clientes, productos y pedidos. **No hace falta leerla para seguir la clase**: ejecútala y pasa a la siguiente. Usa una semilla fija, así que todos obtenemos exactamente los mismos datos.
+
+@@code
+rng = np.random.default_rng(7)     # semilla fija: los mismos datos en todas las máquinas
+N_CLIENTES = 20_000
+N_PEDIDOS = 1_000_000
+
+# --- 1. Clientes: una fila por cliente ---
 ciudades = ['Quito', 'Guayaquil', 'Cuenca', 'Manta', 'Loja', 'Ambato']
 clientes_df = pd.DataFrame({
-    'cliente_id': np.arange(1, N_CLIENTES + 1),          # identificadores 1, 2, …, 20 000
-    # p = probabilidad de cada ciudad (suma 1): Guayaquil y Quito concentran más clientes
+    'cliente_id': np.arange(1, N_CLIENTES + 1),
+    # p es la probabilidad de cada ciudad: Quito y Guayaquil tienen más clientes
     'ciudad': rng.choice(ciudades, N_CLIENTES, p=[0.30, 0.32, 0.13, 0.09, 0.07, 0.09]),
-    # Fecha de registro: 1 de enero de 2023 + entre 0 y 364 días al azar
+    # un día al azar de 2023
     'fecha_registro': pd.Timestamp('2023-01-01') + pd.to_timedelta(rng.integers(0, 365, N_CLIENTES), unit='D'),
 })
 
-# --- Tabla de productos: 60 productos, 10 por categoría ---
+# --- 2. Productos: 60 productos, 10 por categoría ---
 categorias = ['Abarrotes', 'Bebidas', 'Limpieza', 'Cuidado personal', 'Hogar', 'Mascotas']
 productos_df = pd.DataFrame({
     'producto_id': np.arange(1, 61),
-    'categoria': np.repeat(categorias, 10),                # cada categoría, 10 veces seguidas
-    'producto': [f'{c} {i:02d}' for c in categorias for i in range(1, 11)],  # "Abarrotes 01", …
-    'precio': np.round(rng.uniform(0.8, 25, 60), 2),       # precio al azar entre 0,80 y 25 dólares
+    'categoria': np.repeat(categorias, 10),
+    'producto': [f'{c} {i:02d}' for c in categorias for i in range(1, 11)],   # "Abarrotes 01", …
+    'precio': np.round(rng.uniform(0.8, 25, 60), 2),
 })
 
-# Pedidos: dos años, más ventas en diciembre y unos pocos clientes muy frecuentes
-dias = pd.date_range('2024-01-01', '2025-12-31', freq='D')   # los 731 días del período
-# Peso de cada día = base 1 + ola estacional (seno, ciclo de ~1 año) + extra en diciembre
-# + tendencia creciente (de 0 a 0,5). Un peso mayor significa más pedidos ese día.
-peso_dia = 1 + 0.25 * np.sin(np.arange(len(dias)) / 58) + np.where(dias.month == 12, 0.6, 0) + np.linspace(0, 0.5, len(dias))
-# Distribución de Pareto (cola larga): la mayoría compra poco y unos pocos compran muchísimo.
-# Esto explica, en la sección 3, por qué menos de la mitad supera el promedio.
+# --- 3. Pedidos: dos años de ventas ---
+dias = pd.date_range('2024-01-01', '2025-12-31', freq='D')
+# Peso de cada día (más peso = más pedidos): una ola a lo largo del año,
+# un extra en diciembre y una tendencia que sube poco a poco
+ola = 0.25 * np.sin(np.arange(len(dias)) / 58)
+extra_diciembre = np.where(dias.month == 12, 0.6, 0)
+tendencia = np.linspace(0, 0.5, len(dias))
+peso_dia = 1 + ola + extra_diciembre + tendencia
+
+# Unos pocos clientes compran muchísimo y unos pocos productos se venden muchísimo
 peso_cli = rng.pareto(1.5, N_CLIENTES) + 1
-peso_pro = rng.pareto(2.0, 60) + 1                         # algunos productos se venden mucho más
-# Producto de cada pedido (índice 0–59). Se divide por la suma porque p debe sumar 1.
-prod = rng.choice(60, N_PEDIDOS, p=peso_pro / peso_pro.sum())
-cantidad = rng.integers(1, 6, N_PEDIDOS)                   # de 1 a 5 unidades (el 6 queda fuera)
+peso_pro = rng.pareto(2.0, 60) + 1
+
+# Para cada pedido se elige al azar: producto, cantidad, cliente, día, hora y canal
+producto = rng.choice(60, N_PEDIDOS, p=peso_pro / peso_pro.sum())            # posición 0 a 59
+cantidad = rng.integers(1, 6, N_PEDIDOS)                                      # de 1 a 5 unidades
+cliente = rng.choice(N_CLIENTES, N_PEDIDOS, p=peso_cli / peso_cli.sum())      # posición 0 a 19 999
+dia = dias[rng.choice(len(dias), N_PEDIDOS, p=peso_dia / peso_dia.sum())]
+hora = pd.to_timedelta(rng.integers(8 * 3600, 21 * 3600, N_PEDIDOS), unit='s')   # entre las 8:00 y las 21:00
+canal = rng.choice(['tienda', 'app', 'web'], N_PEDIDOS, p=[0.55, 0.30, 0.15])
+precio = productos_df['precio'].to_numpy()[producto]                          # precio del producto elegido
+
 pedidos_df = pd.DataFrame({
     'pedido_id': np.arange(1, N_PEDIDOS + 1),
-    # Cliente elegido según su peso; +1 porque choice devuelve 0…19 999 y los id empiezan en 1
-    'cliente_id': rng.choice(N_CLIENTES, N_PEDIDOS, p=peso_cli / peso_cli.sum()) + 1,
-    'producto_id': prod + 1,
-    # Día elegido según su peso + una hora al azar entre las 8:00 y las 21:00 (en segundos)
-    'fecha': dias[rng.choice(len(dias), N_PEDIDOS, p=peso_dia / peso_dia.sum())]
-             + pd.to_timedelta(rng.integers(8 * 3600, 21 * 3600, N_PEDIDOS), unit='s'),
-    'canal': rng.choice(['tienda', 'app', 'web'], N_PEDIDOS, p=[0.55, 0.30, 0.15]),
+    'cliente_id': cliente + 1,          # +1: los identificadores empiezan en 1
+    'producto_id': producto + 1,
+    'fecha': dia + hora,
+    'canal': canal,
     'cantidad': cantidad,
-    # total = precio del producto elegido × cantidad (indexar el arreglo de precios con prod)
-    'total': np.round(productos_df['precio'].to_numpy()[prod] * cantidad, 2),
+    'total': np.round(precio * cantidad, 2),
 })
 
-con = duckdb.connect()                   # base analítica en memoria (sin archivo, sin servidor)
-# DuckDB puede leer un DataFrame de pandas por el nombre de su variable: así se crean las tablas
+@@md
+### 0.3 La base de datos
+
+**DuckDB** es un motor de SQL analítico que funciona dentro del notebook, sin servidor. El SQL de hoy es el mismo que usarías en Snowflake, BigQuery o Databricks SQL, con diferencias pequeñas.
+
+Aquí se crean las tres tablas y un atajo, `q("SELECT …")`, que ejecuta una consulta y muestra el resultado. Lo usarás en todo el notebook.
+
+@@code
+con = duckdb.connect()             # una base de datos en memoria: sin archivo y sin servidor
+
+# DuckDB puede leer un DataFrame de pandas por el nombre de su variable
 con.execute("CREATE TABLE clientes  AS SELECT * FROM clientes_df")
 con.execute("CREATE TABLE productos AS SELECT * FROM productos_df")
 con.execute("CREATE TABLE pedidos   AS SELECT * FROM pedidos_df")
 
-# Atajo usado en todo el notebook: q("SELECT …") ejecuta el SQL y devuelve un DataFrame
 def q(sql):
-    """Run a SQL query and return the result as a table (DataFrame)."""
+    """Ejecuta una consulta SQL y devuelve el resultado como tabla."""
     return con.sql(sql).df()
 
-# Mostrar los decimales con separador de miles y 2 decimales (1,234.56)
+# Mostrar los números con separador de miles y dos decimales: 1,234.56
 pd.options.display.float_format = '{:,.2f}'.format
-print('DuckDB', duckdb.__version__)
-# Comprobación final: cuántas filas tiene cada tabla. UNION ALL apila los tres conteos.
-# La última expresión de una celda es la que Jupyter muestra como tabla.
-q("SELECT 'clientes' AS tabla, count(*) AS filas FROM clientes UNION ALL "
-  "SELECT 'productos', count(*) FROM productos UNION ALL SELECT 'pedidos', count(*) FROM pedidos")
+
+# Comprobación: ¿cuántas filas tiene cada tabla? (UNION ALL apila los tres resultados)
+q("""
+SELECT 'clientes' AS tabla, count(*) AS filas FROM clientes
+UNION ALL
+SELECT 'productos', count(*) FROM productos
+UNION ALL
+SELECT 'pedidos', count(*) FROM pedidos
+""")
 
 @@md
 ## 1 · Mirar antes de preguntar
@@ -103,9 +130,13 @@ q("SELECT 'clientes' AS tabla, count(*) AS filas FROM clientes UNION ALL "
 **La idea.** Antes de cualquier consulta "avanzada" hay que saber qué es una fila. En `pedidos`, **una fila es una línea de venta**: un cliente compró cierta cantidad de un producto en un momento. A eso se le llama la **granularidad** de la tabla, y es lo primero que se pregunta de cualquier tabla.
 
 @@code
-# Primer vistazo a la tabla: las 5 filas más antiguas. Sirve para entender la granularidad
-# (qué representa una fila). ORDER BY va antes de LIMIT para que la muestra no sea al azar.
-q("SELECT * FROM pedidos ORDER BY fecha LIMIT 5")
+# Los cinco pedidos más antiguos. Mira qué representa una fila.
+q("""
+SELECT *
+FROM pedidos
+ORDER BY fecha
+LIMIT 5
+""")
 
 @@md
 ## 2 · `GROUP BY` resume (y por eso pierde el detalle)
@@ -117,16 +148,15 @@ q("SELECT * FROM pedidos ORDER BY fecha LIMIT 5")
 🔮 **Antes de ejecutar.** La tabla `pedidos` tiene 1 000 000 de filas y hay 6 ciudades. ¿Cuántas filas tendrá el resultado? ¿Qué ciudad crees que vende más?
 
 @@code
-# GROUP BY: un millón de filas se convierten en una fila por ciudad.
-# Se une pedidos con clientes porque la ciudad está en la tabla de clientes.
+# Ventas por ciudad: un millón de filas se convierte en una fila por ciudad
 q("""
 SELECT c.ciudad,
-       count(*)               AS pedidos,  -- cuántas filas (pedidos) cayeron en cada grupo
-       round(sum(p.total), 2) AS ventas    -- suma del dinero del grupo, redondeada a centavos
-FROM pedidos p                             -- p y c son alias: nombres cortos para cada tabla
-JOIN clientes c USING (cliente_id)   -- la misma columna en ambos lados: une por cliente_id
-GROUP BY c.ciudad                    -- una fila de resultado por cada ciudad distinta
-ORDER BY ventas DESC                 -- de mayor a menor; se puede ordenar por el alias
+       count(*)               AS pedidos,   -- cuántos pedidos tiene el grupo
+       round(sum(p.total), 2) AS ventas     -- cuánto dinero suma el grupo
+FROM pedidos p                              -- p y c son alias: nombres cortos de cada tabla
+JOIN clientes c USING (cliente_id)          -- la ciudad está en la tabla de clientes
+GROUP BY c.ciudad                           -- una fila por ciudad
+ORDER BY ventas DESC                        -- de mayor a menor
 """)
 
 @@md
@@ -147,57 +177,67 @@ Una **CTE** (*Common Table Expression*) es eso: `WITH nombre AS (consulta)`. Le 
 Primero la versión con **subconsultas anidadas**, para ver el problema:
 
 @@code
-# Versión A: subconsultas anidadas. Funciona, pero hay que leerla de adentro hacia afuera.
-# Pregunta: ¿cuántos clientes gastan más que el promedio de su propia ciudad?
-t0 = time.perf_counter()                 # reloj de alta precisión: marca el inicio
-a = q("""
+# Versión A: subconsultas anidadas. Funciona, pero se lee de adentro hacia afuera
+# y el gasto por cliente está escrito DOS veces (g y g2).
+q("""
 SELECT count(*) AS clientes_sobre_el_promedio
--- g: gasto total de cada cliente (una fila por cliente)
 FROM (SELECT c.cliente_id, c.ciudad, sum(p.total) AS gasto
       FROM pedidos p JOIN clientes c USING (cliente_id)
       GROUP BY c.cliente_id, c.ciudad) g
--- Se queda con los clientes cuyo gasto supera el promedio de SU ciudad.
--- Fíjate: el cálculo del gasto por cliente se repite completo (g2) dentro de la subconsulta.
 WHERE g.gasto > (SELECT avg(gasto)
                  FROM (SELECT c2.cliente_id, c2.ciudad, sum(p2.total) AS gasto
                        FROM pedidos p2 JOIN clientes c2 USING (cliente_id)
                        GROUP BY c2.cliente_id, c2.ciudad) g2
-                 WHERE g2.ciudad = g.ciudad)   -- correlacionada: depende de la fila de afuera
+                 WHERE g2.ciudad = g.ciudad)   -- el promedio de la ciudad de ese cliente
 """)
-print(f'{time.perf_counter() - t0:.2f} s')   # tiempo transcurrido, en segundos
-a                                            # mostrar el resultado
 
 @@md
 Ahora lo mismo con **CTE**. Se lee de arriba hacia abajo, y el gasto por cliente se escribe **una sola vez**.
 
-🔮 **Antes de ejecutar.** ¿Dará el mismo número? ¿Qué porcentaje de los clientes crees que está por encima del promedio de su ciudad: cerca del 50 %, más o menos?
+Cada paso de una CTE es una consulta completa: se puede ejecutar solo para revisarlo. Este es el **paso 1**, cuánto gastó cada cliente (se muestran los cinco que más gastaron).
 
 @@code
-# Versión B: la misma pregunta escrita como tres pasos con nombre (CTE).
-# Se lee de arriba hacia abajo y el gasto por cliente se define una sola vez.
-t0 = time.perf_counter()
-b = q("""
-WITH gasto_cliente AS (            -- paso 1: ¿cuánto gastó cada cliente?
+# Paso 1, solo: una fila por cliente con todo lo que gastó
+q("""
+SELECT c.cliente_id, c.ciudad, round(sum(p.total), 2) AS gasto
+FROM pedidos p
+JOIN clientes c USING (cliente_id)
+GROUP BY c.cliente_id, c.ciudad
+ORDER BY gasto DESC
+LIMIT 5
+""")
+
+@@md
+Y esta es la consulta completa. Cada paso usa el anterior, como en una receta.
+
+🔮 **Antes de ejecutar.** ¿Dará el mismo número que la versión anidada? ¿Qué porcentaje de los clientes crees que está por encima del promedio de su ciudad: cerca del 50 %, más o menos?
+
+@@code
+# Versión B: la misma pregunta en pasos con nombre. Se lee de arriba hacia abajo.
+q("""
+WITH gasto_cliente AS (        -- paso 1: cuánto gastó cada cliente
     SELECT c.cliente_id, c.ciudad, sum(p.total) AS gasto
-    FROM pedidos p JOIN clientes c USING (cliente_id)
+    FROM pedidos p
+    JOIN clientes c USING (cliente_id)
     GROUP BY c.cliente_id, c.ciudad
 ),
-promedio_ciudad AS (               -- paso 2: gasto promedio por ciudad (usa el paso 1)
+promedio_ciudad AS (           -- paso 2: el gasto promedio de cada ciudad (usa el paso 1)
     SELECT ciudad, avg(gasto) AS gasto_promedio
     FROM gasto_cliente
     GROUP BY ciudad
+),
+comparacion AS (               -- paso 3: ¿cada cliente supera el promedio de su ciudad?
+    SELECT g.cliente_id,
+           g.gasto > pc.gasto_promedio AS supera      -- verdadero o falso
+    FROM gasto_cliente g
+    JOIN promedio_ciudad pc USING (ciudad)
 )
--- Consulta final. Las subconsultas entre paréntesis devuelven un solo número (escalares).
--- 100.0 lleva decimal para que la división dé un porcentaje con decimales en cualquier motor.
-SELECT count(*)                                              AS clientes_sobre_el_promedio,
-       (SELECT count(*) FROM gasto_cliente)                  AS clientes_con_compras,
-       round(100.0 * count(*) / (SELECT count(*) FROM gasto_cliente), 1) AS porcentaje
-FROM gasto_cliente g
-JOIN promedio_ciudad pc USING (ciudad)                       -- paso 3: comparar
-WHERE g.gasto > pc.gasto_promedio                            -- solo los que superan su promedio
+-- Resultado: FILTER (WHERE …) cuenta solo las filas que cumplen la condición
+SELECT count(*) FILTER (WHERE supera)                              AS clientes_sobre_el_promedio,
+       count(*)                                                    AS clientes_con_compras,
+       round(100.0 * count(*) FILTER (WHERE supera) / count(*), 1) AS porcentaje
+FROM comparacion
 """)
-print(f'{time.perf_counter() - t0:.2f} s')
-b
 
 @@md
 **Qué deberías ver.** El mismo conteo en las dos versiones. Y una sorpresa: **bastante menos de la mitad** de los clientes está por encima del promedio. La razón es que unos pocos clientes compran muchísimo y suben el promedio (la media no es la mediana).
@@ -227,24 +267,27 @@ Analogía: una carrera con varias categorías. Todos corren y nadie desaparece; 
 🔮 **Antes de ejecutar.** Hay 6 ciudades. ¿Cuántas filas tendrá el resultado? ¿Crees que el producto número 1 será el mismo en todas?
 
 @@code
-# Función ventana: el top 3 de productos de cada ciudad.
-# Una ventana calcula un valor por fila mirando a sus vecinas, sin colapsar las filas.
+# Los tres productos más vendidos de cada ciudad
 q("""
-WITH ventas AS (                       -- una fila por ciudad y producto
+WITH ventas_producto AS (      -- paso 1: ventas de cada producto en cada ciudad
     SELECT c.ciudad, pr.producto, round(sum(p.total), 2) AS ventas
     FROM pedidos p
-    JOIN clientes  c  USING (cliente_id)    -- para saber la ciudad
-    JOIN productos pr USING (producto_id)   -- para saber el nombre del producto
+    JOIN clientes c   USING (cliente_id)     -- para saber la ciudad
+    JOIN productos pr USING (producto_id)    -- para saber el nombre del producto
     GROUP BY c.ciudad, pr.producto
 ),
-ordenado AS (                          -- puesto de cada producto dentro de su ciudad
-    -- row_number() numera 1, 2, 3… las filas de cada ciudad (PARTITION BY),
-    -- ordenadas de más a menos ventas (ORDER BY). La numeración reinicia en cada ciudad.
-    SELECT *, row_number() OVER (PARTITION BY ciudad ORDER BY ventas DESC) AS puesto
-    FROM ventas
+ordenadas AS (                 -- paso 2: el puesto de cada producto dentro de su ciudad
+    SELECT *,
+           row_number() OVER (
+               PARTITION BY ciudad           -- la numeración vuelve a empezar en cada ciudad
+               ORDER BY ventas DESC          -- el que más vende recibe el 1
+           ) AS puesto
+    FROM ventas_producto
 )
--- El filtro va afuera: WHERE se evalúa antes que las ventanas, por eso se usa una CTE
-SELECT * FROM ordenado WHERE puesto <= 3 ORDER BY ciudad, puesto
+SELECT *                       -- paso 3: quedarse con los tres primeros de cada ciudad
+FROM ordenadas
+WHERE puesto <= 3
+ORDER BY ciudad, puesto
 """)
 
 @@md
@@ -265,39 +308,46 @@ Fíjate en el patrón, porque es el más usado en la industria: **calcular el pu
 🔮 **Antes de ejecutar.** ¿Qué valor tendrá `mes_anterior` en la primera fila (enero de 2024)? ¿En qué mes esperas el mayor salto?
 
 @@code
-# LAG: poner en la misma fila las ventas del mes anterior para calcular la variación.
+# Ventas de cada mes junto a las del mes anterior
 mensual = q("""
-WITH mes AS (
-    -- date_trunc lleva cada fecha al primer día de su mes; ::DATE convierte a fecha sin hora
-    SELECT date_trunc('month', fecha)::DATE AS mes, sum(total) AS ventas
-    FROM pedidos GROUP BY 1            -- GROUP BY 1 = agrupar por la primera columna del SELECT
+WITH ventas_mes AS (           -- paso 1: una fila por mes
+    SELECT date_trunc('month', fecha)::DATE AS mes,   -- el primer día del mes de cada pedido
+           sum(total) AS ventas
+    FROM pedidos
+    GROUP BY mes
+),
+con_anterior AS (              -- paso 2: lag() trae el valor de la fila anterior
+    SELECT mes,
+           ventas,
+           lag(ventas) OVER (ORDER BY mes) AS mes_anterior
+    FROM ventas_mes
 )
-SELECT mes,
-       round(ventas, 2)                                   AS ventas,
-       -- lag(ventas) trae el valor de la fila anterior según ORDER BY mes (NULL en la primera)
-       round(lag(ventas) OVER (ORDER BY mes), 2)          AS mes_anterior,
-       -- variación % = (este mes / mes anterior - 1) × 100; si el anterior es NULL, da NULL
-       round(100 * (ventas / lag(ventas) OVER (ORDER BY mes) - 1), 1) AS variacion_pct
-FROM mes
+SELECT mes,                    -- paso 3: la variación en porcentaje
+       round(ventas, 2)                           AS ventas,
+       round(mes_anterior, 2)                     AS mes_anterior,
+       round(100 * (ventas / mes_anterior - 1), 1) AS variacion_pct
+FROM con_anterior
 ORDER BY mes
 """)
-mensual                                  # 24 filas: una por mes de 2024 y 2025
+mensual
 
 @@code
-# El mismo resultado como gráfico: barras = ventas, etiquetas = variación contra el mes anterior
-fig, ax = plt.subplots(figsize=(11, 3.6))      # lienzo ancho y bajo (pulgadas)
-# Un color por barra: dorado para diciembre, verde azulado para el resto
-colores = ['#d9a514' if m.month == 12 else '#0d8f8a' for m in pd.to_datetime(mensual['mes'])]
-# Eje x con texto 'AAAA-MM' para que cada mes aparezca como una etiqueta
-ax.bar(pd.to_datetime(mensual['mes']).dt.strftime('%Y-%m'), mensual['ventas'], color=colores)
-# Sobre cada barra se escribe la variación con signo (+12 %, -8 %)
-for i, v in enumerate(mensual['variacion_pct']):
-    if pd.notna(v):                              # el primer mes no tiene variación (NaN): se salta
-        ax.text(i, mensual['ventas'][i], f'{v:+.0f}%', ha='center', va='bottom', fontsize=8)
+# El mismo resultado como gráfico de barras, con diciembre en dorado
+meses = pd.to_datetime(mensual['mes'])
+colores = ['#d9a514' if m.month == 12 else '#0d8f8a' for m in meses]
+
+fig, ax = plt.subplots(figsize=(11, 3.6))
+ax.bar(meses.dt.strftime('%Y-%m'), mensual['ventas'], color=colores)
+
+# Sobre cada barra se escribe la variación contra el mes anterior
+for i, variacion in enumerate(mensual['variacion_pct']):
+    if pd.notna(variacion):                 # el primer mes no tiene variación
+        ax.text(i, mensual['ventas'][i], f'{variacion:+.0f}%', ha='center', va='bottom', fontsize=8)
+
 ax.set_title('Ventas por mes y variación contra el mes anterior (diciembre en dorado)')
-# Rotar las etiquetas del eje x y quitar los bordes superior y derecho (gráfico más limpio)
-ax.tick_params(axis='x', rotation=60); ax.spines[['top', 'right']].set_visible(False)
-plt.tight_layout(); plt.show()                   # ajustar márgenes y dibujar
+ax.tick_params(axis='x', rotation=60)
+plt.tight_layout()
+plt.show()
 
 @@md
 **Qué deberías ver.** 24 filas (dos años). La primera tiene `mes_anterior` vacío (`NaN`/`NULL`): no hay fila anterior, y por eso tampoco hay variación. Los dos diciembres saltan con fuerza y los eneros caen.
@@ -318,33 +368,42 @@ El `LAG` compararía la fila con la anterior de toda la tabla, aunque fuera de o
 🔮 **Antes de ejecutar.** La línea de la media móvil, ¿será más suave o más quebrada que la de ventas diarias? ¿En cuánto terminará el acumulado respecto al total del mes?
 
 @@code
-# Marcos de ventana: media móvil de 7 días y acumulado del mes, para nov. y dic. de 2025.
+# Ventas diarias de noviembre y diciembre de 2025, con dos cálculos de ventana
 diario = q("""
-WITH dia AS (                          -- una fila por día con sus ventas
-    SELECT fecha::DATE AS dia, sum(total) AS ventas    -- ::DATE quita la hora
+WITH ventas_dia AS (           -- paso 1: una fila por día
+    SELECT fecha::DATE AS dia,                -- ::DATE quita la hora
+           sum(total) AS ventas
     FROM pedidos
-    -- Intervalo semiabierto [1-nov, 1-ene): incluye todo el 31 de diciembre, hasta 23:59:59
     WHERE fecha >= '2025-11-01' AND fecha < '2026-01-01'
-    GROUP BY 1
+    GROUP BY dia
 )
 SELECT dia,
        round(ventas, 2) AS ventas,
-       -- Marco "6 filas anteriores + la actual" = 7 filas = 7 días (hay ventas todos los días).
-       -- Ojo: ROWS cuenta filas, no días; si faltara un día, el marco abarcaría más de 7 días.
-       round(avg(ventas) OVER (ORDER BY dia ROWS BETWEEN 6 PRECEDING AND CURRENT ROW), 2) AS media_movil_7d,
-       -- Acumulado: suma desde la primera fila del mes hasta la actual.
-       -- PARTITION BY mes hace que el acumulado vuelva a cero al empezar cada mes.
-       round(sum(ventas) OVER (PARTITION BY date_trunc('month', dia)
-                               ORDER BY dia ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW), 2) AS acumulado_mes
-FROM dia ORDER BY dia
+       -- media móvil: esta fila y las 6 anteriores
+       round(avg(ventas) OVER (
+           ORDER BY dia
+           ROWS BETWEEN 6 PRECEDING AND CURRENT ROW
+       ), 2) AS media_movil_7d,
+       -- acumulado del mes: desde el día 1 del mes hasta esta fila
+       round(sum(ventas) OVER (
+           PARTITION BY date_trunc('month', dia)
+           ORDER BY dia
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+       ), 2) AS acumulado_mes
+FROM ventas_dia
+ORDER BY dia
 """)
+diario.tail(5)                 # los últimos cinco días de diciembre
+
+@@code
+# Las ventas de cada día (gris) y su media móvil de 7 días (verde)
 fig, ax = plt.subplots(figsize=(11, 3.4))
-# Línea gris clara: ventas diarias (ruidosas); línea gruesa: media móvil (suavizada)
 ax.plot(diario['dia'], diario['ventas'], color='#b9c2cc', label='ventas del día')
 ax.plot(diario['dia'], diario['media_movil_7d'], color='#0d8f8a', lw=2.5, label='media móvil 7 días')
-ax.legend(frameon=False); ax.spines[['top', 'right']].set_visible(False)
-ax.set_title('Noviembre y diciembre de 2025'); plt.tight_layout(); plt.show()
-diario.tail(5)                           # últimas 5 filas: el acumulado del 31-dic = total del mes
+ax.legend(frameon=False)
+ax.set_title('Noviembre y diciembre de 2025')
+plt.tight_layout()
+plt.show()
 
 @@md
 **Qué deberías ver.** La media móvil es mucho más suave: cada punto promedia siete días y el ruido diario se cancela. El `acumulado_mes` del 31 de diciembre es exactamente el total de diciembre; como la ventana tiene `PARTITION BY` mes, el acumulado **vuelve a cero** el 1 de diciembre.
@@ -362,18 +421,21 @@ No. El 1 de noviembre solo existe una fila en el marco, el 2 hay dos, y así. El
 `row_number()` ordenado de la fecha más reciente a la más antigua, y te quedas con el puesto 1. Es **el mismo patrón** que se usa para eliminar duplicados: «de cada grupo de filas repetidas, conserva una».
 
 @@code
-# Patrón "último registro de cada grupo": la compra más reciente de cada cliente.
-# Es el mismo patrón que se usa para eliminar duplicados (conservar una fila por grupo).
+# La compra más reciente de cada cliente
 q("""
-WITH ordenado AS (
+WITH numeradas AS (            -- paso 1: numerar los pedidos de cada cliente, del más nuevo al más viejo
     SELECT cliente_id, pedido_id, fecha, total,
-           -- Numera los pedidos de cada cliente del más reciente (n = 1) al más antiguo
-           row_number() OVER (PARTITION BY cliente_id ORDER BY fecha DESC) AS n
+           row_number() OVER (
+               PARTITION BY cliente_id
+               ORDER BY fecha DESC
+           ) AS n
     FROM pedidos
 )
--- n = 1 deja exactamente una fila por cliente: su última compra
-SELECT count(*) AS clientes, min(fecha) AS ultima_compra_mas_antigua, max(fecha) AS ultima_compra_mas_reciente
-FROM ordenado WHERE n = 1
+SELECT count(*)   AS clientes,                 -- paso 2: n = 1 deja una fila por cliente
+       min(fecha) AS ultima_compra_mas_antigua,
+       max(fecha) AS ultima_compra_mas_reciente
+FROM numeradas
+WHERE n = 1
 """)
 
 @@md
@@ -384,25 +446,25 @@ Para cada pedido, los días que pasaron desde el pedido anterior **del mismo cli
 🔮 **Antes de ejecutar.** ¿Qué porcentaje de las compras crees que ocurre a 7 días o menos de la compra anterior del mismo cliente?
 
 @@code
-# ¿Cada cuánto vuelve un cliente? Días entre cada pedido y el pedido anterior del MISMO cliente.
+# Días entre cada pedido y el pedido anterior del MISMO cliente
 q("""
-WITH con_anterior AS (
+WITH con_anterior AS (         -- paso 1: junto a cada pedido, la fecha del anterior
     SELECT cliente_id, fecha,
-           -- PARTITION BY cliente_id: el "anterior" se busca solo entre pedidos del mismo cliente
-           lag(fecha) OVER (PARTITION BY cliente_id ORDER BY fecha) AS compra_anterior
+           lag(fecha) OVER (
+               PARTITION BY cliente_id        -- "anterior" solo entre pedidos del mismo cliente
+               ORDER BY fecha
+           ) AS compra_anterior
     FROM pedidos
 ),
-dias AS (
-    -- date_diff('day', inicio, fin) = días completos entre las dos fechas
+dias AS (                      -- paso 2: los días que pasaron entre las dos fechas
     SELECT date_diff('day', compra_anterior, fecha) AS dias_desde_anterior
     FROM con_anterior
-    WHERE compra_anterior IS NOT NULL          -- la primera compra no tiene una anterior
+    WHERE compra_anterior IS NOT NULL         -- la primera compra no tiene anterior
 )
-SELECT count(*)                                                    AS recompras,
-       round(median(dias_desde_anterior), 1)                       AS mediana_dias,
-       -- (condición)::INT convierte verdadero/falso en 1/0; su promedio es la proporción
-       round(100.0 * avg((dias_desde_anterior <= 7)::INT), 1)      AS pct_en_7_dias_o_menos,
-       round(100.0 * avg((dias_desde_anterior > 30)::INT), 1)      AS pct_mas_de_30_dias
+SELECT count(*)                              AS recompras,
+       round(median(dias_desde_anterior), 1) AS mediana_dias,
+       round(100.0 * count(*) FILTER (WHERE dias_desde_anterior <= 7) / count(*), 1) AS pct_en_7_dias_o_menos,
+       round(100.0 * count(*) FILTER (WHERE dias_desde_anterior > 30) / count(*), 1) AS pct_mas_de_30_dias
 FROM dias
 """)
 
@@ -423,45 +485,57 @@ Primero guardamos la misma tabla en los dos formatos.
 🔮 **Antes de ejecutar.** Son exactamente los mismos datos. ¿Cuál archivo pesará menos y, a ojo, cuántas veces menos?
 
 @@code
-# Guardar la misma tabla en dos formatos de archivo para comparar tamaño (y luego velocidad).
-# CSV: texto, fila por fila. HEADER escribe los nombres de columna en la primera línea.
-con.execute("COPY pedidos TO 'pedidos.csv' (HEADER, DELIMITER ',')")
-# Parquet: binario y columnar (guarda cada columna junta, con su tipo y comprimida)
-con.execute("COPY pedidos TO 'pedidos.parquet' (FORMAT PARQUET)")
-mb = lambda f: os.path.getsize(f) / 1e6     # función corta: tamaño del archivo en megabytes
-# :6.1f = número con 1 decimal alineado en 6 caracteres, para que las líneas queden parejas
-print(f"CSV:     {mb('pedidos.csv'):6.1f} MB")
-print(f"Parquet: {mb('pedidos.parquet'):6.1f} MB   ({mb('pedidos.csv') / mb('pedidos.parquet'):.1f} veces más pequeño)")
+# La misma tabla guardada en dos formatos de archivo
+con.execute("COPY pedidos TO 'pedidos.csv' (HEADER, DELIMITER ',')")     # texto, fila por fila
+con.execute("COPY pedidos TO 'pedidos.parquet' (FORMAT PARQUET)")        # binario, columna por columna
+
+def megas(archivo):
+    """Devuelve el tamaño de un archivo en megabytes."""
+    return os.path.getsize(archivo) / 1e6
+
+mb_csv = megas('pedidos.csv')
+mb_parquet = megas('pedidos.parquet')
+print(f"CSV:     {mb_csv:6.1f} MB")
+print(f"Parquet: {mb_parquet:6.1f} MB   ({mb_csv / mb_parquet:.1f} veces más pequeño)")
 
 @@md
-Ahora la **misma consulta** sobre cada archivo: ventas de diciembre de 2025 por canal. Medimos tres veces y nos quedamos con el tiempo del medio.
+Ahora la **misma consulta** sobre cada archivo: ventas de diciembre de 2025 por canal. Primero, un cronómetro: ejecuta la consulta tres veces y se queda con el tiempo del medio, porque una sola medida puede salir lenta por azar.
+
+@@code
+def cronometro(sql, repeticiones=3):
+    """Ejecuta la consulta varias veces y devuelve el tiempo del medio, en milisegundos."""
+    tiempos = []
+    for _ in range(repeticiones):
+        inicio = time.perf_counter()
+        con.execute(sql).fetchall()           # fetchall() obliga a calcular todo el resultado
+        tiempos.append(time.perf_counter() - inicio)
+    tiempos.sort()
+    return tiempos[repeticiones // 2] * 1000
+
+@@md
+La consulta es la misma para los dos archivos; solo cambia de dónde se lee (`FROM`). Por eso la escribimos una vez, con un hueco para el origen.
 
 🔮 **Antes de ejecutar.** ¿Cuál será más rápida y por cuánto: el doble, diez veces, cien veces?
 
 @@code
-# Misma consulta sobre CSV y sobre Parquet, cronometrada. Lo que cambia es cuánto hay que leer.
-def cronometro(sql, n=3):
-    """Run a query n times and return the median time in milliseconds."""
-    # Se mide n veces y se toma la mediana: una corrida aislada puede salir lenta por azar
-    tiempos = []
-    for _ in range(n):
-        # fetchall() obliga a ejecutar la consulta completa y traer todas las filas
-        t0 = time.perf_counter(); con.execute(sql).fetchall(); tiempos.append(time.perf_counter() - t0)
-    return sorted(tiempos)[n // 2] * 1000   # valor del medio (mediana) pasado a milisegundos
+def ventas_diciembre(origen):
+    """Ventas de diciembre de 2025 por canal, leyendo del origen que se indique."""
+    return f"""
+    SELECT canal, round(sum(total), 2) AS ventas
+    FROM {origen}
+    WHERE fecha >= '2025-12-01' AND fecha < '2026-01-01'
+    GROUP BY canal
+    ORDER BY ventas DESC
+    """
 
-# Plantilla de la consulta: {origen} se reemplaza con .format() por el archivo a leer
-consulta = """
-SELECT canal, round(sum(total), 2) AS ventas
-FROM {origen}
-WHERE fecha >= '2025-12-01' AND fecha < '2026-01-01'   -- solo diciembre de 2025
-GROUP BY canal ORDER BY ventas DESC                    -- usa 3 de las 7 columnas
-"""
-# read_csv debe leer todo el texto y convertirlo a números y fechas; read_parquet no
-t_csv = cronometro(consulta.format(origen="read_csv('pedidos.csv')"))
-t_par = cronometro(consulta.format(origen="read_parquet('pedidos.parquet')"))
+sql_csv = ventas_diciembre("read_csv('pedidos.csv')")
+sql_parquet = ventas_diciembre("read_parquet('pedidos.parquet')")
+
+t_csv = cronometro(sql_csv)
+t_par = cronometro(sql_parquet)
 print(f'CSV:     {t_csv:7.1f} ms')
 print(f'Parquet: {t_par:7.1f} ms   ({t_csv / t_par:.0f} veces más rápido)')
-q(consulta.format(origen="read_parquet('pedidos.parquet')"))   # el resultado: igual en ambos
+q(sql_parquet)                 # el resultado es el mismo con los dos archivos
 
 @@md
 **Qué deberías ver.** El mismo resultado, con una diferencia grande de tiempo a favor de Parquet. Los milisegundos exactos cambian en cada máquina; lo que se mantiene es el orden de magnitud. La consulta usa 3 de las 7 columnas: en CSV hay que leer y convertir las 7 del millón de filas; en Parquet se leen 3, ya con su tipo, y se saltan los bloques que no son de diciembre.
@@ -471,10 +545,10 @@ q(consulta.format(origen="read_parquet('pedidos.parquet')"))   # el resultado: i
 `EXPLAIN` muestra el plan sin ejecutar la consulta. Se lee **de abajo hacia arriba**: abajo se leen los datos, arriba se entrega el resultado.
 
 @@code
-# EXPLAIN devuelve el plan de ejecución sin ejecutar la consulta.
-# fetchall() da una lista de filas; [0][1] es el texto del plan (la segunda columna).
-plan = con.sql("EXPLAIN " + consulta.format(origen="read_parquet('pedidos.parquet')")).fetchall()[0][1]
-print(plan)                              # print respeta los saltos de línea y dibuja las cajas
+# EXPLAIN devuelve el plan de la consulta sin ejecutarla
+resultado = con.sql("EXPLAIN " + sql_parquet).fetchall()
+plan = resultado[0][1]         # primera fila, segunda columna: el texto del plan
+print(plan)
 
 @@md
 **Qué buscar en el plan.** En la caja de abajo (la lectura del Parquet) aparecen dos pistas de que el motor leyó menos:
@@ -487,29 +561,25 @@ print(plan)                              # print respeta los saltos de línea y 
 Guardamos la tabla en una carpeta por mes y repetimos la consulta filtrando por la columna de partición.
 
 @@code
-# Particionar: escribir un Parquet por mes, cada uno en su propia carpeta (mes=AAAA-MM).
+# Guardar la tabla en una carpeta por mes: pedidos_por_mes/mes=2025-12/…
 con.execute("""
--- Se añade la columna mes ('2025-12') con strftime, que da formato de texto a una fecha
-COPY (SELECT *, strftime(fecha, '%Y-%m') AS mes FROM pedidos)
--- PARTITION_BY (mes): una carpeta por cada valor de mes, al estilo Hive (mes=2025-12/).
--- OVERWRITE_OR_IGNORE: permite volver a ejecutar la celda aunque la carpeta ya exista.
+COPY (SELECT *, strftime(fecha, '%Y-%m') AS mes FROM pedidos)    -- se añade la columna mes: '2025-12'
 TO 'pedidos_por_mes' (FORMAT PARQUET, PARTITION_BY (mes), OVERWRITE_OR_IGNORE)
 """)
-carpetas = sorted(os.listdir('pedidos_por_mes'))           # nombres de las carpetas creadas
+carpetas = sorted(os.listdir('pedidos_por_mes'))
 print(len(carpetas), 'carpetas:', carpetas[:3], '...', carpetas[-1])
 
-consulta_part = """
+# La misma pregunta, filtrando por la columna de partición: se abre 1 de las 24 carpetas
+sql_particionado = """
 SELECT canal, round(sum(total), 2) AS ventas
--- */*.parquet: todos los archivos de todas las carpetas. hive_partitioning convierte
--- el nombre de la carpeta (mes=2025-12) en una columna mes que se puede filtrar.
-FROM read_parquet('pedidos_por_mes/*/*.parquet', hive_partitioning = true)
-WHERE mes = '2025-12'      -- filtro por la columna de partición: solo se abre 1 de 24 carpetas
-GROUP BY canal ORDER BY ventas DESC
+FROM read_parquet('pedidos_por_mes/*/*.parquet', hive_partitioning = true)   -- la carpeta se vuelve la columna mes
+WHERE mes = '2025-12'
+GROUP BY canal
+ORDER BY ventas DESC
 """
-t_part = cronometro(consulta_part)
-# Comparación de los tres tiempos (los números exactos dependen de la máquina)
+t_part = cronometro(sql_particionado)
 print(f'\nCSV: {t_csv:.1f} ms  ·  Parquet: {t_par:.1f} ms  ·  Parquet particionado por mes: {t_part:.1f} ms')
-q(consulta_part)                         # mismo resultado que con el Parquet sin particionar
+q(sql_particionado)
 
 @@md
 **Qué deberías ver.** 24 carpetas (`mes=2024-01` … `mes=2025-12`) y el mismo resultado. Con el filtro `mes = '2025-12'` el motor abre **1 de 24 carpetas**. Con un millón de filas la ganancia frente al Parquet simple puede ser pequeña (o nula: abrir muchos archivos también cuesta); con miles de millones de filas es la diferencia entre segundos y horas. La Semana 2 vuelve sobre esto con Spark.
@@ -553,3 +623,4 @@ En la sección 8 cambia la consulta por `SELECT * FROM … WHERE fecha >= '2025-
 - **Se reinició el entorno**: *Entorno de ejecución → Ejecutar todo*.
 - **Los tiempos no coinciden con los de la clase**: es normal, dependen de la máquina. Compara proporciones, no milisegundos.
 - **`IO Error` al escribir archivos**: borra la carpeta `pedidos_por_mes` desde el panel de archivos y ejecuta la celda otra vez.
+
