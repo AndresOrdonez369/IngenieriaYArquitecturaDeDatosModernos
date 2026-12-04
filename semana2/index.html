@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Semana 2 · Procesamiento distribuido y arquitecturas analíticas</title>
-<link rel="stylesheet" href="../assets/site.css?v=20261202b">
-<script src="../assets/config.js?v=20261202b"></script>
+<link rel="stylesheet" href="../assets/site.css?v=20261204">
+<script src="../assets/config.js?v=20261204"></script>
 </head>
 <body>
 <nav class="topbar"><div class="wrap">
-  <a class="brand" href="../">Datos <span>Modernos</span></a>
-  <a class="tab" href="../">Curso</a>
-  <a class="tab" href="../semana1/">Semana 1</a>
-  <a class="tab on" href="./">Semana 2</a>
-  <a class="tab" href="../semana3/">Semana 3</a>
+  <a class="brand" href="../index.html">Datos <span>Modernos</span></a>
+  <a class="tab" href="../index.html">Curso</a>
+  <a class="tab" href="../semana1/index.html">Semana 1</a>
+  <a class="tab on" href="index.html">Semana 2</a>
+  <a class="tab" href="../semana3/index.html">Semana 3</a>
 </div></nav>
 
 <header class="hero"><div class="wrap">
@@ -30,17 +30,17 @@
   <p class="kicker">La semana en cuatro pasos</p>
   <h2>Haz esto, en este orden</h2>
   <div class="grid g4">
-    <div class="card t-bronze"><span class="step-n">1</span><h3>Pre-quiz</h3><p>Al empezar la clase. No es nota: es tu punto de partida.</p><div class="btns"><a class="btn teal" href="quiz/?pre">Empezar</a></div></div>
-    <div class="card t-bronze"><span class="step-n">2</span><h3>Proyectos en clase</h3><p>Dos notebooks: Spark por dentro y el lago por capas.</p><div class="btns"><a class="btn alt" href="#proyectos">Ver los notebooks</a><a class="btn alt" href="codigo/">Código comentado</a></div></div>
-    <div class="card t-bronze"><span class="step-n">3</span><h3>Repasa</h3><p>Las slides de la clase y la guía de estudio.</p><div class="btns"><a class="btn alt" href="slides/">Slides</a><a class="btn alt" href="guia/">Guía</a></div></div>
-    <div class="card t-bronze"><span class="step-n">4</span><h3>Quiz final</h3><p>Las cinco ideas clave vuelven: mide tu avance.</p><div class="btns"><a class="btn teal" href="quiz/?final">Empezar</a></div></div>
+    <div class="card t-bronze"><span class="step-n">1</span><h3>Pre-quiz</h3><p>Al empezar la clase. No es nota: es tu punto de partida.</p><div class="btns"><a class="btn teal" href="quiz/index.html?pre">Empezar</a></div></div>
+    <div class="card t-bronze"><span class="step-n">2</span><h3>Proyectos en clase</h3><p>Dos notebooks: Spark por dentro y el lago por capas.</p><div class="btns"><a class="btn alt" href="#proyectos">Ver los notebooks</a><a class="btn alt" href="codigo/index.html">Código comentado</a></div></div>
+    <div class="card t-bronze"><span class="step-n">3</span><h3>Repasa</h3><p>Las slides de la clase y la guía de estudio.</p><div class="btns"><a class="btn alt" href="slides/index.html">Slides</a><a class="btn alt" href="guia/index.html">Guía</a></div></div>
+    <div class="card t-bronze"><span class="step-n">4</span><h3>Quiz final</h3><p>Las cinco ideas clave vuelven: mide tu avance.</p><div class="btns"><a class="btn teal" href="quiz/index.html?final">Empezar</a></div></div>
   </div>
 </div></section>
 
 <section><div class="wrap">
   <p class="kicker">Recorderis</p>
   <h2>De dónde venimos</h2>
-  <div class="note"><p>La semana pasada construimos el camino de un número en una sola máquina: consultas con CTE y ventanas, la regla de <b>leer menos</b>, y un pipeline que cuenta sus filas, se puede repetir sin duplicar y se detiene cuando la fuente cambia. Si quieres repasar: <a href="../semana1/guia/">guía de la Semana 1</a> y <a href="../semana1/#proyectos">sus notebooks</a>. Esta semana ese mismo camino tiene que aguantar cuando los datos crecen.</p></div>
+  <div class="note"><p>La semana pasada construimos el camino de un número en una sola máquina: consultas con CTE y ventanas, la regla de <b>leer menos</b>, y un pipeline que cuenta sus filas, se puede repetir sin duplicar y se detiene cuando la fuente cambia. Si quieres repasar: <a href="../semana1/guia/index.html">guía de la Semana 1</a> y <a href="../semana1/index.html#proyectos">sus notebooks</a>. Esta semana ese mismo camino tiene que aguantar cuando los datos crecen.</p></div>
 </div></section>
 
 <section><div class="wrap">
@@ -124,10 +124,10 @@
   <p class="kicker">Material de apoyo</p>
   <h2>Para repasar después de la clase</h2>
   <div class="grid g3">
-    <div class="card"><h3>Slides interactivas</h3><p>El mapa de la sesión y las animaciones: los ejecutores, el pedido perezoso, el shuffle, la caída a media escritura y el modelo estrella.</p><p class="small muted">Teclas: <kbd>→</kbd> avanza, <kbd>O</kbd> vista general, <kbd>P</kbd> vista del profesor con notas, <kbd>Q</kbd> SQL en vivo, <kbd>?</kbd> todos los atajos.</p><div class="btns"><a class="btn alt" href="slides/">Abrir las slides</a></div></div>
-    <div class="card t-teal"><h3>Código comentado</h3><p>Los notebooks completos para leer sin instalar nada: cada línea explicada en español, con sus resultados a la vista. Para proyectar: <kbd>J</kbd>/<kbd>K</kbd> recorren las celdas y <kbd>+</kbd> agranda la letra.</p><div class="btns"><a class="btn alt" href="codigo/">Leer el código</a></div></div>
-    <div class="card t-violet"><h3>Laboratorio SQL en vivo</h3><p>Las consultas de la semana listas para ejecutar en el navegador, con un DuckDB real y los datos de Tiendas Killa. Cambia una línea, pulsa <b>Ejecutar</b> y mira qué pasa.</p><div class="btns"><a class="btn alt" href="laboratorio/">Abrir el laboratorio</a></div></div>
-    <div class="card"><h3>Guía de estudio</h3><p>Los dos temas paso a paso, con ejemplos pequeños, fórmulas de bolsillo y glosario.</p><div class="btns"><a class="btn alt" href="guia/">Abrir la guía</a></div></div>
+    <div class="card"><h3>Slides interactivas</h3><p>El mapa de la sesión y las animaciones: los ejecutores, el pedido perezoso, el shuffle, la caída a media escritura y el modelo estrella.</p><p class="small muted">Teclas: <kbd>→</kbd> avanza, <kbd>O</kbd> vista general, <kbd>P</kbd> vista del profesor con notas, <kbd>Q</kbd> SQL en vivo, <kbd>?</kbd> todos los atajos.</p><div class="btns"><a class="btn alt" href="slides/index.html">Abrir las slides</a></div></div>
+    <div class="card t-teal"><h3>Código comentado</h3><p>Los notebooks completos para leer sin instalar nada: cada línea explicada en español, con sus resultados a la vista. Para proyectar: <kbd>J</kbd>/<kbd>K</kbd> recorren las celdas y <kbd>+</kbd> agranda la letra.</p><div class="btns"><a class="btn alt" href="codigo/index.html">Leer el código</a></div></div>
+    <div class="card t-violet"><h3>Laboratorio SQL en vivo</h3><p>Las consultas de la semana listas para ejecutar en el navegador, con un DuckDB real y los datos de Tiendas Killa. Cambia una línea, pulsa <b>Ejecutar</b> y mira qué pasa.</p><div class="btns"><a class="btn alt" href="laboratorio/index.html">Abrir el laboratorio</a></div></div>
+    <div class="card"><h3>Guía de estudio</h3><p>Los dos temas paso a paso, con ejemplos pequeños, fórmulas de bolsillo y glosario.</p><div class="btns"><a class="btn alt" href="guia/index.html">Abrir la guía</a></div></div>
     <div class="card"><h3>En Canvas</h3><p>Las dos lecturas de tendencia con su cuestionario, el test de la semana y el entregable práctico se publican y se entregan en Canvas.</p></div>
   </div>
 </div></section>

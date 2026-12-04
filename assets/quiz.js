@@ -85,7 +85,7 @@
   function next() { if (i < qs.length - 1) { i++; ask(); scrollTo(0, 0); } else finish(); }
 
   function finish() {
-    if (projector) return h(`<div class="qcard qintro"><h1>Fin del ${label.toLowerCase()}</h1><div class="btns"><a class="btn" href="../">Volver a la semana</a><button class="btn alt" onclick="location.reload()">Repetir</button></div></div>`);
+    if (projector) return h(`<div class="qcard qintro"><h1>Fin del ${label.toLowerCase()}</h1><div class="btns"><a class="btn" href="../index.html">Volver a la semana</a><button class="btn alt" onclick="location.reload()">Repetir</button></div></div>`);
     const ini = name.normalize('NFD').replace(/[^A-Za-z ]/g, '').split(/\s+/).map((w) => w[0] || '').join('').toUpperCase().slice(0, 3) || 'X';
     const sum = (score * 7 + right * 13 + semana * 31 + (mode === 'pre' ? 3 : 5)) % 97;
     const code = `S${semana}-${mode === 'pre' ? 'PRE' : 'FIN'}-${ini}-${right}de${qs.length}-${score}-${String(sum).padStart(2, '0')}`;
@@ -100,7 +100,7 @@
       ${mode === 'pre' ? '<p>Este número no es una nota. Guárdalo: al final de la clase lo comparas.</p>' : ''}
       <p><b>Tu código de resultado.</b> Cópialo y pégalo en el chat de la clase:</p>
       <div class="qcode"><code id="cd">${code}</code><button class="btn" id="cp">Copiar</button></div>
-      <div class="btns"><a class="btn alt" href="../">Volver a la semana</a><button class="btn alt" onclick="location.reload()">Intentar otra vez</button></div>
+      <div class="btns"><a class="btn alt" href="../index.html">Volver a la semana</a><button class="btn alt" onclick="location.reload()">Intentar otra vez</button></div>
     </div>`);
     document.getElementById('cp').onclick = async (e) => {
       try { await navigator.clipboard.writeText(code); e.target.textContent = 'Copiado'; } catch (err) { getSelection().selectAllChildren(document.getElementById('cd')); }

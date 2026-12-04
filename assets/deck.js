@@ -15,7 +15,13 @@
   const chan = 'BroadcastChannel' in window ? new BroadcastChannel(`deck:${location.pathname}`) : null;
   let cur = 0, remote = false;
   const $ = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
-  const titleOf = (s) => (s.querySelector('h1, h2')?.textContent || s.querySelector('.kicker')?.textContent || '').trim();
+  const textOf = (el) => { // a <br> inside a title counts as a space
+    if (!el) return '';
+    const c = el.cloneNode(true);
+    c.querySelectorAll('br').forEach((b) => b.replaceWith(' '));
+    return c.textContent.replace(/\s+/g, ' ').trim();
+  };
+  const titleOf = (s) => textOf(s.querySelector('h1, h2')) || textOf(s.querySelector('.kicker'));
 
   // ---- Session route (the thread of the class) --------------------------------------------
   const names = (stage.dataset.stations || '').split('|').filter(Boolean);
@@ -27,7 +33,7 @@
   const hasLab = !!(window.LAB && window.SQLLab);
   const bar = $('<div id="bar"><i></i></div>');
   const ctl = $(`<div id="ctl">
-    <a href="../">← Semana</a><span id="cnt"></span>
+    <a href="../index.html">← Semana</a><span id="cnt"></span>
     <button id="bo" title="Vista general (O)" aria-label="Vista general">▦</button>
     ${hasLab ? '<button id="bq" title="SQL en vivo (Q)" aria-label="SQL en vivo">SQL</button>' : ''}
     <button id="bh" title="Atajos de teclado (?)" aria-label="Ayuda">?</button>
@@ -111,14 +117,19 @@
     else if (cur > 0) show(cur - 1, true);
   }
   // Go to slide i with exactly f fragments visible (used by the presenter sync).
+  // It sets the fragments directly (never moves to another slide) and does not broadcast back:
+  // an echo arriving late would pull the other window to an older position.
   function goTo(i, f) {
     remote = true;
     if (i !== cur) show(i);
-    let guard = 200;
-    while (shownCount() < f && guard--) next();
-    while (shownCount() > f && guard--) prev();
+    const s = slides[cur];
+    frags(s).forEach((x, k) => {
+      if (k < f && !x.classList.contains('on')) { x.classList.add('on'); s.dispatchEvent(new CustomEvent('step', { detail: x })); }
+      else if (k >= f) x.classList.remove('on');
+    });
+    syncSteps(s);
+    if (PRESENTER) updatePresenter();
     remote = false;
-    changed();
   }
   function changed() {
     if (!remote && chan) chan.postMessage({ i: cur, f: shownCount() });
@@ -160,7 +171,7 @@
     if (!drawer) {
       drawer = $(`<div id="drawer"><div class="dr-head"><b>SQL en vivo</b>
         <select aria-label="Ejemplo">${window.LAB.grupos.map((g) => `<optgroup label="${g.titulo}">${g.ejemplos.map((e) => `<option value="${e.id}">${e.titulo}</option>`).join('')}</optgroup>`).join('')}</select>
-        <a href="../laboratorio/" target="_blank" rel="noopener" title="Abrir el laboratorio completo">↗</a>
+        <a href="../laboratorio/index.html" target="_blank" rel="noopener" title="Abrir el laboratorio completo">↗</a>
         <button class="dr-x" aria-label="Cerrar">✕</button></div><div class="dr-body"></div></div>`);
       stage.appendChild(drawer);
       const sel = drawer.querySelector('select');

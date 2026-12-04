@@ -1,5 +1,5 @@
 /* Slide deck engine styles. Slides are designed on a fixed 1280x720 stage that scales to the window. */
-@import url('site.css?v=20261202b');
+@import url('site.css?v=20261204');
 
 html, body { height: 100%; overflow: hidden; background: #0c1722; }
 #stage { position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px; transform-origin: center; background: var(--paper); overflow: hidden; border-radius: 6px; box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
