@@ -21,44 +21,56 @@ La semana pasada el pipeline corría en una sola máquina. La pregunta de hoy es
 Crea la sesión de Spark y los datos de *Tiendas Killa*: tres millones de pedidos generados dentro de Spark, sin archivos.
 
 @@code
-# Setup: Spark session and synthetic data generated inside Spark
-import time
-import pandas as pd
-import matplotlib.pyplot as plt
-from pyspark.sql import SparkSession, functions as F
+# Configuración: crea la sesión de Spark y genera los datos sintéticos DENTRO de Spark.
+# Así no se depende de archivos externos y los tres millones de filas nacen ya repartidas.
+import time                                    # para cronometrar transformaciones y acciones
+import pandas as pd                            # para las tablas pequeñas de resultados
+import matplotlib.pyplot as plt                # para los gráficos de barras
+from pyspark.sql import SparkSession, functions as F   # F reúne las funciones de columna
 
+# SparkSession es la puerta de entrada a Spark. Vive en el *driver*: el proceso que planifica.
 spark = (SparkSession.builder
-         .master('local[4]')                              # 4 worker threads: our "executors"
-         .appName('NB03')
-         .config('spark.driver.memory', '2g')
-         .config('spark.sql.shuffle.partitions', '8')     # explained in section 5
-         .config('spark.ui.showConsoleProgress', 'false')
-         .getOrCreate())
-spark.sparkContext.setLogLevel('ERROR')
+         .master('local[4]')                              # 4 hilos de trabajo: nuestros «ejecutores»
+         .appName('NB03')                                 # nombre que aparece en la interfaz de Spark
+         .config('spark.driver.memory', '2g')             # en modo local todo corre en el driver
+         .config('spark.sql.shuffle.partitions', '8')     # se explica en la sección 5 (valor de fábrica: 200)
+         .config('spark.ui.showConsoleProgress', 'false') # oculta la barra de progreso en la salida
+         .getOrCreate())                                  # reutiliza la sesión si ya existe
+spark.sparkContext.setLogLevel('ERROR')          # solo muestra errores, no avisos informativos
 
-N = 3_000_000
+N = 3_000_000                                    # número de pedidos a generar
 ciudades = ['Quito', 'Guayaquil', 'Cuenca', 'Manta', 'Loja', 'Ambato']
 
+# Dimensión de clientes: spark.range crea una columna 'id' con los números 1..20 000.
 clientes = (spark.range(1, 20_001).withColumnRenamed('id', 'cliente_id')
+            # element_at toma el elemento i (desde 1) del arreglo de ciudades;
+            # cliente_id % 6 + 1 va de 1 a 6, así las ciudades se asignan en ciclo
             .withColumn('ciudad', F.element_at(F.array(*[F.lit(c) for c in ciudades]),
                                                (F.col('cliente_id') % 6 + 1).cast('int'))))
 
+# Tabla de pedidos: cada withColumn es una TRANSFORMACIÓN; todavía no se calcula nada.
 pedidos = (spark.range(1, N + 1).withColumnRenamed('id', 'pedido_id')
-           .withColumn('r', F.rand(7))
-           # customer 1 is a wholesaler with a quarter of all orders (used in section 6)
+           .withColumn('r', F.rand(7))     # número aleatorio en [0, 1); la semilla 7 lo hace repetible
+           # el cliente 1 es un mayorista con la cuarta parte de los pedidos (se usa en la sección 6);
+           # el 75 % restante se reparte al azar entre los clientes 1..20 000
            .withColumn('cliente_id', F.when(F.col('r') < 0.25, 1)
                                       .otherwise((F.rand(1) * 20_000).cast('int') + 1))
-           .withColumn('producto_id', (F.rand(2) * 60).cast('int') + 1)
+           .withColumn('producto_id', (F.rand(2) * 60).cast('int') + 1)      # 60 productos: 1..60
+           # fecha: 2024-01-01 más 0..730 días, es decir, todo 2024 (bisiesto) y todo 2025
            .withColumn('fecha', F.date_add(F.lit('2024-01-01'), (F.rand(3) * 731).cast('int')))
-           .withColumn('c', F.rand(4))
+           .withColumn('c', F.rand(4))     # auxiliar para sortear el canal
+           # canal: 55 % tienda, 30 % app y 15 % web
            .withColumn('canal', F.when(F.col('c') < 0.55, 'tienda').when(F.col('c') < 0.85, 'app').otherwise('web'))
-           .withColumn('cantidad', (F.rand(5) * 5).cast('int') + 1)
+           .withColumn('cantidad', (F.rand(5) * 5).cast('int') + 1)         # de 1 a 5 unidades
+           # total = precio fijo por producto (entre 1.0 y 24.9, derivado de producto_id) × cantidad
            .withColumn('total', F.round((1 + (F.col('producto_id') * 37 % 240) / 10) * F.col('cantidad'), 2))
-           .drop('r', 'c'))
+           .drop('r', 'c'))                # se descartan las columnas auxiliares
 
-pedidos = pedidos.cache()          # keep the generated rows in memory so every section reuses them
+# cache() también es perezoso: solo marca el DataFrame. Se guarda en memoria con la primera acción.
+pedidos = pedidos.cache()          # guarda las filas generadas para que cada sección las reutilice
+# count() es una ACCIÓN: aquí Spark genera de verdad las filas (y llena la caché).
 print('Spark', spark.version, '· pedidos:', f'{pedidos.count():,}', '· clientes:', f'{clientes.count():,}')
-pedidos.show(5)
+pedidos.show(5)                    # otra acción: muestra las primeras 5 filas
 
 @@md
 ## 1 · El mismo trabajo, otro motor
@@ -71,24 +83,32 @@ pedidos.show(5)
 🔮 **Antes de ejecutar.** La misma pregunta escrita de las dos formas: ventas de diciembre de 2025 por canal. ¿Darán el mismo resultado? ¿Cuántas filas?
 
 @@code
-# Way 1: SQL, exactly as in week 1
-pedidos.createOrReplaceTempView('pedidos')
+# La misma pregunta (ventas de diciembre de 2025 por canal) escrita de dos maneras.
+# Las dos pasan por el mismo optimizador y terminan en el mismo plan físico.
+
+# Forma 1: SQL, exactamente como en la Semana 1
+pedidos.createOrReplaceTempView('pedidos')   # da un nombre SQL al DataFrame (solo en esta sesión)
 sql = spark.sql("""
+    -- SELECT elige las columnas de salida y calcula las métricas por grupo
     SELECT canal, round(sum(total), 2) AS ventas, count(*) AS pedidos
     FROM pedidos
+    -- los datos terminan el 2025-12-31, así que esto es diciembre de 2025
     WHERE fecha >= '2025-12-01'
+    -- una fila de resultado por cada canal
     GROUP BY canal
+    -- de mayor a menor venta
     ORDER BY ventas DESC
 """)
-sql.show()
+sql.show()                                   # acción: ejecuta la consulta y la imprime
 
-# Way 2: the DataFrame API. Each method returns a new DataFrame
+# Forma 2: la API de DataFrame. Cada método devuelve un DataFrame nuevo (no modifica el anterior)
 api = (pedidos
-       .filter(F.col('fecha') >= '2025-12-01')
-       .groupBy('canal')
+       .filter(F.col('fecha') >= '2025-12-01')                    # = WHERE
+       .groupBy('canal')                                           # = GROUP BY
+       # agg calcula las métricas de cada grupo; .alias() equivale a AS en SQL
        .agg(F.round(F.sum('total'), 2).alias('ventas'), F.count('*').alias('pedidos'))
-       .orderBy(F.desc('ventas')))
-api.show()
+       .orderBy(F.desc('ventas')))                                 # = ORDER BY ... DESC
+api.show()                                   # acción: hasta aquí no se había calculado nada
 
 @@md
 **Qué deberías ver.** Dos tablas idénticas de tres filas. `filter` es el `WHERE`, `groupBy().agg()` es el `GROUP BY`, `orderBy` es el `ORDER BY`. En un equipo de trabajo se usan las dos: SQL para las consultas, la API cuando la lógica se arma por partes en Python.
@@ -106,20 +126,25 @@ Analogía: en un restaurante, anotar el pedido no cocina nada. El mesero puede a
 🔮 **Antes de ejecutar.** Vamos a encadenar cuatro transformaciones sobre tres millones de filas, con un `join` incluido, y a cronometrar. ¿Cuánto tardarán las cuatro transformaciones? ¿Y la acción final?
 
 @@code
+# Experimento de pereza: se cronometran por separado cuatro transformaciones y una acción.
+# perf_counter() da un reloj de alta precisión; se resta para obtener la duración.
 t0 = time.perf_counter()
-paso1 = pedidos.filter(F.col('fecha') >= '2025-12-01')                     # transformation
-paso2 = paso1.join(clientes, 'cliente_id')                                 # transformation
-paso3 = paso2.groupBy('ciudad', 'canal').agg(F.round(F.sum('total'), 2).alias('ventas'))   # transformation
-paso4 = paso3.orderBy(F.desc('ventas'))                                    # transformation
-t_describir = time.perf_counter() - t0
+paso1 = pedidos.filter(F.col('fecha') >= '2025-12-01')                     # transformación
+paso2 = paso1.join(clientes, 'cliente_id')                                 # transformación
+paso3 = paso2.groupBy('ciudad', 'canal').agg(F.round(F.sum('total'), 2).alias('ventas'))   # transformación
+paso4 = paso3.orderBy(F.desc('ventas'))                                    # transformación
+t_describir = time.perf_counter() - t0       # solo se armó el plan: no se leyó ninguna fila
 
 t0 = time.perf_counter()
-resultado = paso4.toPandas()                                               # ACTION: now Spark works
+# toPandas() es una ACCIÓN: ejecuta todo el plan y trae el resultado al driver como DataFrame
+# de pandas. Úsala solo con resultados pequeños: todo debe caber en la memoria del driver.
+resultado = paso4.toPandas()                                               # ACCIÓN: ahora Spark trabaja
 t_ejecutar = time.perf_counter() - t0
 
+# Se multiplica por 1000 para mostrar milisegundos
 print(f'Cuatro transformaciones: {t_describir * 1000:8.1f} ms   (solo se describió el trabajo)')
 print(f'Una acción:              {t_ejecutar * 1000:8.1f} ms   (aquí se hizo todo)')
-resultado.head(6)
+resultado.head(6)                            # ya es pandas: se muestra sin volver a Spark
 
 @@md
 **Qué deberías ver.** Las cuatro transformaciones tardan milisegundos: Spark solo anotó el pedido. La acción tarda cientos de veces más, porque ahí se leyeron los tres millones de filas.
@@ -139,10 +164,14 @@ Escribimos la consulta **mal a propósito**: primero el `join` de los tres millo
 🔮 **Antes de ejecutar.** En el plan, ¿el filtro aparecerá antes o después de la unión?
 
 @@code
+# Consulta escrita «mal» a propósito (une primero, filtra después) para ver si Catalyst,
+# el optimizador de Spark, reordena los pasos.
 mal_escrita = (pedidos
-               .join(clientes, 'cliente_id')                    # join everything first...
-               .filter(F.col('fecha') >= '2025-12-01')          # ...and filter later
+               .join(clientes, 'cliente_id')                    # primero se une todo...
+               .filter(F.col('fecha') >= '2025-12-01')          # ...y después se filtra
                .groupBy('ciudad').agg(F.sum('total').alias('ventas')))
+# explain() imprime el plan físico SIN ejecutarlo. Se lee de abajo (lectura) hacia arriba (resultado).
+# Fíjate en dónde aparece el Filter respecto del BroadcastHashJoin (empuje de predicados).
 mal_escrita.explain()
 
 @@md
@@ -166,10 +195,14 @@ Tres palabras del plan que vale la pena reconocer:
 - Una **tarea** es una partición procesada por un ejecutor.
 
 @@code
+# Cuántas particiones tiene pedidos y cuántas filas hay en cada una.
+# .rdd expone el DataFrame como RDD (la estructura de bajo nivel) para preguntar su número de particiones.
 print('Particiones de pedidos:', pedidos.rdd.getNumPartitions())
+# spark_partition_id() devuelve, para cada fila, el número de la partición donde vive.
+# Agrupar por ese número y contar muestra el tamaño de cada partición.
 por_particion = (pedidos.groupBy(F.spark_partition_id().alias('particion'))
-                 .count().orderBy('particion').toPandas())
-por_particion
+                 .count().orderBy('particion').toPandas())   # toPandas() es la acción
+por_particion                                # con local[4] se esperan 4 particiones iguales
 
 @@md
 **Qué deberías ver.** Cuatro particiones (una por hilo de `local[4]`) con 750 000 filas cada una: el trabajo quedó repartido en partes iguales.
@@ -180,7 +213,10 @@ Se puede cambiar el número de particiones:
 - `coalesce(n)` junta particiones vecinas sin mover todo. Sirve para reducir.
 
 @@code
+# Cambiar el número de particiones. getNumPartitions() solo consulta el plan: no procesa filas.
+# repartition(16): reparte de nuevo TODAS las filas en 16 particiones (provoca un shuffle).
 print('repartition(16):', pedidos.repartition(16).rdd.getNumPartitions(), 'particiones')
+# coalesce(2): junta particiones vecinas sin barajar; es más barato, pero solo sirve para reducir.
 print('coalesce(2):    ', pedidos.coalesce(2).rdd.getNumPartitions(), 'particiones')
 
 @@md
@@ -201,13 +237,21 @@ Contemos los `Exchange` de dos consultas.
 🔮 **Antes de ejecutar.** ¿Cuántos `Exchange` tendrá un `filter` + `select`? ¿Y un `groupBy`?
 
 @@code
+# Cuenta los Exchange (shuffles) en el plan de una transformación estrecha y de una ancha.
 def plan(df):
     """Physical plan as text."""
+    # Devuelve el plan físico como texto. _jdf es el DataFrame del lado de Java (API interna
+    # de PySpark); queryExecution().executedPlan() es el plan que Spark realmente ejecutaría.
     return df._jdf.queryExecution().executedPlan().toString()
 
+# Estrecha: cada partición filtra y selecciona sus filas sin mirar las de otras particiones.
 estrecha = pedidos.filter(F.col('canal') == 'web').select('pedido_id', 'total')
+# Ancha: para sumar por cliente, todas las filas de un mismo cliente deben juntarse
+# en la misma partición. Spark suma primero dentro de cada partición (partial_sum) y
+# luego baraja solo esos subtotales: por eso hay un único Exchange.
 ancha = pedidos.groupBy('cliente_id').agg(F.sum('total').alias('gasto'))
 
+# str.count cuenta cuántas veces aparece la palabra 'Exchange' en el texto del plan
 print('filter + select →', plan(estrecha).count('Exchange'), 'Exchange')
 print('groupBy         →', plan(ancha).count('Exchange'), 'Exchange')
 
@@ -221,26 +265,35 @@ Después de un *shuffle*, las filas quedan repartidas en `spark.sql.shuffle.part
 🔮 **Antes de ejecutar.** ¿Cuál será el más rápido: 1, 8, 200 o 2 000 particiones?
 
 @@code
+# Mide el mismo groupBy con 1, 8, 200 y 2 000 particiones de shuffle para ver el efecto
+# del número de particiones sobre el tiempo.
 def cronometro(df, n=3):
     """Median time in ms of running an action n times."""
+    # Tiempo mediano (en ms) de ejecutar la acción count() n veces. La mediana resiste mejor
+    # que el promedio a una corrida lenta por azar (por ejemplo, la primera, que «calienta»).
     tiempos = []
     for _ in range(n):
+        # count() es la acción: obliga a hacer el groupBy completo para saber cuántos grupos hay
         t0 = time.perf_counter(); df.count(); tiempos.append(time.perf_counter() - t0)
-    return sorted(tiempos)[n // 2] * 1000
+    return sorted(tiempos)[n // 2] * 1000        # el elemento central de la lista ordenada
 
+# Se apaga la ejecución adaptativa (AQE) para que Spark no corrija el número de particiones.
 spark.conf.set('spark.sql.adaptive.enabled', 'false')
 filas = []
 for p in [1, 8, 200, 2000]:
-    spark.conf.set('spark.sql.shuffle.partitions', p)
+    spark.conf.set('spark.sql.shuffle.partitions', p)   # particiones que quedan tras el shuffle
+    # Se crea el DataFrame en cada vuelta para que se planifique con la configuración actual
     gasto = pedidos.groupBy('cliente_id').agg(F.sum('total').alias('gasto'))
+    # Cada partición posterior al shuffle es una tarea: por eso tareas = particiones
     filas.append({'particiones_de_shuffle': p, 'tareas_despues_del_shuffle': p, 'ms': round(cronometro(gasto), 1)})
-spark.conf.set('spark.sql.adaptive.enabled', 'true')
+spark.conf.set('spark.sql.adaptive.enabled', 'true')    # se restaura la configuración original
 spark.conf.set('spark.sql.shuffle.partitions', 8)
 
+# Gráfico de barras con pandas + matplotlib: tiempo según el número de particiones
 tabla = pd.DataFrame(filas)
 ax = tabla.plot.bar(x='particiones_de_shuffle', y='ms', legend=False, color='#0d8f8a', figsize=(7, 3), rot=0)
 ax.set_ylabel('ms'); ax.set_title('El mismo groupBy, distinto número de particiones de shuffle')
-ax.spines[['top', 'right']].set_visible(False); plt.tight_layout(); plt.show()
+ax.spines[['top', 'right']].set_visible(False); plt.tight_layout(); plt.show()   # quita bordes y dibuja
 tabla
 
 @@md
@@ -261,20 +314,26 @@ En la práctica se busca que cada partición pese entre 100 y 200 MB, y desde Sp
 🔮 **Antes de ejecutar.** Si le prohibimos a Spark usar *broadcast*, ¿la unión será más rápida o más lenta? ¿Cuántos `Exchange` aparecerán?
 
 @@code
+# Compara una unión con broadcast (copiar la tabla pequeña) contra una sin broadcast
+# (barajar las dos tablas), midiendo tiempo y tipo de unión en el plan.
 union = pedidos.join(clientes, 'cliente_id').groupBy('ciudad').agg(F.sum('total').alias('ventas'))
 
 def tipo_de_union(df):
+    # Busca en el texto del plan qué estrategia de unión eligió Spark
     p = plan(df)
     return 'BroadcastHashJoin' if 'BroadcastHashJoin' in p else 'SortMergeJoin' if 'SortMergeJoin' in p else 'otra'
 
+# Con la configuración de fábrica, Spark difunde una tabla si pesa menos de 10 MB
+# (spark.sql.autoBroadcastJoinThreshold). clientes es pequeña: se copia a cada ejecutor.
 t_broadcast = cronometro(union)
 print(f'Con broadcast:  {tipo_de_union(union):18s} {t_broadcast:8.1f} ms')
 
-spark.conf.set('spark.sql.autoBroadcastJoinThreshold', -1)        # forbid broadcast joins
+spark.conf.set('spark.sql.autoBroadcastJoinThreshold', -1)        # -1 prohíbe las uniones broadcast
+# DataFrame nuevo: el anterior ya tiene su plan calculado y no se replanifica con la nueva configuración
 union_sin = pedidos.join(clientes, 'cliente_id').groupBy('ciudad').agg(F.sum('total').alias('ventas'))
-t_sin = cronometro(union_sin)
+t_sin = cronometro(union_sin)    # SortMergeJoin: baraja y ordena ambas tablas por cliente_id
 print(f'Sin broadcast:  {tipo_de_union(union_sin):18s} {t_sin:8.1f} ms   ({t_sin / t_broadcast:.1f} veces el tiempo)')
-spark.conf.unset('spark.sql.autoBroadcastJoinThreshold')
+spark.conf.unset('spark.sql.autoBroadcastJoinThreshold')          # vuelve al valor de fábrica
 
 @@md
 **Qué deberías ver.** Sin *broadcast* Spark usa `SortMergeJoin`: baraja **las dos** tablas por `cliente_id`, las ordena y las une. En nuestra corrida tardó el doble. Con *broadcast*, los tres millones de pedidos no se mueven.
@@ -286,13 +345,18 @@ En los datos, el cliente 1 es un mayorista con la cuarta parte de todos los pedi
 🔮 **Antes de ejecutar.** Al repartir en 8 particiones por cliente, ¿quedarán del mismo tamaño?
 
 @@code
+# Sesgo (skew): se reparte por cliente_id en 8 particiones y se cuentan las filas de cada una.
+# repartition(8, columna) usa un hash de la columna: todas las filas de un mismo cliente
+# caen en la misma partición. El cliente 1 tiene el 25 % de los pedidos...
 por_cliente = pedidos.repartition(8, 'cliente_id')
 sesgo = (por_cliente.groupBy(F.spark_partition_id().alias('particion')).count()
-         .orderBy('particion').toPandas())
+         .orderBy('particion').toPandas())           # acción: filas por partición
+# Rojo para la partición más grande, verde azulado para el resto
 colores = ['#d1495b' if c == sesgo['count'].max() else '#0d8f8a' for c in sesgo['count']]
 ax = sesgo.plot.bar(x='particion', y='count', legend=False, color=colores, figsize=(7, 3), rot=0)
 ax.set_ylabel('filas'); ax.set_title('Filas por partición al repartir por cliente_id')
 ax.spines[['top', 'right']].set_visible(False); plt.tight_layout(); plt.show()
+# El cociente máximo / mínimo resume qué tan desequilibrado quedó el reparto
 print(f"La partición más grande tiene {sesgo['count'].max():,} filas; la más pequeña, {sesgo['count'].min():,} "
       f"({sesgo['count'].max() / sesgo['count'].min():.1f} veces más)")
 
@@ -312,15 +376,20 @@ En casi todos: unos pocos clientes, productos, ciudades o usuarios concentran la
 🔮 **Antes de ejecutar.** Tres acciones seguidas sobre el mismo DataFrame con `cache()`. ¿Cuál de las tres será la lenta?
 
 @@code
+# Efecto de cache(): tres acciones sin caché y tres con caché sobre el mismo resultado intermedio.
+# (pedidos ya está en caché desde la Configuración; lo que se recalcula es el join + groupBy.)
 gasto_cliente = (pedidos.join(clientes, 'cliente_id')
                  .groupBy('cliente_id', 'ciudad').agg(F.sum('total').alias('gasto')))
 
 def una_vez(df):
+    # Tiempo en ms de una sola acción count()
     t0 = time.perf_counter(); df.count(); return (time.perf_counter() - t0) * 1000
 
+# Sin caché, cada count() vuelve a ejecutar el plan completo
 print('Sin cache:  ', ' · '.join(f'{una_vez(gasto_cliente):.0f} ms' for _ in range(3)))
-gasto_cliente.cache()
+gasto_cliente.cache()          # perezoso: el resultado se guarda durante la PRIMERA acción siguiente
 print('Con cache:  ', ' · '.join(f'{una_vez(gasto_cliente):.0f} ms' for _ in range(3)))
+# unpersist() libera la memoria. El ';' final evita que Jupyter muestre el DataFrame devuelto.
 gasto_cliente.unpersist();
 
 @@md

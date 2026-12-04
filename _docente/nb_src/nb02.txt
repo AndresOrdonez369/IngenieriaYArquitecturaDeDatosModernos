@@ -21,76 +21,91 @@ En el NB01 las tablas estaban limpias. En la vida real llegan **archivos sucios,
 Crea la carpeta `crudo/` con los archivos tal como llegarían: tres lotes diarios de pedidos, más clientes y productos. Los lotes vienen **sucios a propósito**.
 
 @@code
-# Setup: imports and raw files with realistic problems
-import os, glob, shutil, time
-import numpy as np
-import pandas as pd
-import duckdb
-import matplotlib.pyplot as plt
+# Configuración: librerías y archivos crudos con problemas realistas.
+# Simula lo que entrega un sistema de origen: un CSV de pedidos por día, sucio a propósito.
+import os, glob, shutil, time        # archivos y carpetas: crear, listar, borrar
+import numpy as np                   # números aleatorios
+import pandas as pd                  # generar las tablas antes de escribirlas como CSV
+import duckdb                        # motor SQL donde vive el pipeline
+import matplotlib.pyplot as plt      # dibujar el grafo de tareas (sección 7)
 
-rng = np.random.default_rng(11)
+rng = np.random.default_rng(11)      # semilla fija: todos obtienen los mismos datos
+# Borrar la carpeta crudo/ si existe (sin error si no existe) y crearla vacía:
+# cada ejecución de esta celda empieza desde cero
 shutil.rmtree('crudo', ignore_errors=True); os.makedirs('crudo')
 
+# --- Tablas de referencia (limpias): clientes y productos ---
 N_CLIENTES = 2_000
 ciudades = ['Quito', 'Guayaquil', 'Cuenca', 'Manta', 'Loja', 'Ambato']
 clientes_df = pd.DataFrame({
-    'cliente_id': np.arange(1, N_CLIENTES + 1),
+    'cliente_id': np.arange(1, N_CLIENTES + 1),          # id válidos: 1 a 2000
     'ciudad': rng.choice(ciudades, N_CLIENTES, p=[0.30, 0.32, 0.13, 0.09, 0.07, 0.09]),
 })
 categorias = ['Abarrotes', 'Bebidas', 'Limpieza', 'Cuidado personal', 'Hogar', 'Mascotas']
 productos_df = pd.DataFrame({
-    'producto_id': np.arange(1, 61),
+    'producto_id': np.arange(1, 61),                     # 60 productos, 10 por categoría
     'categoria': np.repeat(categorias, 10),
     'precio': np.round(rng.uniform(0.8, 25, 60), 2),
 })
-precio = productos_df['precio'].to_numpy()
+precio = productos_df['precio'].to_numpy()               # precio[i] = precio del producto i+1
 
+# Genera un lote LIMPIO de n pedidos de un día. primer_id evita que dos lotes repitan pedido_id.
 def lote(dia, n, primer_id):
     """A clean batch of n orders for one day."""
-    prod, cant = rng.integers(0, 60, n), rng.integers(1, 6, n)
+    prod, cant = rng.integers(0, 60, n), rng.integers(1, 6, n)   # producto 0–59, cantidad 1–5
     return pd.DataFrame({
-        'pedido_id': np.arange(primer_id, primer_id + n),
+        'pedido_id': np.arange(primer_id, primer_id + n),          # id consecutivos y únicos
+        # float (no int) porque luego ensuciar() pondrá vacíos (NaN), y NaN solo cabe en float
         'cliente_id': rng.integers(1, N_CLIENTES + 1, n).astype(float),
         'producto_id': prod + 1,
+        # El día indicado + una hora al azar entre las 8:00 y las 21:00 (en segundos)
         'fecha': pd.Timestamp(dia) + pd.to_timedelta(rng.integers(8 * 3600, 21 * 3600, n), unit='s'),
         'canal': rng.choice(['tienda', 'app', 'web'], n, p=[0.55, 0.30, 0.15]),
         'cantidad': cant,
         'total': np.round(precio[prod] * cant, 2),
     })
 
+# Introduce los defectos típicos de una fuente real. Cada porcentaje es la probabilidad por fila.
 def ensuciar(df):
     """Add the problems a real source system produces."""
-    df, n = df.copy(), len(df)
-    fecha = df['fecha'].dt.strftime('%Y-%m-%d %H:%M:%S')
-    otro = rng.random(n) < 0.15                                  # 15 %: another date format
-    fecha[otro] = df['fecha'][otro].dt.strftime('%d/%m/%Y %H:%M')
+    df, n = df.copy(), len(df)                                   # copia: el lote limpio no se toca
+    fecha = df['fecha'].dt.strftime('%Y-%m-%d %H:%M:%S')         # fecha como texto, formato ISO
+    otro = rng.random(n) < 0.15                                  # 15 %: otro formato de fecha
+    fecha[otro] = df['fecha'][otro].dt.strftime('%d/%m/%Y %H:%M')  # día/mes/año, sin segundos
     df['fecha'] = fecha
+    # 10 %: canal en mayúsculas y con un espacio al final ('APP ')
     df['canal'] = np.where(rng.random(n) < 0.10, df['canal'].str.upper() + ' ', df['canal'])
-    df.loc[rng.random(n) < 0.010, 'cliente_id'] = np.nan         # missing customer
-    df.loc[rng.random(n) < 0.010, 'cliente_id'] = 9999           # customer that does not exist
-    df.loc[rng.random(n) < 0.005, 'total'] *= -1                 # negative amount
-    repetidas = df.sample(frac=0.02, random_state=3)             # 2 % of rows sent twice
+    df.loc[rng.random(n) < 0.010, 'cliente_id'] = np.nan         # 1 %: falta el cliente
+    df.loc[rng.random(n) < 0.010, 'cliente_id'] = 9999           # 1 %: cliente que no existe
+    df.loc[rng.random(n) < 0.005, 'total'] *= -1                 # 0,5 %: monto negativo
+    repetidas = df.sample(frac=0.02, random_state=3)             # 2 % de filas enviadas dos veces
+    # Se añaden las copias y se baraja todo (frac=1) para que no queden juntas al final
     df = pd.concat([df, repetidas]).sample(frac=1, random_state=1).reset_index(drop=True)
+    # Int64 (con mayúscula) es el entero de pandas que admite vacíos: el CSV tendrá "17", no "17.0"
     df['cliente_id'] = df['cliente_id'].astype('Int64')
     return df
 
-limpios = {}                                                     # kept only to build the late batch
+limpios = {}                                                     # solo para armar el lote tardío
+# Tres días de pedidos: id 1–5000, 5001–10000 y 10001–15000. Se escribe solo la versión sucia
+# (index=False: sin la columna de índice de pandas).
 for i, dia in enumerate(['2025-12-01', '2025-12-02', '2025-12-03']):
     limpios[dia] = lote(dia, 5_000, 1 + 5_000 * i)
     ensuciar(limpios[dia]).to_csv(f'crudo/pedidos_{dia}.csv', index=False)
 clientes_df.to_csv('crudo/clientes.csv', index=False)
 productos_df.to_csv('crudo/productos.csv', index=False)
 
-con = duckdb.connect()
+con = duckdb.connect()               # base en memoria
+# Las tablas de referencia están limpias: se cargan dejando que read_csv deduzca los tipos
 con.execute("CREATE TABLE clientes  AS SELECT * FROM read_csv('crudo/clientes.csv')")
 con.execute("CREATE TABLE productos AS SELECT * FROM read_csv('crudo/productos.csv')")
 
+# Atajo: q("SELECT …") ejecuta el SQL y devuelve un DataFrame
 def q(sql):
     """Run a SQL query and return the result as a table (DataFrame)."""
     return con.sql(sql).df()
 
-pd.options.display.float_format = '{:,.2f}'.format
-sorted(os.listdir('crudo'))
+pd.options.display.float_format = '{:,.2f}'.format   # decimales con separador de miles
+sorted(os.listdir('crudo'))                          # los archivos que "llegaron"
 
 @@md
 ## 1 · E de extraer: traer los datos sin tocarlos
@@ -102,18 +117,24 @@ Por eso leemos todo **como texto** (`all_varchar`): ningún valor se convierte n
 🔮 **Antes de ejecutar.** Cada lote se generó con 5 000 pedidos y hay tres. ¿Cuántas filas va a leer? (Relee la función `ensuciar`.)
 
 @@code
+# E de extraer: copiar los archivos al motor tal como vienen, sin corregir nada.
 def extraer(archivos):
     """E: load raw files as text into the table crudo_pedidos."""
+    # Arma la lista de archivos en sintaxis SQL: 'crudo/a.csv', 'crudo/b.csv'
     lista = ", ".join(f"'{a}'" for a in archivos)
     con.execute(f"""
+        -- CREATE OR REPLACE: si la tabla ya existe se reemplaza, así el paso se puede repetir
         CREATE OR REPLACE TABLE crudo_pedidos AS
+        -- all_varchar: todas las columnas como texto (nada se convierte ni se pierde todavía).
+        -- filename: añade la columna con el archivo de origen (linaje).
         SELECT * FROM read_csv([{lista}], all_varchar = true, filename = true)
     """)
+    # Devuelve cuántas filas se extrajeron: fetchall() da [(n,)] y [0][0] saca el número
     return con.execute("SELECT count(*) FROM crudo_pedidos").fetchall()[0][0]
 
-archivos = sorted(glob.glob('crudo/pedidos_*.csv'))
+archivos = sorted(glob.glob('crudo/pedidos_*.csv'))      # todos los lotes de pedidos, en orden
 print('Filas extraídas:', extraer(archivos))
-q("SELECT * FROM crudo_pedidos LIMIT 6")
+q("SELECT * FROM crudo_pedidos LIMIT 6")                 # muestra: ya se ven los defectos
 
 @@md
 **Qué deberías ver.** 15 300 filas, no 15 000: la fuente envió 300 filas dos veces. En la muestra ya se ven fechas en dos formatos y canales escritos de varias maneras.
@@ -135,18 +156,29 @@ Las cuatro familias de chequeos más usadas:
 🔮 **Antes de ejecutar.** ¿Cuál será el problema más frecuente? ¿Y cuál crees que es el más grave para el número «ventas del día»?
 
 @@code
+# Chequeos de calidad: contar cuántas filas rompen cada regla, ANTES de transformar.
+# t es un parámetro para poder aplicar los mismos chequeos a otra tabla.
 def chequeos(t='crudo_pedidos'):
     """Count how many rows fail each quality rule."""
+    # VALUES construye una tabla pequeña: una fila (nombre del chequeo, número) por regla.
+    # Cada número sale de una subconsulta que devuelve un solo valor.
     return q(f"""
     SELECT * FROM (VALUES
       ('filas totales',              (SELECT count(*) FROM {t})),
+      -- unicidad: filas totales menos filas distintas. Se ignora filename (la columna de
+      -- linaje): dos filas son repetidas si sus datos son iguales, vengan del archivo que vengan.
       ('unicidad: filas repetidas',  (SELECT count(*) FROM {t}) - (SELECT count(*) FROM (SELECT DISTINCT * EXCLUDE (filename) FROM {t}))),
+      -- completitud: el campo vacío del CSV se lee como NULL
       ('completitud: sin cliente',   (SELECT count(*) FROM {t} WHERE cliente_id IS NULL)),
+      -- integridad referencial: el cliente no aparece en la tabla clientes.
+      -- Los NULL no se cuentan aquí (NULL NOT IN … da NULL, no verdadero).
       ('integridad: cliente que no existe', (SELECT count(*) FROM {t} WHERE cliente_id::INT NOT IN (SELECT cliente_id FROM clientes))),
+      -- validez: ::DOUBLE convierte el texto a número para poder compararlo
       ('validez: total no positivo', (SELECT count(*) FROM {t} WHERE total::DOUBLE <= 0)),
+      -- try_strptime devuelve NULL (en lugar de un error) si el texto no tiene ese formato
       ('validez: fecha en otro formato', (SELECT count(*) FROM {t} WHERE try_strptime(fecha, '%Y-%m-%d %H:%M:%S') IS NULL)),
       ('validez: canal mal escrito', (SELECT count(*) FROM {t} WHERE canal NOT IN ('tienda', 'app', 'web')))
-    ) AS c(chequeo, filas)
+    ) AS c(chequeo, filas)   -- nombre de la tabla (c) y de sus dos columnas
     """)
 
 chequeos()
@@ -172,54 +204,67 @@ Regla de oro: **las filas que entran deben ser iguales a las que salen más las 
 🔮 **Antes de ejecutar.** Entran 15 300 filas. Con los conteos de la sección 2, estima cuántas llegarán a `limpio_pedidos`.
 
 @@code
+# T de transformar: reparar formatos, quitar repetidos y separar filas válidas de rechazadas.
 def transformar():
     """T: fix formats, drop repeated rows, split valid rows from rejected ones."""
     con.execute("""
     CREATE OR REPLACE TABLE etapa AS
-    WITH sin_repetir AS (                       -- step 1: a row sent twice counts once
+    WITH sin_repetir AS (                       -- paso 1: una fila enviada dos veces cuenta una vez
         SELECT DISTINCT * EXCLUDE (filename) FROM crudo_pedidos
     ),
-    tipado AS (                                 -- step 2: repair formats and give each column its type
-        SELECT pedido_id::INT   AS pedido_id,
+    tipado AS (                                 -- paso 2: reparar formatos y dar tipos
+        SELECT pedido_id::INT   AS pedido_id,   -- ::INT convierte el texto a entero
                cliente_id::INT  AS cliente_id,
                producto_id::INT AS producto_id,
+               -- coalesce devuelve el primer valor no NULL: prueba un formato y, si falla, el otro
                coalesce(try_strptime(fecha, '%Y-%m-%d %H:%M:%S'),
                         try_strptime(fecha, '%d/%m/%Y %H:%M'))  AS fecha,
-               lower(trim(canal)) AS canal,
+               lower(trim(canal)) AS canal,     -- sin espacios y en minúsculas: 'APP ' -> 'app'
                cantidad::INT    AS cantidad,
                total::DOUBLE    AS total
         FROM sin_repetir
     )
-    SELECT *,                                   -- step 3: label the rows that break a rule
+    SELECT *,                                   -- paso 3: etiquetar las filas que rompen una regla
+           -- CASE se queda con la PRIMERA condición verdadera: cada fila recibe un solo motivo.
+           -- Si ninguna se cumple, el resultado es NULL: la fila es válida.
            CASE WHEN cliente_id IS NULL THEN 'sin cliente'
                 WHEN cliente_id NOT IN (SELECT cliente_id FROM clientes) THEN 'cliente no existe'
                 WHEN total <= 0   THEN 'total no positivo'
-                WHEN fecha IS NULL THEN 'fecha ilegible'
+                WHEN fecha IS NULL THEN 'fecha ilegible'   -- ninguno de los dos formatos funcionó
            END AS motivo_rechazo
     FROM tipado
     """)
+    # Válidas: sin motivo de rechazo (EXCLUDE quita la columna motivo_rechazo, que ya no sirve)
     con.execute("CREATE OR REPLACE TABLE limpio_pedidos AS SELECT * EXCLUDE (motivo_rechazo) FROM etapa WHERE motivo_rechazo IS NULL")
+    # Rechazadas: se guardan CON su motivo (cuarentena), no se borran
     con.execute("CREATE OR REPLACE TABLE rechazados     AS SELECT * FROM etapa WHERE motivo_rechazo IS NOT NULL")
 
+# Cuadre de filas: cada fila que entra debe terminar en algún lugar explicado.
 def cuadre():
     """Row accounting: rows in = repeated + rejected + clean."""
+    # UNION ALL apila varias consultas con las mismas columnas (paso, que, filas).
+    # || concatena textos; el ORDER BY final ordena todo el resultado apilado.
     return q("""
     SELECT 1 AS paso, 'entran (crudo)' AS que, count(*) AS filas FROM crudo_pedidos
+    -- sobran = filas crudas - filas después de quitar repetidos (etapa)
     UNION ALL SELECT 2, 'sobran: filas repetidas', (SELECT count(*) FROM crudo_pedidos) - (SELECT count(*) FROM etapa)
+    -- una fila por cada motivo de rechazo
     UNION ALL SELECT 3, 'rechazadas: ' || motivo_rechazo, count(*) FROM rechazados GROUP BY motivo_rechazo
     UNION ALL SELECT 4, 'salen (limpio)', count(*) FROM limpio_pedidos
     ORDER BY paso, que
     """)
 
 transformar()
-c = cuadre(); c
+c = cuadre(); c                      # se guarda en c (la usa la celda siguiente) y se muestra
 
 @@code
-# The accounting must close exactly: this is an automatic test, not a visual check
-entran = c.loc[c.paso == 1, 'filas'].sum()
-explicadas = c.loc[c.paso > 1, 'filas'].sum()
+# El cuadre debe cerrar exacto: esto es una prueba automática, no una revisión visual
+entran = c.loc[c.paso == 1, 'filas'].sum()          # filas del paso 1 (crudo)
+explicadas = c.loc[c.paso > 1, 'filas'].sum()       # repetidas + rechazadas + limpias
+# assert detiene la ejecución con un error si la condición es falsa
 assert entran == explicadas, 'Rows are being lost!'
 print(f'Entran {entran:,} = sobran + rechazadas + limpias = {explicadas:,}  ✔')
+# Comprobación de las reparaciones: el canal debe tener solo 3 valores y todas las fechas leídas
 q("SELECT canal, count(*) AS filas, min(fecha) AS desde, max(fecha) AS hasta FROM limpio_pedidos GROUP BY canal ORDER BY filas DESC")
 
 @@md
@@ -240,11 +285,17 @@ Porque mañana nadie va a mirar la tabla. El pipeline corre solo, a las 6 de la 
 🔮 **Antes de ejecutar.** Vamos a cargar dos veces seguidas. ¿Qué pasará con las ventas del 1 de diciembre?
 
 @@code
+# Carga ingenua: un INSERT que solo añade filas. Se ejecuta dos veces para ver qué pasa.
+# LIMIT 0 copia la estructura (columnas y tipos) de limpio_pedidos sin copiar ninguna fila
 con.execute("CREATE OR REPLACE TABLE ventas_ingenua AS SELECT * FROM limpio_pedidos LIMIT 0")
 
+# Añade todas las filas limpias, existan o no en la tabla
 def cargar_ingenua():
     con.execute("INSERT INTO ventas_ingenua SELECT * FROM limpio_pedidos")
 
+# Devuelve (número de pedidos, suma de ventas) de un día. fecha::DATE quita la hora.
+# El SQL se arma con f-string porque los valores los pone el propio notebook;
+# con datos que escribe un usuario habría riesgo de inyección SQL.
 def ventas_del_dia(tabla, dia='2025-12-01'):
     return con.execute(f"SELECT count(*), round(sum(total), 2) FROM {tabla} WHERE fecha::DATE = '{dia}'").fetchall()[0]
 
@@ -261,19 +312,28 @@ cargar_ingenua(); print('Después de la 2.ª corrida:', ventas_del_dia('ventas_i
 Para lograrlo, la tabla necesita una **clave** (`pedido_id`) y la carga debe decir qué hacer si la clave ya existe: **actualizar en lugar de insertar otra vez**. A esto se le llama *upsert* (en otros motores se escribe con `MERGE`).
 
 @@code
+# Carga idempotente: correrla una o muchas veces deja la tabla igual.
+# La clave primaria identifica cada pedido y permite decidir "insertar o actualizar".
 con.execute("""
 CREATE OR REPLACE TABLE ventas (
-    pedido_id INT PRIMARY KEY,            -- the key that makes the load repeatable
+    -- PRIMARY KEY: la clave que hace repetible la carga; no admite dos filas con el mismo id
+    pedido_id INT PRIMARY KEY,
     cliente_id INT, producto_id INT, fecha TIMESTAMP, canal VARCHAR,
     cantidad INT, total DOUBLE,
-    cargado_en TIMESTAMP                  -- audit column: when was this row last written?
+    -- columna de auditoría: ¿cuándo se escribió esta fila por última vez?
+    cargado_en TIMESTAMP
 )""")
 
 def cargar():
     """L: insert new orders, update the ones that already exist (upsert)."""
     con.execute("""
     INSERT INTO ventas
+    -- Las 7 columnas limpias + la hora actual para cargado_en (now() trae zona horaria;
+    -- ::TIMESTAMP la convierte al tipo de la columna)
     SELECT *, now()::TIMESTAMP FROM limpio_pedidos
+    -- ON CONFLICT: si el pedido_id ya existe, en lugar de fallar o duplicar, ACTUALIZA la fila.
+    -- excluded = la fila que se intentaba insertar (los valores nuevos).
+    -- Es un upsert; en Snowflake, BigQuery o Databricks se escribe con MERGE.
     ON CONFLICT (pedido_id) DO UPDATE SET
         cliente_id = excluded.cliente_id, producto_id = excluded.producto_id,
         fecha = excluded.fecha, canal = excluded.canal,
@@ -282,7 +342,7 @@ def cargar():
     """)
 
 cargar(); print('Después de la 1.ª corrida:', ventas_del_dia('ventas'))
-cargar(); print('Después de la 2.ª corrida:', ventas_del_dia('ventas'))
+cargar(); print('Después de la 2.ª corrida:', ventas_del_dia('ventas'))   # mismo número
 
 @@md
 **Qué deberías ver.** El mismo número las dos veces. La segunda corrida no fue inútil ni dañina: reescribió las mismas filas con los mismos valores.
@@ -300,31 +360,43 @@ Sí: **borrar y volver a escribir el tramo completo**. Por ejemplo, «borra todo
 Juntamos las piezas en una sola función `pipeline()`.
 
 @@code
+# Carga incremental: una tabla de control recuerda qué archivos ya se procesaron.
+# PRIMARY KEY en archivo: cada archivo se registra una sola vez.
 con.execute("CREATE OR REPLACE TABLE archivos_procesados (archivo VARCHAR PRIMARY KEY, filas INT, procesado_en TIMESTAMP)")
 
+# Devuelve los archivos de pedidos que todavía no están en la tabla de control
 def archivos_nuevos():
+    # Conjunto (set) con los archivos ya registrados: preguntar "¿está?" en un set es rápido
     ya = {r[0] for r in con.execute("SELECT archivo FROM archivos_procesados").fetchall()}
+    # En Windows glob usa barra invertida (crudo\pedidos_…): se cambia a '/' para comparar igual
     todos = [a.replace('\\', '/') for a in sorted(glob.glob('crudo/pedidos_*.csv'))]
     return [a for a in todos if a not in ya]
 
+# El pipeline completo: E-T-L solo sobre lo nuevo, y anotar lo hecho
 def pipeline():
     """Extract only new files, transform, load, and remember what was done."""
     nuevos = archivos_nuevos()
-    if not nuevos:
+    if not nuevos:                                       # nada pendiente: terminar sin tocar nada
         print('Nada nuevo que procesar.'); return
+    # Foto "antes": filas y total. coalesce(…, 0) por si la tabla está vacía (sum daría NULL)
     antes = con.execute("SELECT count(*), coalesce(round(sum(total), 2), 0) FROM ventas").fetchall()[0]
-    filas = extraer(nuevos); transformar(); cargar()
+    filas = extraer(nuevos); transformar(); cargar()     # E, T y L (la carga es el upsert)
+    # Registrar cada archivo. Los ? son parámetros: los valores viajan aparte del SQL.
+    # filas es el total crudo del lote (si hay varios archivos, cada uno anota ese total).
     for a in nuevos:
         con.execute("INSERT INTO archivos_procesados VALUES (?, ?, now()::TIMESTAMP)", [a, filas])
     despues = con.execute("SELECT count(*), round(sum(total), 2) FROM ventas").fetchall()[0]
     limpias = con.execute("SELECT count(*) FROM limpio_pedidos").fetchall()[0][0]
+    # Cada fila limpia se insertó o se actualizó: las insertadas son las filas que creció la tabla
     nuevas = despues[0] - antes[0]
     print(f'{len(nuevos)} archivo(s) · {filas:,} filas crudas · {limpias:,} limpias '
           f'→ {nuevas:,} insertadas, {limpias - nuevas:,} actualizadas')
     print(f'ventas: {antes[0]:,} filas / {antes[1]:,.2f}  →  {despues[0]:,} filas / {despues[1]:,.2f}')
 
-pipeline()      # first run with memory: the three files are "new" for the control table
-pipeline()      # second run
+# Primera corrida con memoria: la tabla de control está vacía, así que los tres archivos
+# cuentan como "nuevos" aunque sus pedidos ya se cargaron en la sección 4
+pipeline()
+pipeline()      # segunda corrida: ya no queda nada pendiente
 
 @@md
 **Qué deberías ver.** En la primera corrida los tres archivos pasan otra vez por el pipeline y, como la carga es idempotente, la tabla `ventas` **no cambia**: 0 insertadas, todas actualizadas, mismo total. En la segunda corrida no hay nada que hacer.
@@ -336,18 +408,20 @@ Es 4 de diciembre. La tienda de Manta estuvo sin conexión y recién ahora enví
 🔮 **Antes de ejecutar.** ¿Cuántas filas se insertarán y cuántas se actualizarán? ¿El total de ventas sube, baja o queda igual?
 
 @@code
-# The late batch: 200 brand-new orders for Dec 2 + 100 corrections of orders already loaded
-nuevos_tarde = lote('2025-12-02', 200, 15_001)
+# El lote tardío: 200 pedidos nuevos del 2 de dic. + 100 correcciones de pedidos ya cargados
+nuevos_tarde = lote('2025-12-02', 200, 15_001)       # id 15001–15200: no existían
+# 100 pedidos del lote limpio del día 2 (mismos pedido_id que ya están en ventas)
 correcciones = limpios['2025-12-02'].sample(100, random_state=5).copy()
-prod = correcciones['producto_id'].to_numpy() - 1
-correcciones['cantidad'] = correcciones['cantidad'] + 1
-correcciones['total'] = np.round(precio[prod] * correcciones['cantidad'], 2)
+prod = correcciones['producto_id'].to_numpy() - 1     # volver al índice 0–59 para leer el precio
+correcciones['cantidad'] = correcciones['cantidad'] + 1                     # cambió la cantidad…
+correcciones['total'] = np.round(precio[prod] * correcciones['cantidad'], 2)  # …y por eso el total
 tarde = pd.concat([nuevos_tarde, correcciones])
-tarde['cliente_id'] = tarde['cliente_id'].astype('Int64')
+tarde['cliente_id'] = tarde['cliente_id'].astype('Int64')   # que el CSV escriba enteros
+# El nombre encaja con el patrón pedidos_*.csv, así que archivos_nuevos() lo detectará
 tarde.to_csv('crudo/pedidos_2025-12-02_tarde.csv', index=False)
 
 print('Ventas del 2 de diciembre antes: ', ventas_del_dia('ventas', '2025-12-02'))
-pipeline()
+pipeline()                                            # solo procesa el archivo nuevo
 print('Ventas del 2 de diciembre después:', ventas_del_dia('ventas', '2025-12-02'))
 
 @@md
@@ -379,14 +453,19 @@ Hagamos el estilo ETL para un día: transformar con pandas **antes** de cargar.
 🔮 **Antes de ejecutar.** ¿Darán el mismo número las dos formas?
 
 @@code
-# ETL flavour: transform OUTSIDE the engine (pandas), before loading anything
+# Estilo ETL: transformar FUERA del motor (pandas), antes de cargar nada
+# dtype=str lee todo como texto (como all_varchar); drop_duplicates quita filas idénticas
 df = pd.read_csv('crudo/pedidos_2025-12-01.csv', dtype=str).drop_duplicates()
+# Se prueban los dos formatos de fecha; errors='coerce' deja NaT (vacío) si no encaja
 f1 = pd.to_datetime(df['fecha'], format='%Y-%m-%d %H:%M:%S', errors='coerce')
 f2 = pd.to_datetime(df['fecha'], format='%d/%m/%Y %H:%M', errors='coerce')
-df['fecha'] = f1.fillna(f2)
-df['canal'] = df['canal'].str.strip().str.lower()
+df['fecha'] = f1.fillna(f2)                          # donde f1 está vacío usa f2 (como coalesce)
+df['canal'] = df['canal'].str.strip().str.lower()    # igual que lower(trim(canal))
 df['total'] = df['total'].astype(float)
+# Los id válidos como texto, porque las columnas de df se leyeron como texto
 ids_validos = set(clientes_df['cliente_id'].astype(str))
+# Mismas reglas que en SQL: cliente existente (un vacío no está en el conjunto), total > 0
+# y fecha legible. & combina condiciones fila a fila; cada comparación va entre paréntesis.
 ok = df[df['cliente_id'].isin(ids_validos) & (df['total'] > 0) & df['fecha'].notna()]
 print('ETL (pandas, fuera del motor):', (len(ok), float(round(ok['total'].sum(), 2))))
 print('ELT (SQL, dentro del motor):  ', ventas_del_dia('ventas', '2025-12-01'))
@@ -427,34 +506,47 @@ Construimos un orquestador mínimo, de unas veinte líneas, para ver las tres re
 3. Si falla definitivamente, **todo lo que depende de ella se omite**.
 
 @@code
+# Un orquestador mínimo: ordena las tareas según sus dependencias, reintenta las que fallan
+# y omite las que dependen de una tarea fallida. Son las tres reglas de Airflow, Dagster o Prefect.
 def ejecutar_dag(tareas, dependencias, reintentos=2):
     """Tiny orchestrator: topological order, retries, skip downstream tasks on failure."""
     orden, pendientes = [], list(tareas)
-    while pendientes:                                   # topological sort
+    # Orden topológico: se toma la primera tarea pendiente cuyas dependencias ya están en orden.
+    # break reinicia la búsqueda porque la lista cambió. Si hubiera un ciclo, nunca terminaría:
+    # por eso el grafo debe ser acíclico.
+    while pendientes:                                   # orden topológico
         for t in pendientes:
             if all(d in orden for d in dependencias.get(t, [])):
                 orden.append(t); pendientes.remove(t); break
-    estado, registro = {}, []
+    estado, registro = {}, []                           # estado final de cada tarea y bitácora
     for t in orden:
+        # Regla 3: si alguna dependencia no terminó bien, la tarea se omite sin ejecutarse
         if any(estado[d] != 'ok' for d in dependencias.get(t, [])):
             estado[t] = 'omitida'; registro.append((t, 'omitida', 0, 'una tarea anterior falló')); continue
-        for intento in range(1, reintentos + 2):        # 1 run + retries
+        # Regla 2: hasta 1 + reintentos intentos. (Aquí no se espera entre intentos;
+        # un orquestador real espera un tiempo, por ejemplo retry_delay en Airflow.)
+        for intento in range(1, reintentos + 2):        # 1 corrida + reintentos
             try:
                 tareas[t](); estado[t] = 'ok'; registro.append((t, 'ok', intento, '')); break
             except Exception as e:
+                # Se guarda solo la primera línea del error, recortada a 70 caracteres
                 estado[t], error = 'falló', str(e).split('\n')[0][:70]
         else:
+            # El else de un for corre si el bucle terminó sin break: fallaron todos los intentos
             registro.append((t, 'falló', intento, error))
     return pd.DataFrame(registro, columns=['tarea', 'estado', 'intentos', 'detalle'])
 
 def dibujar_dag(registro, dependencias, titulo):
     """Draw the tasks left to right, coloured by final state."""
-    color = {'ok': '#0d8f8a', 'falló': '#d1495b', 'omitida': '#b9c2cc'}
-    pos = {t: i for i, t in enumerate(registro['tarea'])}
+    color = {'ok': '#0d8f8a', 'falló': '#d1495b', 'omitida': '#b9c2cc'}   # verde, rojo, gris
+    pos = {t: i for i, t in enumerate(registro['tarea'])}   # posición x = orden de ejecución
     fig, ax = plt.subplots(figsize=(11, 1.7))
+    # Una flecha por dependencia, de la tarea previa (d) a la que depende de ella (t).
+    # ±0.36 hace que la flecha empiece y termine en el borde de cada caja.
     for t, deps in dependencias.items():
         for d in deps:
             ax.annotate('', xy=(pos[t] - 0.36, 0), xytext=(pos[d] + 0.36, 0), arrowprops=dict(arrowstyle='->', color='#444'))
+    # Una caja por tarea con su nombre y estado; si necesitó más de un intento, se indica
     for _, r in registro.iterrows():
         ax.text(pos[r.tarea], 0, f"{r.tarea}\n{r.estado}" + (f" ({r.intentos})" if r.intentos > 1 else ''),
                 ha='center', va='center', color='white', fontsize=9, fontweight='bold',
@@ -470,12 +562,16 @@ Llega el lote del 4 de diciembre. La primera vez que el pipeline intenta leerlo,
 🔮 **Antes de ejecutar.** Con `reintentos=2`, ¿el pipeline termina bien? ¿Cuántos intentos necesitará `extraer`?
 
 @@code
+# Fallo pasajero: la fuente no responde al primer intento. Llega el lote sucio del 4 de dic.
 ensuciar(lote('2025-12-04', 5_000, 20_001)).to_csv('crudo/pedidos_2025-12-04.csv', index=False)
 
-ctx = {'fallos_pendientes': 1}                           # the source fails once, then recovers
+# ctx es un diccionario compartido: así las tareas se pasan datos entre sí
+ctx = {'fallos_pendientes': 1}                           # la fuente falla una vez y se recupera
+# Esquema esperado: las columnas que todo lote debe traer
 COLUMNAS = {'pedido_id', 'cliente_id', 'producto_id', 'fecha', 'canal', 'cantidad', 'total'}
 
 def t_extraer():
+    # Simulación del fallo: mientras queden fallos pendientes, lanza un error de conexión
     if ctx['fallos_pendientes'] > 0:
         ctx['fallos_pendientes'] -= 1
         raise ConnectionError('la fuente no responde')
@@ -483,12 +579,14 @@ def t_extraer():
     ctx['filas'] = extraer(ctx['nuevos'])
 
 def t_validar():
+    # DESCRIBE devuelve una fila por columna; r[0] es el nombre de la columna
     cols = {r[0] for r in con.execute("DESCRIBE crudo_pedidos").fetchall()}
-    faltan = COLUMNAS - cols
+    faltan = COLUMNAS - cols                             # columnas esperadas que no llegaron
     if faltan:
         raise ValueError(f'faltan columnas en el lote: {sorted(faltan)}')
 
 def t_cargar():
+    # Upsert y registro en la tabla de control (lo mismo que hacía pipeline())
     cargar()
     for a in ctx['nuevos']:
         con.execute("INSERT INTO archivos_procesados VALUES (?, ?, now()::TIMESTAMP)", [a, ctx['filas']])
@@ -496,13 +594,14 @@ def t_cargar():
 def t_reporte():
     ctx['total'] = con.execute("SELECT count(*), round(sum(total), 2) FROM ventas").fetchall()[0]
 
+# El DAG: nombre de cada tarea -> función, y de qué tareas depende cada una (una cadena lineal)
 tareas = {'extraer': t_extraer, 'validar': t_validar, 'transformar': transformar, 'cargar': t_cargar, 'reporte': t_reporte}
 dependencias = {'validar': ['extraer'], 'transformar': ['validar'], 'cargar': ['transformar'], 'reporte': ['cargar']}
 
-reg = ejecutar_dag(tareas, dependencias)
+reg = ejecutar_dag(tareas, dependencias)                 # reintentos=2 por defecto
 dibujar_dag(reg, dependencias, 'Corrida del 5 de diciembre, 06:00 · lote del día 4')
 print('ventas (filas, total):', ctx['total'])
-reg
+reg                                                      # la bitácora: tarea, estado, intentos
 
 @@md
 **Qué deberías ver.** `extraer` aparece como `ok` con **2 intentos**: falló una vez, el orquestador esperó y volvió a intentar. Nadie tuvo que levantarse a las 6 de la mañana. Los reintentos existen para los **fallos pasajeros**: la red, una fuente ocupada, un servicio que tarda.
@@ -516,9 +615,11 @@ Lote del 5 de diciembre. Alguien en el sistema de origen renombró la columna `t
 🔮 **Antes de ejecutar.** ¿Servirán los reintentos esta vez? ¿Qué pasará con la tabla `ventas`?
 
 @@code
+# Fallo real: en el lote del 5 de dic. la columna total llega renombrada como monto
 roto = ensuciar(lote('2025-12-05', 5_000, 25_001)).rename(columns={'total': 'monto'})
 roto.to_csv('crudo/pedidos_2025-12-05.csv', index=False)
 
+# Foto de la tabla ventas antes y después de la corrida, para comprobar que no cambió
 antes = con.execute("SELECT count(*), round(sum(total), 2) FROM ventas").fetchall()[0]
 reg = ejecutar_dag(tareas, dependencias)
 despues = con.execute("SELECT count(*), round(sum(total), 2) FROM ventas").fetchall()[0]
@@ -526,7 +627,7 @@ despues = con.execute("SELECT count(*), round(sum(total), 2) FROM ventas").fetch
 dibujar_dag(reg, dependencias, 'Corrida del 6 de diciembre, 06:00 · lote del día 5')
 print('ventas antes:  ', antes)
 print('ventas después:', despues, '→ sin cambios' if antes == despues else '→ ¡CAMBIÓ!')
-reg
+reg                      # validar falla 3 veces; las tareas siguientes quedan omitidas
 
 @@md
 **Qué deberías ver.** `validar` falló **las tres veces** con el mismo mensaje: reintentar no arregla un error que no es pasajero. Las tres tareas siguientes quedaron **omitidas**, y la tabla `ventas` está exactamente como antes.

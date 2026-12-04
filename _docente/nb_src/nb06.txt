@@ -19,48 +19,68 @@ Un tablero, un analista, un científico de datos y una aplicación consumen los 
 Genera un año de pedidos de *Tiendas Killa* (2025) con clientes que compran a ritmos distintos, algunos que dejan de comprar y un 4 % de pedidos que llega al sistema con días de retraso.
 
 @@code
-# Setup (in Colab, the first line installs the Delta Lake library)
+# Configuración (en Colab, la primera línea instala la biblioteca Delta Lake).
+# Genera un año de pedidos con DOS fechas por pedido: cuándo ocurrió y cuándo llegó al sistema.
 import subprocess, sys
+# pip install -q (silencioso); check=False: si falla o ya está instalada, el notebook sigue
 subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'deltalake'], check=False)
 
 import os, shutil, time, warnings
 import numpy as np
 import pandas as pd
-import duckdb
+import duckdb                                      # motor SQL en memoria
 import matplotlib.pyplot as plt
-from deltalake import DeltaTable, write_deltalake
-warnings.filterwarnings('ignore')
+from deltalake import DeltaTable, write_deltalake  # tablas Delta con versiones (Semana 2)
+warnings.filterwarnings('ignore')                  # oculta avisos que no aportan aquí
 
-rng = np.random.default_rng(66)
+rng = np.random.default_rng(66)                    # semilla fija: mismos datos siempre
 pd.options.display.float_format = '{:,.2f}'.format
+# El año simulado: desde el 1 de enero de 2025 (incluido) hasta el 1 de enero de 2026 (excluido)
 INICIO, FIN = pd.Timestamp('2025-01-01'), pd.Timestamp('2026-01-01')
 
 N_CLI = 2_000
-ritmo = rng.gamma(0.7, 1.6, N_CLI)                                    # orders per month, very unequal
-deja = np.where(rng.random(N_CLI) < 0.35,                             # 35 % stop buying at some point
+# Ritmo de compra de cada cliente con una distribución gamma de forma 0.7: muchos compran poco
+# y unos pocos compran mucho
+ritmo = rng.gamma(0.7, 1.6, N_CLI)                                    # pedidos/mes, muy desiguales
+# Fecha en que cada cliente deja de comprar: un día entre el 60 y el 365 del año para el 35 %;
+# FIN (no deja de comprar en 2025) para el resto
+deja = np.where(rng.random(N_CLI) < 0.35,                             # 35 % deja de comprar
                 INICIO + pd.to_timedelta(rng.integers(60, 365, N_CLI), unit='D'), FIN)
 filas = []
+# Pedidos de cada cliente: la cantidad sigue una Poisson con media ritmo × meses activos
+# (30,4 días ≈ un mes), y los instantes se reparten al azar entre el 1 de enero y el día
+# en que deja de comprar
 for c in range(N_CLI):
-    meses = (pd.Timestamp(deja[c]) - INICIO).days / 30.4
+    meses = (pd.Timestamp(deja[c]) - INICIO).days / 30.4             # meses activos
     n = rng.poisson(ritmo[c] * meses)
-    if n:
+    if n:                                                             # 0 pedidos: sin filas
+        # n instantes al azar, en segundos desde INICIO
         seg = rng.integers(0, int((pd.Timestamp(deja[c]) - INICIO).total_seconds()), n)
         filas.append(pd.DataFrame({'cliente_id': c + 1, 'fecha': INICIO + pd.to_timedelta(seg, unit='s')}))
+# Une todos los pedidos, los ordena por fecha y los numera en ese orden
 pedidos_df = pd.concat(filas).sort_values('fecha').reset_index(drop=True)
 pedidos_df.insert(0, 'pedido_id', np.arange(1, len(pedidos_df) + 1))
+# Importe con distribución gamma (media cercana a 35): la mayoría pequeños, algunos grandes
 pedidos_df['total'] = np.round(rng.gamma(2.2, 16, len(pedidos_df)), 2)
+# Retraso de llegada en segundos (simula el tiempo de procesamiento): el 4 % llega de 1 a 5
+# días tarde; el resto, en menos de 10 minutos
 retraso = np.where(rng.random(len(pedidos_df)) < 0.04,
-                   rng.integers(24 * 3600, 5 * 24 * 3600, len(pedidos_df)),   # 4 % arrive 1 to 5 days late
-                   rng.integers(5, 600, len(pedidos_df)))                    # the rest within minutes
+                   rng.integers(24 * 3600, 5 * 24 * 3600, len(pedidos_df)),   # 4 %: 1-5 días
+                   rng.integers(5, 600, len(pedidos_df)))                    # 96 %: minutos
+# llegada = fecha del evento + retraso
 pedidos_df['llegada'] = pedidos_df['fecha'] + pd.to_timedelta(retraso, unit='s')
 
 con = duckdb.connect()
+# register crea en DuckDB una vista llamada «pedidos» sobre el DataFrame, sin copiarlo.
+# Si luego se reemplaza el DataFrame, hay que volver a registrarlo (se hace en la sección 6)
 con.register('pedidos', pedidos_df)
 
 def q(sql):
     """Run SQL with DuckDB and return a DataFrame."""
+    # Atajo: ejecuta SQL en DuckDB y devuelve el resultado como DataFrame de pandas
     return con.sql(sql).df()
 
+# Resumen: cuántos pedidos hay y qué proporción llega con más de un día de retraso
 print(f'{len(pedidos_df):,} pedidos de {pedidos_df.cliente_id.nunique():,} clientes · '
       f'{(retraso > 24 * 3600).mean():.1%} llegan con más de un día de retraso')
 pedidos_df.head()
@@ -102,30 +122,43 @@ Simulamos las 31 corridas nocturnas de diciembre.
 🔮 **Antes de ejecutar.** Al final de diciembre, ¿cuántas veces más filas habrá leído el recálculo completo que el incremental: el doble, diez veces, más?
 
 @@code
-dias = pd.date_range('2025-12-01', '2025-12-31', freq='D')
-leidas_completo, leidas_incremental = [], []
+# Lote completo frente a incremental: se simulan las 31 corridas nocturnas de diciembre con las
+# dos estrategias y se cuenta cuántas filas lee cada una.
+dias = pd.date_range('2025-12-01', '2025-12-31', freq='D')   # las 31 noches de diciembre
+leidas_completo, leidas_incremental = [], []                 # filas leídas en cada corrida
 
-# Full recompute: every night, read everything from Jan 1st to that day
+# Recálculo completo: cada noche se lee todo, desde el 1 de enero hasta ese día
 for d in dias:
-    corte = d + pd.Timedelta(days=1)
+    corte = d + pd.Timedelta(days=1)     # fecha < corte significa «hasta el final del día d»
     leidas_completo.append(con.execute(f"SELECT count(*) FROM pedidos WHERE fecha < '{corte}'").fetchall()[0][0])
+    # Ventas por día de todo el año. fecha::DATE quita la hora; GROUP BY 1 agrupa por la 1.ª columna
     tabla_completa = q(f"SELECT fecha::DATE AS dia, round(sum(total), 2) AS ventas FROM pedidos WHERE fecha < '{corte}' GROUP BY 1")
 
-# Incremental: start from November's table and add one day per night, moving the watermark
+# Incremental: se parte de la tabla hasta noviembre y cada noche se añade un solo día,
+# moviendo la marca de agua (watermark)
 con.execute("CREATE OR REPLACE TABLE ventas_dia AS SELECT fecha::DATE AS dia, round(sum(total), 2) AS ventas FROM pedidos WHERE fecha < '2025-12-01' GROUP BY 1")
+# Marca de agua: hasta dónde ya se procesó (lo anterior a esta fecha ya está en la tabla).
+# Ojo: lo «nuevo» se decide por la fecha del evento; la sección 3 muestra el problema que causa
 marca_de_agua = pd.Timestamp('2025-12-01')
 for d in dias:
     siguiente = d + pd.Timedelta(days=1)
+    # Lee solo la ventana [marca_de_agua, siguiente): exactamente el día nuevo
     leidas_incremental.append(con.execute(f"SELECT count(*) FROM pedidos WHERE fecha >= '{marca_de_agua}' AND fecha < '{siguiente}'").fetchall()[0][0])
+    # Añade (INSERT) las ventas de ese día a la tabla existente, sin recalcular lo anterior
     con.execute(f"INSERT INTO ventas_dia SELECT fecha::DATE, round(sum(total), 2) FROM pedidos WHERE fecha >= '{marca_de_agua}' AND fecha < '{siguiente}' GROUP BY 1")
-    marca_de_agua = siguiente
+    marca_de_agua = siguiente            # la próxima noche empieza donde terminó esta
 
+# Comprobación: las dos estrategias deben dar exactamente la misma tabla final.
+# tabla_completa es el resultado de la última corrida del recálculo completo (31 de diciembre)
 final_incremental = q('SELECT * FROM ventas_dia').sort_values('dia').reset_index(drop=True)
 final_completo = tabla_completa.sort_values('dia').reset_index(drop=True)
+# Si no coinciden, assert detiene la ejecución con ese mensaje de error
 assert final_incremental.equals(final_completo), 'The two strategies do not give the same table!'
 
+# Total de filas leídas en diciembre por cada estrategia, y cuántas veces más leyó el completo
 print(f'Filas leídas en diciembre · recálculo completo: {sum(leidas_completo):,} · incremental: {sum(leidas_incremental):,} '
       f'({sum(leidas_completo) / sum(leidas_incremental):.0f} veces menos)')
+# Filas leídas acumuladas noche a noche: el completo crece cada día, el incremental casi no
 fig, ax = plt.subplots(figsize=(10, 3))
 ax.plot(dias, np.cumsum(leidas_completo), color='#d1495b', lw=2.5, label='recálculo completo')
 ax.plot(dias, np.cumsum(leidas_incremental), color='#0d8f8a', lw=2.5, label='incremental')
@@ -145,18 +178,25 @@ Hay un problema escondido: el incremental usó la columna `fecha` para decidir q
 🔮 **Antes de ejecutar.** Si el 4 % de los pedidos llega tarde, ¿en cuánto subestima el número publicado cada noche a las ventas reales del día, en promedio?
 
 @@code
+# Datos que llegan tarde: para cada día de diciembre se compara lo publicado esa noche (solo lo
+# que había llegado) con el total real, que se conoce cuando ya llegó todo.
 publicado = q("""
 SELECT fecha::DATE AS dia,
+       -- publicado esa noche: solo los pedidos que llegaron antes de que terminara su día
        round(sum(total) FILTER (WHERE llegada < fecha::DATE + INTERVAL 1 DAY), 2) AS publicado_esa_noche,
+       -- real: todos los pedidos de ese día, sin importar cuándo llegaron
        round(sum(total), 2)                                                   AS real_final
 FROM pedidos WHERE fecha >= '2025-12-01' GROUP BY 1 ORDER BY 1
 """)
+# Porcentaje de las ventas reales que faltaba en el número publicado
 publicado['faltante_pct'] = 100 * (1 - publicado['publicado_esa_noche'] / publicado['real_final'])
 print(f"Diferencia promedio entre lo publicado y lo real: {publicado['faltante_pct'].mean():.1f} % "
       f"(máxima {publicado['faltante_pct'].max():.1f} %)")
 
-# What the incremental pipeline of section 2 actually missed: orders whose date was already behind the watermark when they arrived
+# Lo que el pipeline incremental de la sección 2 habría perdido de verdad: pedidos cuya fecha ya
+# estaba detrás de la marca de agua cuando llegaron
 perdidos = con.execute("""SELECT count(*), round(sum(total), 2) FROM pedidos
+                          -- llegaron después del fin de su día: la corrida de esa noche no los vio
                           WHERE fecha >= '2025-12-01' AND llegada >= fecha::DATE + INTERVAL 1 DAY""").fetchall()[0]
 print(f'Pedidos de diciembre que llegaron después de cerrar su día: {perdidos[0]:,} ({perdidos[1]:,.2f} en ventas)')
 publicado.head(5)
@@ -174,12 +214,17 @@ Los sistemas de flujo resuelven esto con dos decisiones:
 🔮 **Antes de ejecutar.** ¿Cuántos pedidos de diciembre quedarían fuera con un plazo de 1 día? ¿Y con 3?
 
 @@code
+# Plazo de tolerancia: un día sigue abierto N días más después de terminar. Para cada plazo,
+# ¿cuántos pedidos de diciembre llegan todavía más tarde y quedarían fuera del cierre?
 plazos = []
 for dias_tolerancia in [0, 1, 2, 3, 4, 5]:
+    # Fuera = llegó después del fin de su día más los días de tolerancia.
+    # coalesce(..., 0) devuelve 0 en lugar de NULL cuando no queda ningún pedido fuera
     fuera = con.execute(f"""SELECT count(*), coalesce(sum(total), 0) FROM pedidos WHERE fecha >= '2025-12-01'
         AND llegada >= fecha::DATE + INTERVAL {1 + dias_tolerancia} DAY""").fetchall()[0]
     plazos.append({'dias_de_tolerancia': dias_tolerancia, 'pedidos_fuera': fuera[0], 'ventas_fuera': fuera[1]})
 plazos = pd.DataFrame(plazos)
+# Lo que queda fuera, como porcentaje de las ventas reales de diciembre
 plazos['ventas_fuera_pct'] = 100 * plazos['ventas_fuera'] / publicado['real_final'].sum()
 plazos
 
@@ -201,42 +246,60 @@ Casi nunca significa «el dato definitivo al instante», porque eso es imposible
 **La idea.** **CDC** (*Change Data Capture*, captura de cambios) es copiar solo las altas, modificaciones y bajas. Las herramientas profesionales (Debezium, los conectores de Fivetran o de Azure Data Factory) leen el registro interno de la base de datos de origen. Aquí lo hacemos de la forma más sencilla: comparando dos fotos de la tabla.
 
 @@code
+# CDC comparando dos fotos de la tabla de clientes: la de ayer y la de hoy.
+# Primero se fabrica la foto de hoy con cambios conocidos, para poder comprobar el resultado.
 clientes_ayer = pd.DataFrame({'cliente_id': np.arange(1, N_CLI + 1),
                               'ciudad': rng.choice(['Quito', 'Guayaquil', 'Cuenca', 'Manta', 'Loja', 'Ambato'], N_CLI),
                               'segmento': rng.choice(['hogar', 'negocio'], N_CLI, p=[0.8, 0.2])})
 clientes_hoy = clientes_ayer.copy()
-mudan = rng.choice(N_CLI, 40, replace=False)
-clientes_hoy.loc[mudan, 'ciudad'] = np.where(clientes_hoy.loc[mudan, 'ciudad'] == 'Quito', 'Cuenca', 'Quito')   # 40 move
-clientes_hoy = clientes_hoy.drop(index=rng.choice(np.setdiff1d(np.arange(N_CLI), mudan), 12, replace=False))  # 12 leave
+mudan = rng.choice(N_CLI, 40, replace=False)    # 40 posiciones distintas al azar (sin repetir)
+# Quien vivía en Quito se muda a Cuenca y el resto se muda a Quito: la ciudad siempre cambia
+clientes_hoy.loc[mudan, 'ciudad'] = np.where(clientes_hoy.loc[mudan, 'ciudad'] == 'Quito', 'Cuenca', 'Quito')   # 40 se mudan
+# Se van 12 clientes elegidos entre los que NO se mudaron (setdiff1d), para no contar dos veces
+clientes_hoy = clientes_hoy.drop(index=rng.choice(np.setdiff1d(np.arange(N_CLI), mudan), 12, replace=False))  # 12 bajas
+# Llegan 25 clientes nuevos, con id a partir de 2001
 nuevos = pd.DataFrame({'cliente_id': np.arange(N_CLI + 1, N_CLI + 26), 'ciudad': 'Loja', 'segmento': 'hogar'})
-clientes_hoy = pd.concat([clientes_hoy, nuevos], ignore_index=True)                                            # 25 arrive
+clientes_hoy = pd.concat([clientes_hoy, nuevos], ignore_index=True)                                            # 25 altas
+# Las dos fotos se registran en DuckDB para compararlas con SQL
 con.register('ayer', clientes_ayer); con.register('hoy', clientes_hoy)
 
 cambios = q("""
+-- Una fila por cliente que cambió, con el tipo de operación
+-- coalesce toma el id de la foto que lo tenga: en un alta solo existe hoy; en una baja, solo ayer
 SELECT coalesce(h.cliente_id, a.cliente_id) AS cliente_id,
+       -- sin fila ayer → alta; sin fila hoy → baja; en las dos pero distinta → modificación
        CASE WHEN a.cliente_id IS NULL THEN 'alta'
             WHEN h.cliente_id IS NULL THEN 'baja'
             ELSE 'modificación' END AS operacion,
        a.ciudad AS ciudad_antes, h.ciudad AS ciudad_ahora
+-- FULL OUTER JOIN conserva también los clientes que están en una sola de las dos fotos
 FROM hoy h FULL OUTER JOIN ayer a USING (cliente_id)
+-- solo las filas con algún cambio. IS DISTINCT FROM compara bien aunque haya NULL
+-- (un = con NULL devolvería NULL, no verdadero ni falso)
 WHERE a.cliente_id IS NULL OR h.cliente_id IS NULL
    OR h.ciudad IS DISTINCT FROM a.ciudad OR h.segmento IS DISTINCT FROM a.segmento
 """)
-print(cambios['operacion'].value_counts().to_string())
-cambios.sample(5, random_state=1)
+print(cambios['operacion'].value_counts().to_string())   # cuántas altas, bajas y modificaciones
+cambios.sample(5, random_state=1)                         # 5 al azar; random_state los fija
 
 @@md
 🔮 **Antes de ejecutar.** Aplicamos solo esos cambios sobre la copia de ayer que tenemos en el lago. ¿Quedará idéntica a la tabla de hoy en el CRM?
 
 @@code
+# Aplica solo los cambios sobre la copia de ayer que está en el lago
+# La copia del lago empieza igual a la foto de ayer
 con.execute('CREATE OR REPLACE TABLE copia_lago AS SELECT * FROM ayer')
 con.register('cambios_df', cambios)
+# Bajas y modificaciones: se borra la versión vieja de esas filas
 con.execute('DELETE FROM copia_lago WHERE cliente_id IN (SELECT cliente_id FROM cambios_df WHERE operacion IN (\'baja\', \'modificación\'))')
+# Altas y modificaciones: se inserta la versión de hoy (modificar = borrar + insertar)
 con.execute('INSERT INTO copia_lago SELECT * FROM hoy WHERE cliente_id IN (SELECT cliente_id FROM cambios_df WHERE operacion IN (\'alta\', \'modificación\'))')
 
+# ¿Quedó idéntica? Se comparan las dos tablas completas, ordenadas por cliente_id
 identica = q('SELECT * FROM copia_lago ORDER BY cliente_id').reset_index(drop=True).equals(
            q('SELECT * FROM hoy ORDER BY cliente_id').reset_index(drop=True))
 print(f'¿La copia del lago quedó igual a la tabla de hoy? {identica}')
+# Filas que habría movido una copia completa frente a las que movió el CDC
 print(f'Filas movidas · copia completa: {len(clientes_hoy):,} · solo cambios: {len(cambios):,} '
       f'({len(clientes_hoy) / len(cambios):.0f} veces menos)')
 
@@ -260,32 +323,46 @@ Analogía: preparar el examen **con las respuestas del examen**. La nota sale al
 Construimos la tabla de dos maneras.
 
 @@code
-CORTE = '2025-10-01'
-ETIQUETA = """    -- label: did the customer buy at least once in October?
+# Tabla para ciencia de datos (una fila por cliente), construida de dos maneras: correcta a la
+# fecha de corte y con fuga temporal. Aquí solo se prepara la tabla; no se entrena ningún modelo.
+CORTE = '2025-10-01'                     # fecha de corte: «lo que se sabía el 1 de octubre»
+# Etiqueta: lo que pasó DESPUÉS del corte. Es igual en las dos tablas; mirar octubre aquí es
+# correcto, porque la etiqueta es justamente la respuesta que se quiere anticipar
+ETIQUETA = """    -- etiqueta: ¿el cliente compró al menos una vez en octubre?
+    -- subconsulta correlacionada: cuenta los pedidos de octubre de ese mismo cliente
     (SELECT count(*) FROM pedidos p2 WHERE p2.cliente_id = c.cliente_id
        AND p2.fecha >= DATE '2025-10-01' AND p2.fecha < DATE '2025-11-01') > 0 AS compra_en_octubre"""
 
+# Tabla CORRECTA a la fecha: todas las características usan solo pedidos anteriores al corte
 correcta = q(f"""
 SELECT c.cliente_id,
+       -- compras y gasto en los 90 días anteriores al corte
        count(p.pedido_id) FILTER (WHERE p.fecha >= DATE '{CORTE}' - INTERVAL 90 DAY) AS compras_90d,
+       -- coalesce(..., 0): sin compras en esos 90 días, la suma sería NULL
        coalesce(sum(p.total) FILTER (WHERE p.fecha >= DATE '{CORTE}' - INTERVAL 90 DAY), 0) AS gasto_90d,
+       -- días entre la última compra anterior al corte y el corte: siempre positivo
        date_diff('day', max(p.fecha), DATE '{CORTE}') AS dias_desde_ultima,
 {ETIQUETA}
+-- una fila por cada cliente que ya había comprado antes del corte (los que se conocían)
 FROM (SELECT DISTINCT cliente_id FROM pedidos WHERE fecha < '{CORTE}') c
-LEFT JOIN pedidos p ON p.cliente_id = c.cliente_id AND p.fecha < '{CORTE}'     -- ONLY what was known on the cutoff date
+-- el filtro de fecha va en el JOIN: ningún pedido posterior al corte entra en los cálculos
+LEFT JOIN pedidos p ON p.cliente_id = c.cliente_id AND p.fecha < '{CORTE}'     -- SOLO lo que se sabía en la fecha de corte
 GROUP BY c.cliente_id
 """)
 
+# Tabla CON FUGA: mismas columnas y nombres, pero calculadas con pedidos de todo el año
 con_fuga = q(f"""
 SELECT c.cliente_id,
-       count(p.pedido_id) * 90 / 365.0 AS compras_90d,        -- "average quarter", computed over the whole year
+       count(p.pedido_id) * 90 / 365.0 AS compras_90d,        -- «trimestre promedio», calculado sobre todo el año
        sum(p.total) * 90 / 365.0       AS gasto_90d,
+       -- sin filtro de fecha, max(p.fecha) puede ser posterior al corte: días negativos
        date_diff('day', max(p.fecha), DATE '{CORTE}') AS dias_desde_ultima,
 {ETIQUETA}
 FROM (SELECT DISTINCT cliente_id FROM pedidos WHERE fecha < '{CORTE}') c
-LEFT JOIN pedidos p ON p.cliente_id = c.cliente_id             -- ALL of 2025, including October to December
+LEFT JOIN pedidos p ON p.cliente_id = c.cliente_id             -- TODO 2025, incluidos octubre a diciembre
 GROUP BY c.cliente_id
 """)
+# Cuántos clientes tiene la tabla y qué proporción compró en octubre (el balance de la etiqueta)
 print(f"{len(correcta):,} clientes · compraron en octubre: {correcta['compra_en_octubre'].mean():.1%}")
 correcta.head()
 
@@ -295,14 +372,21 @@ Las dos tablas tienen las mismas columnas y los mismos nombres. Un científico d
 🔮 **Antes de ejecutar.** ¿Qué tabla tendrá las correlaciones más altas? ¿Aparecerá algún valor imposible en `dias_desde_ultima`?
 
 @@code
+# Compara cuánto «sabe» cada característica sobre la etiqueta en las dos tablas. No es un
+# modelo: es una medida descriptiva (correlación) calculada directamente sobre los datos.
 def relacion(t):
+    # Correlación de cada característica con la etiqueta convertida a 0/1, en valor absoluto
+    # (abs), porque interesa la fuerza de la relación y no su signo
     return t[['compras_90d', 'gasto_90d', 'dias_desde_ultima']].corrwith(t['compra_en_octubre'].astype(int)).abs()
 
+# Una columna por tabla, redondeada a 3 decimales
 comparacion = pd.DataFrame({'correcta a la fecha': relacion(correcta), 'con fuga': relacion(con_fuga)}).round(3)
 display(comparacion)
+# Señal de fuga: proporción de clientes cuya «última compra» es posterior al corte (días < 0)
 negativos = (con_fuga['dias_desde_ultima'] < 0).mean()
 print(f'Clientes con «días desde la última compra» NEGATIVO en la tabla con fuga: {negativos:.1%}')
 
+# Barras horizontales: las dos tablas lado a lado para cada característica
 ax = comparacion.plot.barh(color=['#0d8f8a', '#d1495b'], figsize=(8, 2.8))
 ax.set_xlabel('|correlación con la etiqueta|'); ax.spines[['top', 'right']].set_visible(False)
 ax.set_title('La tabla con fuga parece saber mucho más… porque mira el futuro'); plt.tight_layout(); plt.show()
@@ -327,17 +411,23 @@ No mirando los valores, sino el **origen**: el linaje del NB05 diría que `gasto
 🔮 **Antes de ejecutar.** Con 300 pedidos más de septiembre, ¿cuántos clientes cambiarán sus características?
 
 @@code
-shutil.rmtree('lago', ignore_errors=True)
-write_deltalake('lago/caracteristicas_oct', correcta)
+# Reproducibilidad con versiones Delta: se guarda la tabla, se recalcula con pedidos atrasados y
+# se comprueba que la versión usada en el análisis sigue disponible, idéntica.
+shutil.rmtree('lago', ignore_errors=True)               # borra el lago anterior, si existe
+write_deltalake('lago/caracteristicas_oct', correcta)   # primera escritura → versión 0
+# Lo que registra el análisis del 15 de noviembre: qué tabla y qué versión usó
 analisis_15_nov = {'tabla': 'lago/caracteristicas_oct', 'version': DeltaTable('lago/caracteristicas_oct').version()}
 
+# 300 pedidos de septiembre que llegan atrasados el 20 de noviembre: id nuevos, clientes existentes
 atrasados = pd.DataFrame({'pedido_id': np.arange(len(pedidos_df) + 1, len(pedidos_df) + 301),
                           'cliente_id': rng.choice(pedidos_df['cliente_id'].unique(), 300),
+                          # Un instante al azar dentro de los 30 días de septiembre
                           'fecha': pd.Timestamp('2025-09-01') + pd.to_timedelta(rng.integers(0, 30 * 24 * 3600, 300), unit='s'),
                           'total': np.round(rng.gamma(2.2, 16, 300), 2),
                           'llegada': pd.Timestamp('2025-11-20')})
-pedidos_df = pd.concat([pedidos_df, atrasados], ignore_index=True)
-con.register('pedidos', pedidos_df)
+pedidos_df = pd.concat([pedidos_df, atrasados], ignore_index=True)   # se añaden a la fuente
+con.register('pedidos', pedidos_df)      # otra vez: la vista apuntaba al DataFrame viejo
+# Recálculo con la MISMA consulta correcta a la fecha (mismo corte), ahora con los atrasados
 recalculada = q(f"""
 SELECT c.cliente_id,
        count(p.pedido_id) FILTER (WHERE p.fecha >= DATE '{CORTE}' - INTERVAL 90 DAY) AS compras_90d,
@@ -345,20 +435,30 @@ SELECT c.cliente_id,
        date_diff('day', max(p.fecha), DATE '{CORTE}') AS dias_desde_ultima,
 {ETIQUETA}
 FROM (SELECT DISTINCT cliente_id FROM pedidos WHERE fecha < '{CORTE}') c
+-- mismo filtro que antes: solo pedidos anteriores al corte
 LEFT JOIN pedidos p ON p.cliente_id = c.cliente_id AND p.fecha < '{CORTE}'
 GROUP BY c.cliente_id
 """)
+# Sobrescribe la tabla Delta → versión 1. astype(...) fuerza los mismos tipos de columna que
+# la versión 0, para que el esquema coincida: por defecto, Delta no acepta sobrescribir con
+# otro esquema
 write_deltalake('lago/caracteristicas_oct', recalculada.astype(correcta.dtypes.to_dict()), mode='overwrite')
 
+# Viaje en el tiempo: se lee la versión registrada por el análisis y la versión actual
 v_antes = DeltaTable('lago/caracteristicas_oct', version=analisis_15_nov['version']).to_pandas().sort_values('cliente_id').reset_index(drop=True)
 v_ahora = DeltaTable('lago/caracteristicas_oct').to_pandas().sort_values('cliente_id').reset_index(drop=True)
+# Une las dos versiones por cliente; indicator=True añade la columna _merge, que dice si cada
+# cliente está en las dos versiones (both) o solo en una (left_only / right_only)
 junta = v_antes.merge(v_ahora, on='cliente_id', how='outer', suffixes=('_antes', '_ahora'), indicator=True)
-nuevos_en_tabla = (junta['_merge'] == 'right_only').sum()
-ambas = junta[junta['_merge'] == 'both']
+nuevos_en_tabla = (junta['_merge'] == 'right_only').sum()    # solo en la versión nueva
+ambas = junta[junta['_merge'] == 'both']                     # en las dos versiones
+# Clientes que ya estaban y cambiaron sus compras o su gasto de los últimos 90 días
 cambiaron = ((ambas['compras_90d_antes'] != ambas['compras_90d_ahora']) | (ambas['gasto_90d_antes'] != ambas['gasto_90d_ahora'])).sum()
 print(f'Clientes en la tabla ahora: {len(v_ahora):,} (antes: {len(v_antes):,}, {nuevos_en_tabla} aparecen por primera vez) · '
       f'clientes que ya estaban y cambiaron sus características: {cambiaron:,}')
+# ¿La versión registrada es idéntica a la tabla que se analizó? Debería ser True
 print(f'¿La versión {analisis_15_nov["version"]} es idéntica a lo que se analizó el 15 de noviembre? {v_antes.equals(correcta.sort_values("cliente_id").reset_index(drop=True))}')
+# Historial de la tabla Delta: cada escritura es una versión, con su operación y su fecha
 pd.DataFrame(DeltaTable('lago/caracteristicas_oct').history())[['version', 'operation', 'timestamp']]
 
 @@md
