@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slides · Semana 1 · ¿De dónde sale el número?</title>
-<link rel="stylesheet" href="../../assets/deck.css?v=20261204">
+<link rel="stylesheet" href="../../assets/deck.css?v=20261205">
 <style>
   /* Session map */
   .smap .bx { fill: #fffdf8; stroke: #10202f; stroke-width: 1.8; }
@@ -24,7 +24,7 @@
   #wsql { font-size: 19px; }
   /* Column store grid */
   #cg { display: grid; grid-template-columns: 86px repeat(7, 1fr); gap: 5px; font-family: var(--mono); font-size: 13px; }
-  #cg .h { text-align: center; color: var(--muted); padding-bottom: 2px; } #cg .m { display: flex; align-items: center; font-family: var(--head); font-weight: 600; font-size: 13px; color: var(--muted); }
+  #cg .h { text-align: center; color: var(--muted); padding-bottom: 2px; font-size: 14px; } #cg .m { display: flex; align-items: center; font-family: var(--head); font-weight: 600; font-size: 14px; color: var(--muted); }
   #cg .c { height: 24px; border-radius: 5px; background: #e6e0d3; transition: background .25s, opacity .4s, transform .25s; }
   #cg .c.read { background: var(--red); transform: scale(1.06); } #cg .c.need { background: var(--teal); } #cg .c.off { opacity: .25; }
   /* ETL vs ELT */
@@ -63,6 +63,27 @@
   .chip.late { background: var(--red-l); border-color: var(--red); }
   .bars { display: flex; height: 56px; border-radius: 12px; overflow: hidden; font-family: var(--head); font-weight: 700; color: #fff; font-size: 17px; }
   .bars div { display: grid; place-items: center; }
+  /* Data model of the case */
+  .tbs { display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 26px; align-items: center; }
+  .tb { background: var(--card); border: 1.5px solid var(--ink); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); }
+  .tb h3 { background: var(--ink); color: #fff; margin: 0; padding: 8px 16px; font: 600 19px var(--mono); display: flex; justify-content: space-between; align-items: baseline; }
+  .tb h3 small { font: 500 14px var(--head); color: #b9c8d6; }
+  .tb ul { list-style: none; margin: 0; padding: 8px 16px 4px; font: 500 17px/1.75 var(--mono); }
+  .tb p { margin: 0; padding: 6px 16px 10px; font-size: 16px; color: var(--muted); border-top: 1px dashed var(--line); }
+  .tb.main { border-width: 2.5px; }
+  .key { padding: 2px 9px; border-radius: 7px; font-weight: 600; } .key.k1 { background: var(--teal-l); color: var(--teal-d); box-shadow: 0 0 0 1.5px var(--teal); } .key.k2 { background: var(--gold-l); color: #7c5a00; box-shadow: 0 0 0 1.5px var(--gold); }
+  /* Everyday patterns */
+  #patq { display: grid; gap: 8px; }
+  #patq .wbtn { text-align: left; font-size: 17px; line-height: 1.3; padding: 10px 14px; }
+  /* Closing path */
+  .path { display: grid; grid-template-columns: .9fr 1.25fr .8fr 1.25fr 1.05fr; gap: 26px; }
+  .pb { position: relative; background: var(--card); border: 1.8px solid var(--ink); border-radius: 14px; padding: 12px 10px; text-align: center; }
+  .pb b { display: block; font: 700 19px var(--head); } .pb small { font-size: 14px; color: var(--muted); }
+  .pb + .pb::before { content: '→'; position: absolute; left: -22px; top: 50%; transform: translateY(-50%); font-size: 20px; color: var(--ink-2); }
+  .pb.t1 { background: var(--teal-l); border-color: var(--teal); } .pb.t2 { background: var(--gold-l); border-color: var(--gold); } .pb.num { background: var(--ink); border-color: var(--ink); color: #fff; } .pb.num small { color: #b9c8d6; }
+  .path.ideas { margin-top: 10px; align-items: start; } .path.ideas p { margin: 0 0 6px; font-size: 18px; line-height: 1.3; padding-left: 34px; position: relative; }
+  .path.ideas .n { position: absolute; left: 0; top: 0; width: 25px; height: 25px; border-radius: 50%; background: var(--teal); color: #fff; font: 700 14px var(--head); display: grid; place-items: center; } .path.ideas .n.g { background: var(--gold); }
+.tl b { font-size: 19px; } .tl small { font-size: 15px; } .tl > div { padding: 12px 14px 14px; }
 </style>
 </head>
 <body>
@@ -90,7 +111,33 @@
   <h2 class="fr" style="margin-top:28px">¿Confiarías en este número?</h2>
 </section>
 
-<!-- 3: session map -->
+<!-- 3 -->
+<section class="slide" data-st="0">
+  <p class="kicker">Por qué esta clase</p>
+  <h2>Todo informe termina en un número que alguien usa para decidir</h2>
+  <div class="cols">
+    <div class="scard r">
+      <h3>Por qué importa</h3>
+      <p>Un número equivocado <b>no avisa</b>: se ve igual que uno correcto.</p>
+      <p>Casi nunca falla la fórmula. Falla <b>el camino</b>: filas repetidas, filas perdidas, un proceso que corrió dos veces.</p>
+    </div>
+    <div class="scard t fr">
+      <h3>Al terminar hoy podrás…</h3>
+      <ol style="margin:0;padding-left:26px">
+        <li>Responder preguntas que un <code>GROUP BY</code> no alcanza.</li>
+        <li>Hacer que una consulta lenta <b>lea menos</b>.</li>
+        <li>Construir un pipeline que se <b>repite sin duplicar</b>.</li>
+      </ol>
+    </div>
+  </div>
+  <div class="weeks fr" style="margin-top:18px">
+    <div class="now"><b>Semana 1 · hoy</b>¿De dónde sale el número?</div>
+    <div><b>Semana 2</b>¿Aguantaría cien veces más datos?</div>
+    <div><b>Semana 3</b>¿Quién responde por este dato?</div>
+  </div>
+</section>
+
+<!-- 4 -->
 <section class="slide" data-st="0">
   <p class="kicker">El mapa de hoy</p>
   <h2>Un número es el final de un camino</h2>
@@ -139,57 +186,148 @@
       <path d="M20 318H672" stroke="#c99209" stroke-width="4"/><text x="346" y="346" class="tx" style="fill:#7c5a00">Tema 2 · Construir el camino</text><text x="346" y="368" class="sm">después del descanso: retrocedemos hasta las fuentes</text>
     </g>
   </svg>
-  <p class="small muted" style="margin:0">Los números del 1 al 8 son las estaciones de arriba: te dicen en qué punto del camino estamos.</p>
-</section>
-
-<!-- 4 -->
-<section class="slide" data-st="0">
-  <p class="kicker">Antes de empezar</p>
-  <h2>¿De dónde partimos?</h2>
-  <div class="cols c46">
-    <div class="scard t">
-      <h3>Pre-quiz · 8 preguntas · 5 minutos</h3>
-      <p>No es nota. Es tu punto de partida: al final de la clase las mismas ideas vuelven y comparas.</p>
-      <p><span class="pill p1">Página de la semana → Paso 1</span></p>
-      <p class="small muted">Al terminar, pega tu código de resultado en el chat.</p>
-    </div>
-    <div>
-      <h3>Al final vas a poder explicar estas cinco ideas</h3>
-      <ol style="margin:8px 0 0;padding-left:26px">
-        <li class="fr">Una <b>ventana</b> calcula sin colapsar filas.</li>
-        <li class="fr">Una <b>CTE</b> es una consulta por pasos con nombre.</li>
-        <li class="fr"><b>Optimizar</b> es leer menos.</li>
-        <li class="fr"><b>ETL y ELT</b> se diferencian en dónde se transforma.</li>
-        <li class="fr">Un pipeline confiable es <b>idempotente</b> y es un <b>grafo</b>.</li>
-      </ol>
-    </div>
-  </div>
+  <p class="small muted" style="margin:0">Los números del 1 al 8 son las estaciones de la barra de arriba: en cada slide te dicen en qué punto del camino estamos.</p>
 </section>
 
 <!-- 5 -->
 <section class="slide" data-st="0">
-  <p class="kicker">Tema 1 · SQL avanzado y procesamiento analítico</p>
-  <h2>Dos trabajos distintos para una base de datos</h2>
-  <div class="cols">
-    <div class="scard b">
-      <span class="pill">OLTP · transaccional</span>
-      <h3 style="margin-top:10px">La caja registradora</h3>
-      <p>Atiende <b>una venta a la vez</b>, muy rápido, miles de veces por minuto.</p>
-      <p class="small muted">«Registra este pedido.» «¿Cuánto debe este cliente?»<br>Guarda por <b>filas</b>.</p>
-    </div>
+  <p class="kicker">Antes de empezar</p>
+  <h2>La clase de hoy, de 08:00 a 11:30</h2>
+  <div class="tl">
+    <div style="--m:26"><time>08:00</time><b>Apertura</b><small>Pre-quiz</small></div>
+    <div class="t1" style="--m:64"><time>08:15</time><b>Tema 1 · Preguntar bien</b><small>CTE, ventanas, leer menos · práctica NB01</small></div>
+    <div class="br" style="--m:24"><time>09:40</time><b>Descanso</b></div>
+    <div class="t2" style="--m:58"><time>09:55</time><b>Tema 2 · Construir el camino</b><small>ETL, ELT, pipelines · práctica NB02</small></div>
+    <div style="--m:28"><time>11:10</time><b>Canvas</b><small>Entregable y lecturas</small></div>
+    <div style="--m:24"><time>11:20</time><b>Quiz final</b></div>
+  </div>
+  <div class="cols" style="margin-top:22px">
     <div class="scard t fr">
-      <span class="pill p1">OLAP · analítico</span>
-      <h3 style="margin-top:10px">El contador a fin de mes</h3>
-      <p>Mira <b>todas las ventas juntas</b> para responder una pregunta.</p>
-      <p class="small muted">«¿Cuánto vendimos en diciembre por canal?»<br>Guarda por <b>columnas</b>.</p>
+      <h3>Primero: pre-quiz · 8 preguntas · 5 minutos</h3>
+      <p>No es nota: es tu punto de partida. Al final comparas.</p>
+      <p><span class="pill p1">Página de la semana → Paso 1</span></p>
+    </div>
+    <div class="scard g fr">
+      <h3>Cómo se aprende aquí</h3>
+      <p><b>Predice</b> antes de ejecutar (🔮). <b>Ejecuta</b> y compara. <b>Explica</b> la diferencia.</p>
+      <p>Acertar no importa; explicar por qué salió otra cosa, sí.</p>
     </div>
   </div>
-  <div class="analogy fr"><b>Hoy somos el contador.</b> No registramos ventas: hacemos preguntas sobre un millón de ellas. A la base que registra no se le hacen estas preguntas: se copian los datos a otro lugar (ese es el Tema 2).</div>
 </section>
 
-<!-- 6: GROUP BY vs window -->
+<!-- 6 -->
+<section class="slide" data-st="0">
+  <p class="kicker">Punto de partida</p>
+  <h2>Ya sabes más de lo que crees</h2>
+  <table class="know">
+    <tr><th>Ya lo hiciste</th><th>Aquí se llama</th><th>Hoy lo llevamos a…</th></tr>
+    <tr><td>Filtrar una hoja de Excel</td><td>WHERE</td><td>Filtrar <b>antes de leer</b>, para que sea rápido</td></tr>
+    <tr class="fr"><td>Una tabla dinámica</td><td>GROUP BY</td><td>Su límite: resume y <b>pierde el detalle</b></td></tr>
+    <tr class="fr"><td>BUSCARV entre dos hojas</td><td>JOIN</td><td>Unir pedidos con clientes por su clave</td></tr>
+    <tr class="fr"><td>Una fórmula que mira la celda de arriba</td><td>ventana (LAG)</td><td>Comparar cada mes con el anterior</td></tr>
+    <tr class="fr"><td>El reporte que alguien arma a mano cada lunes</td><td>pipeline</td><td>Que corra solo y se pueda <b>repetir</b></td></tr>
+  </table>
+  <p class="bridge fr">¿Nunca escribiste SQL? Las dos slides que siguen son para ti. ¿Ya lo usas? Fíjate en el orden en que el motor lee la consulta.</p>
+</section>
+
+<!-- 7 -->
+<section class="slide" data-st="0" id="s-datos">
+  <p class="kicker">El caso de todo el curso</p>
+  <h2>Tiendas Killa: tres tablas unidas por sus claves</h2>
+  <div class="tbs">
+    <div class="tb"><h3>clientes <small>20 000 filas</small></h3><ul><li><span class="key k1">cliente_id</span></li><li>ciudad</li><li>fecha_registro</li></ul><p>Una fila por cliente.</p></div>
+    <div class="tb main"><h3>pedidos <small>1 000 000 de filas</small></h3><ul><li>pedido_id</li><li><span class="key k1">cliente_id</span></li><li><span class="key k2">producto_id</span></li><li>fecha</li><li>canal</li><li>cantidad</li><li>total</li></ul><p>Una fila por pedido, de 2024 a 2025.</p></div>
+    <div class="tb"><h3>productos <small>60 filas</small></h3><ul><li><span class="key k2">producto_id</span></li><li>categoria</li><li>producto</li><li>precio</li></ul><p>Una fila por producto.</p></div>
+  </div>
+  <div class="cols c64" style="flex:none;margin-top:16px">
+    <p style="margin:0;font-size:20px"><b>Fila</b>: un pedido. <b>Columna</b>: un dato de ese pedido. <b>Clave</b>: la columna que permite unir dos tablas (el mismo color en las dos).</p>
+    <div><button class="wbtn pri" onclick="Deck.openLab('vistazo')">▶ Ver los datos en vivo</button>
+    <p class="small muted" style="margin:8px 0 0">En vivo se usa una copia pequeña (60 000 pedidos): las proporciones se parecen, las cifras exactas no.</p></div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="slide" data-st="0">
+  <p class="kicker">Repaso en dos minutos</p>
+  <h2>Una consulta se escribe en un orden y se ejecuta en otro</h2>
+  <div class="cols">
+    <pre class="sql" id="q-rep" data-steps="3-4|5|6|1-2|7" data-lab="repaso" style="font-size:19px">SELECT c.ciudad,
+       sum(p.total) AS ventas
+FROM pedidos p
+JOIN clientes c USING (cliente_id)
+WHERE p.canal = 'web'
+GROUP BY c.ciudad
+ORDER BY ventas DESC</pre>
+    <ol class="steplist" data-steps-for="q-rep">
+      <li><b>FROM y JOIN</b> · de qué tablas salen los datos.</li>
+      <li><b>WHERE</b> · qué filas se quedan: solo la web.</li>
+      <li><b>GROUP BY</b> · cómo se agrupan: una fila por ciudad.</li>
+      <li><b>SELECT</b> · qué se muestra de cada grupo.</li>
+      <li><b>ORDER BY</b> · en qué orden sale el resultado.</li>
+    </ol>
+  </div>
+  <div class="check fr" style="margin-top:16px"><b>Comprueba.</b> ¿Por qué no funciona <code>WHERE ventas &gt; 1000</code>? <span class="ans fr">Porque <code>WHERE</code> corre antes de que exista la suma. Para filtrar grupos está <code>HAVING</code>.</span></div>
+</section>
+
+<!-- 9 -->
+<section class="slide" data-st="0">
+  <p class="kicker">Tema 1 · SQL avanzado</p>
+  <h2>Una base de datos puede tener dos trabajos distintos</h2>
+  <div class="cols" style="flex:none">
+    <div class="scard b">
+      <span class="pill">Transaccional · OLTP</span>
+      <h3 style="margin-top:10px">La caja registradora</h3>
+      <p>Atiende <b>una venta a la vez</b>, muy rápido.</p>
+      <p class="muted" style="font-size:18px">«Registra este pedido.» Guarda por <b>filas</b>.</p>
+    </div>
+    <div class="scard t fr">
+      <span class="pill p1">Analítico · OLAP</span>
+      <h3 style="margin-top:10px">El contador a fin de mes</h3>
+      <p>Mira <b>todas las ventas juntas</b> para responder una pregunta.</p>
+      <p class="muted" style="font-size:18px">«¿Cuánto vendimos en diciembre?» Guarda por <b>columnas</b>.</p>
+    </div>
+  </div>
+  <div class="analogy fr" style="margin-top:20px"><b>Hoy somos el contador.</b> Preguntamos sobre un millón de ventas, en una copia de los datos. Hacer esa copia es el Tema 2.</div>
+  <p class="bridge fr">Primera pregunta de contador: una que no sale en un solo paso.</p>
+  <details class="plus"><summary>Si ya lo sabías</summary><div><p>OLTP: <i>online transaction processing</i>. OLAP: <i>online analytical processing</i>. PostgreSQL y MySQL son motores transaccionales; DuckDB, BigQuery y Snowflake son analíticos.</p></div></details>
+</section>
+
+<!-- 10 -->
+<section class="slide" data-st="1">
+  <span class="idea t1">Idea clave 2</span>
+  <h2>Una CTE es una consulta por pasos con nombre</h2>
+  <div class="cols" style="flex:none">
+    <pre class="sql" id="q-cte" data-steps="1-5|6-10|11-14" data-lab="cte" style="order:2;font-size:16px">WITH gasto_cliente AS (  -- paso 1
+    SELECT cliente_id, ciudad, sum(total) AS gasto
+    FROM pedidos JOIN clientes USING (cliente_id)
+    GROUP BY cliente_id, ciudad
+),
+promedio_ciudad AS (     -- paso 2
+    SELECT ciudad, avg(gasto) AS promedio
+    FROM gasto_cliente
+    GROUP BY ciudad
+)
+SELECT count(*)          -- paso 3
+FROM gasto_cliente g
+JOIN promedio_ciudad p USING (ciudad)
+WHERE g.gasto > p.promedio</pre>
+    <div>
+      <p><b>La pregunta.</b> «¿Cuántos clientes gastan más que el promedio de su ciudad?» No sale en un solo paso.</p>
+      <div class="analogy" style="font-size:19px;padding:12px 18px"><b>Una receta.</b> «Primero prepara la salsa. Luego úsala.»</div>
+      <ol class="steplist" data-steps-for="q-cte" style="margin-top:14px">
+        <li><b>gasto_cliente</b> · cuánto gastó cada cliente.</li>
+        <li><b>promedio_ciudad</b> · el promedio de cada ciudad, sobre el paso 1.</li>
+        <li>Se compara cada cliente con su ciudad. En el NB01: solo el <b>20,8 %</b> supera el promedio.</li>
+      </ol>
+    </div>
+  </div>
+  <div class="check fr" style="margin-top:14px"><b>Comprueba.</b> ¿Puedo ejecutar solo el paso 1 para revisarlo? <span class="ans fr">Sí: cada paso es un <code>SELECT</code> completo. Esa es su mayor ventaja.</span></div>
+  <details class="plus"><summary>Si ya lo sabías</summary><div><p>CTE: <i>common table expression</i>, estándar desde SQL:1999. Con <code>WITH RECURSIVE</code> un paso puede llamarse a sí mismo para recorrer jerarquías: lo usaremos en la semana 3 para seguir el linaje.</p></div></details>
+</section>
+
+<!-- 11 -->
 <section class="slide" data-st="2" id="s-gb">
-  <p class="kicker">Lo que ya sabes, y su límite</p>
+  <p class="kicker">Lo que ya sabes, y su límite · pulsa los tres botones en orden</p>
   <h2><code>GROUP BY</code> resume. ¿Y si necesito el detalle?</h2>
   <div class="cols c46">
     <div>
@@ -202,52 +340,22 @@
   </div>
 </section>
 
-<!-- 7: CTE -->
-<section class="slide" data-st="1">
-  <span class="idea t1">Idea clave 2</span>
-  <h2>Una CTE es una consulta por pasos con nombre</h2>
-  <div class="cols">
-    <div>
-      <p><b>La necesidad.</b> «¿Cuántos clientes gastan más que el promedio de su ciudad?» No sale en un solo paso.</p>
-      <div class="analogy fr"><b>Una receta.</b> «Primero prepara la salsa. Luego úsala.» Nadie escribe la receta de la salsa en medio de cada frase.</div>
-      <ul class="fr" style="margin-top:16px">
-        <li>Se lee de arriba hacia abajo.</li>
-        <li>Cada paso se prueba solo.</li>
-        <li>Cada definición se escribe <b>una vez</b>.</li>
-      </ul>
-      <p class="small muted fr">Estándar desde SQL:1999. Resultado en el NB01: solo el <b>20,8 %</b> de los clientes supera el promedio de su ciudad.</p>
-    </div>
-    <pre class="sql fr" data-steps="1-5|6-10|11-14" data-lab="cte">WITH gasto_cliente AS (      -- paso 1
-    SELECT cliente_id, ciudad, sum(total) AS gasto
-    FROM pedidos JOIN clientes USING (cliente_id)
-    GROUP BY cliente_id, ciudad
-),
-promedio_ciudad AS (         -- paso 2
-    SELECT ciudad, avg(gasto) AS promedio
-    FROM gasto_cliente
-    GROUP BY ciudad
-)
-SELECT count(*)              -- paso 3
-FROM gasto_cliente g
-JOIN promedio_ciudad p USING (ciudad)
-WHERE g.gasto > p.promedio</pre>
-  </div>
-</section>
-
-<!-- 8: window anatomy -->
+<!-- 12 -->
 <section class="slide" data-st="2">
   <span class="idea t1">Idea clave 1</span>
   <h2>Una ventana calcula sin colapsar filas</h2>
-  <pre style="font-size:27px;text-align:center;padding:22px"><span class="f">funcion</span>() <span class="k">OVER</span> ( <span style="color:#7fd6d1">PARTITION BY</span> grupo  <span style="color:#f3c969">ORDER BY</span> orden  <span style="color:#c7b6ff">ROWS BETWEEN</span> … )</pre>
-  <div class="cols c3" style="margin-top:22px;flex:none">
+  <pre style="font-size:23px;text-align:center;padding:18px"><span class="f">funcion</span>() <span class="k">OVER</span> ( <span style="color:#7fd6d1">PARTITION BY</span> grupo  <span style="color:#f3c969">ORDER BY</span> orden  <span style="color:#c7b6ff">ROWS BETWEEN</span> … )</pre>
+  <div class="cols c3" style="margin-top:16px;flex:none">
     <div class="scard t fr"><h3>PARTITION BY</h3><p>En qué grupos se divide. El cálculo <b>vuelve a empezar</b> en cada grupo.</p></div>
     <div class="scard g fr"><h3>ORDER BY</h3><p>Cómo se ordenan las filas dentro del grupo: quién es «la anterior».</p></div>
     <div class="scard v fr"><h3>ROWS BETWEEN</h3><p>El <b>marco</b>: qué vecinas entran en el cálculo de esta fila.</p></div>
   </div>
-  <div class="analogy fr" style="margin-top:22px"><b>Una carrera con categorías.</b> Todos corren y nadie desaparece. A cada corredor se le anota en el dorsal su puesto <b>dentro de su categoría</b>. Estándar desde SQL:2003.</div>
+  <div class="analogy fr" style="margin-top:16px;font-size:19px"><b>Una carrera con categorías.</b> Todos corren y nadie desaparece. A cada corredor se le anota en el dorsal su puesto <b>dentro de su categoría</b>.</div>
+  <div class="check fr" style="margin-top:12px"><b>Comprueba.</b> Si no escribo <code>PARTITION BY</code>, ¿cuántos grupos hay? <span class="ans fr">Uno solo: toda la tabla.</span></div>
+  <details class="plus"><summary>Si ya lo sabías</summary><div><p>Las funciones ventana son estándar desde SQL:2003. Están en PostgreSQL, SQL Server, Oracle, BigQuery, Snowflake y MySQL desde la versión 8.</p></div></details>
 </section>
 
-<!-- 9: window stepper -->
+<!-- 13 -->
 <section class="slide" data-st="2" id="s-win">
   <p class="kicker">Mira la ventana moverse</p>
   <h2 style="font-size:32px">La misma tabla, cuatro preguntas distintas</h2>
@@ -263,62 +371,73 @@ WHERE g.gasto > p.promedio</pre>
   </div>
 </section>
 
-<!-- 10: patterns -->
-<section class="slide" data-st="2">
+<!-- 14 -->
+<section class="slide" data-st="2" id="s-pat">
   <p class="kicker">Lo que más se usa en un trabajo real</p>
-  <h2>Tres patrones y una trampa</h2>
-  <div class="cols c3" style="flex:none">
-    <div class="scard t"><h3>Top N por grupo</h3><pre class="sql" data-lab="top3" style="font-size:14px">WITH o AS (
-  SELECT *, row_number() OVER (
-    PARTITION BY ciudad
-    ORDER BY ventas DESC) AS puesto
-  FROM ventas)
-SELECT * FROM o WHERE puesto <= 3</pre><p class="small muted" style="margin-top:8px">6 ciudades × 3 = <b>18 filas</b></p></div>
-    <div class="scard g fr"><h3>Variación contra el anterior</h3><pre class="sql" data-lab="lag" style="font-size:14px">SELECT mes, ventas,
-  ventas / lag(ventas) OVER (
-    ORDER BY mes) - 1 AS variacion
-FROM ventas_mes</pre><p class="small muted" style="margin-top:8px">Diciembre: <b>+77 %</b> y <b>+62 %</b></p></div>
-    <div class="scard v fr"><h3>Último estado / deduplicar</h3><pre class="sql" data-lab="qualify" style="font-size:14px">WITH o AS (
-  SELECT *, row_number() OVER (
-    PARTITION BY cliente_id
-    ORDER BY fecha DESC) AS n
-  FROM pedidos)
-SELECT * FROM o WHERE n = 1</pre><p class="small muted" style="margin-top:8px">Una fila por cliente: la más reciente</p></div>
+  <h2>Tres preguntas de todos los días</h2>
+  <div class="cols c46">
+    <div>
+      <div id="patq"></div>
+      <p id="patcap" style="font-size:20px;margin:14px 0 8px;min-height:88px"></p>
+      <p id="patres" class="pill p2" style="font-size:17px"></p>
+    </div>
+    <div>
+      <pre id="patsql" style="font-size:18px;min-height:238px"></pre>
+      <div class="wrow" style="margin:10px 0 0"><button class="wbtn pri" id="patrun">▶ En vivo</button><span class="small muted">El ejemplo en vivo es la versión completa, sobre los datos reales.</span></div>
+    </div>
   </div>
-  <div class="scard r fr" style="margin-top:20px"><h3>La trampa: olvidar <code>PARTITION BY</code></h3><p>El primer mes de Cuenca se compara con el último de Ambato. <b>No da error.</b> Da un número, y está mal.</p></div>
+  <div class="check fr" style="margin-top:12px"><b>La trampa.</b> ¿Qué pasa si olvidas <code>PARTITION BY ciudad</code>? <span class="ans fr">El primer mes de Cuenca se compara con el último de Ambato. No da error: da un número, y está mal.</span></div>
+  <details class="plus"><summary>Si ya lo sabías</summary><div><p><code>QUALIFY</code> filtra el resultado de una ventana sin envolverla en una CTE. Existe en DuckDB, Snowflake y BigQuery, entre otros; no es SQL estándar. Está en el ejemplo en vivo de la tercera pregunta.</p></div></details>
 </section>
 
-<!-- 11: practice -->
+<!-- 15 -->
+<section class="slide" data-st="2">
+  <p class="kicker">Preguntas que siempre salen · Tema 1</p>
+  <h2>Seis dudas sobre CTE y ventanas</h2>
+  <div class="faqs">
+    <details class="faq"><summary>¿Una CTE es más lenta que una subconsulta?</summary><p>Casi nunca: el motor suele ejecutar las dos igual. La CTE gana en que se lee y se prueba por pasos. Si dudas, mira el plan.</p></details>
+    <details class="faq"><summary>¿En qué se diferencia de una vista o de una tabla temporal?</summary><p>La CTE vive solo dentro de esa consulta. La vista queda guardada con su nombre. La tabla temporal además guarda los datos durante la sesión.</p></details>
+    <details class="faq"><summary>¿Puedo filtrar una ventana con WHERE?</summary><p>No directamente: la ventana se calcula después del <code>WHERE</code>. Se envuelve en una CTE y se filtra afuera.</p></details>
+    <details class="faq"><summary>¿row_number, rank o dense_rank?</summary><p>Cambian en los empates. <code>row_number</code> numera sin repetir; <code>rank</code> repite y salta (1, 1, 3); <code>dense_rank</code> repite sin saltar (1, 1, 2).</p></details>
+    <details class="faq"><summary>¿Esto funciona en mi base de datos?</summary><p>Sí: CTE y ventanas son SQL estándar. Están en PostgreSQL, SQL Server, Oracle, BigQuery, Snowflake y MySQL desde la versión 8.</p></details>
+    <details class="faq"><summary>¿Por qué DuckDB y no un servidor?</summary><p>Corre dentro del notebook sin instalar nada y es un motor analítico. El SQL de hoy sirve casi igual en los demás.</p></details>
+  </div>
+</section>
+
+<!-- 16 -->
 <section class="slide break" data-st="2">
   <p class="kicker">Práctica en clase · 25 minutos</p>
   <h1>NB01 · secciones 1 a 7</h1>
   <p class="lead" style="color:#dff3f1">Preguntas que un GROUP BY no responde. Un millón de pedidos en DuckDB.</p>
-  <p style="font-size:24px;margin-top:20px">En cada 🔮 escribe tu apuesta <b>antes</b> de ejecutar. Acertar no importa; explicar la diferencia, sí.</p>
+  <p style="font-size:23px;margin-top:20px"><b>Qué mirar.</b> Sección 3: la CTE por pasos y el 20,8 %. Sección 4: 18 filas, tres por ciudad. Sección 5: el salto de diciembre.</p>
+  <p style="font-size:21px;color:#dff3f1">En cada 🔮 escribe tu apuesta <b>antes</b> de ejecutar. Acertar no importa; explicar la diferencia, sí.</p>
 </section>
 
-<!-- 12: read less -->
+<!-- 17 -->
 <section class="slide" data-st="3" id="s-col">
   <span class="idea t1">Idea clave 3</span>
   <h2>Optimizar es leer menos</h2>
+  <p class="small muted" style="margin:-6px 0 12px;font-size:18px"><b>CSV</b>: archivo de texto, una línea por fila. <b>Parquet</b>: archivo que guarda junta cada columna.</p>
   <div class="cols c46">
     <div>
       <pre class="sql" data-lab="explain" style="font-size:16px">SELECT canal, sum(total)
 FROM pedidos
 WHERE mes = 'dic'
 GROUP BY canal</pre>
-      <div class="wrow" style="margin-top:14px"><button class="wbtn" data-m="0">CSV: fila por fila</button><button class="wbtn" data-m="1">Parquet: por columnas</button><button class="wbtn" data-m="2">+ filtro y particiones</button></div>
-      <p style="font-size:30px;margin:6px 0">Celdas leídas: <b id="cgn" style="color:var(--red)">0</b> de 84</p>
-      <p id="cgcap" style="font-size:19px;min-height:84px"></p>
-      <div class="analogy" style="font-size:18px"><b>El supermercado.</b> Ordenado por pasillos vas directo a las bebidas. En una bodega con todo revuelto recorres cada caja.</div>
+      <div class="wrow" style="margin:10px 0 6px"><button class="wbtn" data-m="0">CSV: fila por fila</button><button class="wbtn" data-m="1">Parquet: por columnas</button><button class="wbtn" data-m="2">+ filtro y particiones</button></div>
+      <p style="font-size:26px;margin:2px 0">Celdas leídas: <b id="cgn" style="color:var(--red)">0</b> de 84</p>
+      <p id="cgcap" style="font-size:18px;min-height:76px"></p>
+      <div class="analogy" style="font-size:17px;padding:10px 16px"><b>El supermercado.</b> Ordenado por pasillos vas directo a las bebidas; en una bodega revuelta recorres cada caja.</div>
     </div>
     <div id="cg"></div>
   </div>
+  <details class="plus"><summary>Si ya lo sabías</summary><div><p>«Leer menos» tiene tres nombres técnicos: <b>proyección</b> (solo las columnas necesarias), <b>filtro en la lectura</b> (<i>predicate pushdown</i>) y <b>poda de particiones</b> (saltarse carpetas enteras).</p></div></details>
 </section>
 
-<!-- 13: plan -->
+<!-- 18 -->
 <section class="slide" data-st="3">
-  <p class="kicker">Medir antes de optimizar</p>
-  <h2>El plan dice qué hizo el motor. Se lee de abajo hacia arriba.</h2>
+  <p class="kicker">Medir antes de optimizar · el plan se pide con EXPLAIN</p>
+  <h2 style="font-size:36px">El plan dice qué hizo el motor. Se lee de abajo hacia arriba.</h2>
   <div class="cols">
     <div style="display:flex;flex-direction:column-reverse;gap:10px">
       <div class="scard t" style="padding:14px 18px"><h3>1 · Leer Parquet</h3><p style="font-family:var(--mono);font-size:17px"><span class="pill p1">Projections</span> canal, total<br><span class="pill p2">Filters</span> fecha ≥ 2025-12-01</p></div>
@@ -333,20 +452,21 @@ GROUP BY canal</pre>
         <tr><td>Tamaño</td><td>48,6 MB</td><td><b>16,9 MB</b></td></tr>
         <tr><td>La consulta</td><td>≈ 129 ms</td><td><b>≈ 10 ms</b></td></tr></table>
         <p class="small muted" style="margin-top:8px">NB01, un millón de filas. Los milisegundos cambian en cada máquina; la proporción (unas 13 veces) se mantiene.</p></div>
-      <div class="scard fr" style="margin-top:16px"><h3>Hábito del curso</h3><p>Antes de optimizar: <b>tiempo y plan</b>. Después: <b>tiempo y plan</b>. Sin los dos, no hay mejora, hay opinión.</p></div>
+      <div class="scard fr" style="margin-top:14px;padding:14px 20px"><h3>Hábito del curso</h3><p>Antes y después de optimizar: <b>tiempo y plan</b>. Sin los dos no hay mejora, hay opinión.</p></div>
     </div>
   </div>
 </section>
 
-<!-- 14 -->
+<!-- 19 -->
 <section class="slide break" data-st="3">
   <p class="kicker">Práctica en clase · 15 minutos</p>
   <h1>NB01 · sección 8</h1>
   <p class="lead" style="color:#dff3f1">CSV contra Parquet, el plan y las 24 carpetas por mes.</p>
-  <p style="font-size:24px;margin-top:20px">Después: descanso de 15 minutos.</p>
+  <p style="font-size:23px;margin-top:20px"><b>Qué mirar.</b> El tamaño de cada archivo, el tiempo de la misma consulta en los dos y las líneas Projections y Filters del plan.</p>
+  <p style="font-size:21px;color:#dff3f1">Después: descanso de 15 minutos.</p>
 </section>
 
-<!-- 15: tema 2 opener -->
+<!-- 20 -->
 <section class="slide" data-st="4">
   <p class="kicker">Tema 2 · ETL, ELT y pipelines de datos</p>
   <h2>Ya sabemos preguntar. ¿Quién trae los datos?</h2>
@@ -359,7 +479,7 @@ GROUP BY canal</pre>
   <p class="fr" style="margin-top:26px;font-size:25px">Un <b>pipeline</b> es el camino que los convierte en una tabla confiable, <b>todos los días, sin que nadie lo empuje</b>.</p>
 </section>
 
-<!-- 16: E T L -->
+<!-- 21 -->
 <section class="slide" data-st="4">
   <p class="kicker">Tres letras</p>
   <h2>Extraer, transformar, cargar</h2>
@@ -371,7 +491,7 @@ GROUP BY canal</pre>
   <div class="scard fr" style="margin-top:22px"><h3>¿Por qué extraer sin corregir?</h3><p>Si guardas el dato crudo tal como llegó, siempre puedes volver a transformarlo cuando descubras un error. Si lo «arreglas» al leerlo, el original se perdió.</p></div>
 </section>
 
-<!-- 17: ETL vs ELT -->
+<!-- 22 -->
 <section class="slide" data-st="4" id="s-ee">
   <span class="idea">Idea clave 4</span>
   <h2>ETL y ELT se diferencian en <em style="font-style:normal;color:var(--teal-d)">dónde</em> se transforma</h2>
@@ -386,9 +506,10 @@ GROUP BY canal</pre>
     <p id="eecap" style="font-size:21px;margin:0"></p>
     <div class="analogy" id="eean" style="font-size:19px"></div>
   </div>
+  <div class="check fr" style="margin-top:12px"><b>Comprueba.</b> Mañana cambia una regla de limpieza. ¿Con cuál no hay que volver a pedirle los datos a la fuente? <span class="ans fr">Con ELT: el crudo ya está guardado en el destino.</span></div>
 </section>
 
-<!-- 18: quality -->
+<!-- 23 -->
 <section class="slide" data-st="5">
   <p class="kicker">La calidad es un paso del pipeline</p>
   <h2>Cuatro chequeos y una cuenta que debe cerrar</h2>
@@ -409,9 +530,10 @@ GROUP BY canal</pre>
       </div>
     </div>
   </div>
+  <p class="bridge fr">Los datos ya están limpios. ¿Y si el pipeline corre dos veces?</p>
 </section>
 
-<!-- 19: idempotency -->
+<!-- 24 -->
 <section class="slide" data-st="6" id="s-id">
   <span class="idea">Idea clave 5 · primera mitad</span>
   <h2>Idempotente: correrlo dos veces deja lo mismo</h2>
@@ -427,9 +549,10 @@ GROUP BY canal</pre>
   </div>
   <pre class="sql fr" data-lab="idempotente" style="margin-top:16px;font-size:16px">INSERT INTO ventas SELECT * FROM limpio_pedidos
 ON CONFLICT (pedido_id) DO UPDATE SET total = excluded.total, ...   -- en otros motores: MERGE</pre>
+  <details class="plus"><summary>Si ya lo sabías</summary><div><p>A este patrón se le dice <i>upsert</i>. En SQL estándar se escribe con <code>MERGE</code>; PostgreSQL y DuckDB también aceptan <code>INSERT … ON CONFLICT</code>.</p></div></details>
 </section>
 
-<!-- 20: late data -->
+<!-- 25 -->
 <section class="slide" data-st="6">
   <p class="kicker">Carga incremental</p>
   <h2>Procesar solo lo nuevo, y aguantar lo que llega tarde</h2>
@@ -445,7 +568,7 @@ ON CONFLICT (pedido_id) DO UPDATE SET total = excluded.total, ...   -- en otros 
   </div>
 </section>
 
-<!-- 21: DAG -->
+<!-- 26 -->
 <section class="slide" data-st="7" id="s-dag">
   <span class="idea">Idea clave 5 · segunda mitad</span>
   <h2>Orquestar: el pipeline es un grafo de tareas</h2>
@@ -464,11 +587,12 @@ ON CONFLICT (pedido_id) DO UPDATE SET total = excluded.total, ...   -- en otros 
       <ol style="font-size:18px;margin:0;padding-left:22px"><li>Una tarea corre cuando sus dependencias terminaron bien.</li><li>Si falla, se reintenta un número limitado de veces.</li><li>Si falla del todo, lo que depende de ella se omite.</li></ol>
     </div>
   </div>
+  <details class="plus"><summary>Si ya lo sabías</summary><div><p>Ese grafo se llama <b>DAG</b> (<i>directed acyclic graph</i>): las flechas tienen sentido y nunca forman un ciclo, así siempre hay un orden posible para ejecutar las tareas.</p></div></details>
 </section>
 
-<!-- 22: industry -->
+<!-- 27 -->
 <section class="slide" data-st="7">
-  <p class="kicker">Así se ve en un trabajo real</p>
+  <p class="kicker">Para ubicarte · así se ve en un trabajo real</p>
   <h2>Lo que construiste hoy tiene nombre en la industria</h2>
   <div class="cols">
     <div>
@@ -498,34 +622,53 @@ def ventas_diarias():
   <div class="analogy fr" style="margin-top:14px"><b>Reintentar solo es seguro si la tarea es idempotente.</b> Por eso las dos mitades de la idea 5 van juntas.</div>
 </section>
 
-<!-- 23 -->
+<!-- 28 -->
+<section class="slide" data-st="7">
+  <p class="kicker">Preguntas que siempre salen · Tema 2</p>
+  <h2>Seis dudas sobre pipelines</h2>
+  <div class="faqs">
+    <details class="faq"><summary>¿ETL o ELT: cuál es mejor?</summary><p>Depende de dónde conviene transformar. Con almacenamiento barato y un destino potente, ELT es lo habitual. ETL sigue sirviendo cuando el dato no debe llegar crudo.</p></details>
+    <details class="faq"><summary>¿Un pipeline no es un script con una tarea programada?</summary><p>Puede empezar así. Le falta lo que lo hace confiable: reintentos, dependencias entre tareas, registro de cada corrida y chequeos de calidad.</p></details>
+    <details class="faq"><summary>¿Idempotente e incremental son lo mismo?</summary><p>No. Incremental: procesar solo lo nuevo. Idempotente: repetir no cambia el resultado. Un buen pipeline es las dos cosas.</p></details>
+    <details class="faq"><summary>¿Qué hago con las filas rechazadas?</summary><p>Se guardan aparte con su motivo; nunca se borran en silencio. Así la cuenta cierra y alguien puede corregirlas en la fuente.</p></details>
+    <details class="faq"><summary>¿Y si la fuente cambia una columna sin avisar?</summary><p>La validación detiene la corrida antes de cargar. Es mejor no publicar que publicar un número malo. En la semana 3: contratos de datos.</p></details>
+    <details class="faq"><summary>¿Tengo que aprender Airflow?</summary><p>No para este curso. Importan las tres reglas, que son las mismas en Airflow, Dagster o Prefect. La herramienta se aprende cuando el trabajo la pide.</p></details>
+  </div>
+</section>
+
+<!-- 29 -->
 <section class="slide break" data-st="7">
   <p class="kicker">Práctica en clase · 35 minutos</p>
   <h1>NB02 · Tu primer pipeline</h1>
   <p class="lead" style="color:#dff3f1">De crudo a confiable: extraer, medir, transformar, cargar dos veces, recibir un lote tarde y romperlo a propósito.</p>
-  <p style="font-size:24px;margin-top:20px">Fíjate en la sección 4: el momento en que el número se duplica <b>sin ningún error</b>.</p>
+  <p style="font-size:23px;margin-top:20px"><b>Qué mirar.</b> Sección 3: la cuenta que cierra, 15 300 = 14 600 + 300 + 400. Sección 4: el número se duplica <b>sin ningún error</b>. Sección 7: el fallo que detiene la corrida.</p>
 </section>
 
-<!-- 24: recap -->
+<!-- 30 -->
 <section class="slide" data-st="7">
   <p class="kicker">Lo que te llevas hoy</p>
   <h2>El camino completo, de la fuente al número</h2>
-  <div class="cols c46">
-    <ol style="font-size:23px;padding-left:28px;margin:0">
-      <li>Una <b>ventana</b> calcula sin colapsar filas.</li>
-      <li class="fr">Una <b>CTE</b> es una consulta por pasos con nombre.</li>
-      <li class="fr"><b>Optimizar</b> es leer menos: columnas, filas, archivos.</li>
-      <li class="fr"><b>ETL y ELT</b> cambian dónde se transforma, no el resultado.</li>
-      <li class="fr">Un pipeline confiable es <b>idempotente</b> y es un <b>grafo</b>.</li>
-    </ol>
-    <div>
-      <div class="scard g fr"><h3>¿Confiarías en este número?</h3><p>Hoy puedes decir de qué tabla sale, qué filas se quedaron fuera y por qué, y qué pasa si el proceso corre otra vez.</p></div>
-      <div class="scard t fr" style="margin-top:16px"><h3>Esta semana, en Canvas</h3><p>Dos lecturas de tendencia con su cuestionario · test · entregable práctico sobre los datos de su proyecto de titulación.</p></div>
-    </div>
+  <div class="path">
+    <div class="pb"><b>Fuentes</b><small>tiendas, app, web</small></div>
+    <div class="pb t2"><b>Pipeline</b><small>extraer, transformar, cargar</small></div>
+    <div class="pb"><b>Tabla</b><small>ventas</small></div>
+    <div class="pb t1"><b>Consulta SQL</b><small>CTE · ventanas</small></div>
+    <div class="pb num"><b>$ 2 742 341,68</b><small>el número</small></div>
+  </div>
+  <div class="path ideas">
+    <div></div>
+    <div class="fr"><p><span class="n g">4</span><b>ETL y ELT</b> cambian dónde se transforma.</p><p><span class="n g">5</span>Confiable = <b>idempotente</b> y es un <b>grafo</b>.</p></div>
+    <div class="fr"><p><span class="n">3</span><b>Optimizar</b> es leer menos.</p></div>
+    <div class="fr"><p><span class="n">1</span>Una <b>ventana</b> calcula sin colapsar filas.</p><p><span class="n">2</span>Una <b>CTE</b> es una consulta por pasos.</p></div>
+    <div></div>
+  </div>
+  <div class="cols" style="flex:none;margin-top:16px">
+    <div class="scard g fr"><h3>¿Confiarías en este número?</h3><p>Ya puedes decir de qué tabla sale, qué quedó fuera y qué pasa si corre otra vez.</p></div>
+    <div class="scard t fr"><h3>Esta semana, en Canvas</h3><p>Dos lecturas con cuestionario, test y entregable sobre tu proyecto de titulación.</p></div>
   </div>
 </section>
 
-<!-- 25 -->
+<!-- 31 -->
 <section class="slide dark center">
   <p class="kicker">Para cerrar</p>
   <h1>Quiz final</h1>
@@ -535,11 +678,11 @@ def ventas_diarias():
 </section>
 </div>
 
-<script src="../../assets/hl.js?v=20261204"></script>
-<script src="../../assets/sqllab.js?v=20261204"></script>
-<script src="../laboratorio/ejemplos.js?v=20261204"></script>
-<script src="notes.js?v=20261204"></script>
-<script src="../../assets/deck.js?v=20261204"></script>
+<script src="../../assets/hl.js?v=20261205"></script>
+<script src="../../assets/sqllab.js?v=20261205"></script>
+<script src="../laboratorio/ejemplos.js?v=20261205"></script>
+<script src="notes.js?v=20261205"></script>
+<script src="../../assets/deck.js?v=20261205"></script>
 <script>
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const money = (x) => x.toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\./g, ' ');
@@ -718,6 +861,32 @@ function hl(el) {
   }
   $$('#s-dag .wbtn').forEach((b) => { b.onclick = () => play(b.dataset.m); });
   $('#s-dag').addEventListener('enter', reset);
+})();
+
+/* ---------- Everyday patterns (tabs) ---------- */
+(() => {
+  const pats = [
+    { q: '¿Cuáles son los 3 productos más vendidos de <b>cada</b> ciudad?', lab: 'top3', res: '6 ciudades × 3 = 18 filas',
+      cap: '<b>Top N por grupo.</b> Se numera dentro de cada ciudad y después se filtra por el número. El filtro va afuera, en otro paso.',
+      sql: 'WITH ordenadas AS (\n  SELECT *,\n    row_number() OVER (\n      PARTITION BY ciudad\n      ORDER BY ventas DESC) AS puesto\n  FROM ventas_producto\n)\nSELECT * FROM ordenadas\nWHERE puesto <= 3' },
+    { q: '¿Cuánto creció <b>cada</b> mes contra el anterior?', lab: 'lag', res: 'Diciembre: +77 % y +62 %',
+      cap: '<b>Variación contra el anterior.</b> <code>lag()</code> trae el valor de la fila anterior según el orden: aquí, el mes pasado.',
+      sql: 'SELECT mes, ventas,\n  lag(ventas) OVER (ORDER BY mes)\n    AS mes_anterior,\n  ventas / lag(ventas) OVER (ORDER BY mes) - 1\n    AS variacion\nFROM ventas_mes' },
+    { q: '¿Cuál fue la última compra de <b>cada</b> cliente?', lab: 'qualify', res: 'Una fila por cliente: la más reciente',
+      cap: '<b>Último estado.</b> Se numera del más reciente al más antiguo y se toma el 1. El mismo patrón quita filas repetidas.',
+      sql: 'WITH numeradas AS (\n  SELECT *,\n    row_number() OVER (\n      PARTITION BY cliente_id\n      ORDER BY fecha DESC) AS n\n  FROM pedidos\n)\nSELECT * FROM numeradas\nWHERE n = 1' },
+  ];
+  let cur = 0;
+  $('#patq').innerHTML = pats.map((p) => `<button class="wbtn">${p.q}</button>`).join('');
+  function draw(k) {
+    cur = k; const p = pats[k];
+    $('#patsql').textContent = p.sql; hl($('#patsql'));
+    $('#patcap').innerHTML = p.cap; $('#patres').textContent = p.res;
+    $$('#patq .wbtn').forEach((b, j) => b.classList.toggle('on', j === k));
+  }
+  $$('#patq .wbtn').forEach((b, k) => { b.onclick = () => draw(k); });
+  $('#patrun').onclick = () => Deck.openLab(pats[cur].lab);
+  $('#s-pat').addEventListener('enter', () => draw(0));
 })();
 
 // Widgets register after the deck started: replay the current slide so its widget initialises

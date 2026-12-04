@@ -73,12 +73,25 @@
       pre.append(tools);
     });
   }
+  // Teaching blocks: FAQ answers open one by one with the arrows; "Si ya lo sabías" opens with A.
+  function prepTeach() {
+    stage.querySelectorAll('details.faq').forEach((d) => {
+      const m = $('<i class="fr step-mark"></i>');
+      m.opens = d; d.after(m);
+      d.addEventListener('toggle', () => { if (d.open) d.closest('.slide').querySelectorAll('details.faq').forEach((x) => { if (x !== d) x.open = false; }); });
+    });
+  }
+  const togglePlus = () => { const d = slides[cur].querySelector('details.plus'); if (d) d.open = !d.open; };
   function syncSteps(s) {
+    const fm = [...s.querySelectorAll('.step-mark')].filter((m) => m.opens);
+    if (fm.length) { const on = fm.filter((m) => m.classList.contains('on')); fm.forEach((m) => { m.opens.open = m === on[on.length - 1]; }); }
     s.querySelectorAll('pre.stepped').forEach((pre) => {
       const marks = [...s.querySelectorAll('.step-mark')].filter((m) => m.stepFor === pre && m.classList.contains('on'));
       const lines = marks.length ? marks[marks.length - 1].lines : null;
       pre.classList.toggle('focus', !!lines);
       pre.querySelectorAll('.ln').forEach((ln) => ln.classList.toggle('hi', !!lines && lines.includes(+ln.dataset.l)));
+      const cap = pre.id && s.querySelector(`[data-steps-for="${pre.id}"]`);
+      if (cap) [...cap.children].forEach((li, k) => { li.classList.toggle('hi', k === marks.length - 1); li.classList.toggle('dim', !!lines && k !== marks.length - 1); });
     });
   }
 
@@ -90,6 +103,7 @@
     i = Math.max(0, Math.min(slides.length - 1, i));
     slides.forEach((s, k) => { s.classList.toggle('on', k === i); s.classList.toggle('back', k > i); });
     const s = slides[i];
+    stage.querySelectorAll('details.plus[open]').forEach((d) => { d.open = false; });
     frags(s).forEach((f) => f.classList.toggle('on', !!fromBack));
     cur = i;
     const st = s.dataset.st;
@@ -153,7 +167,7 @@
   function openHelp() {
     const keys = [['→ · Espacio', 'Siguiente paso o diapositiva'], ['←', 'Paso anterior'], ['Inicio · Fin', 'Primera · última'],
       ['O', 'Vista general de todas las diapositivas'], ['P', 'Vista del presentador (notas, cronómetro y siguiente) en otra ventana'],
-      ['F', 'Pantalla completa'], ['B', 'Pantalla en negro (para hablar sin distraer)'], ['L', 'Puntero láser'],
+      ['A', 'Abrir «Si ya lo sabías»: el dato extra de la diapositiva, cuando lo tiene'], ['F', 'Pantalla completa'], ['B', 'Pantalla en negro (para hablar sin distraer)'], ['L', 'Puntero láser'],
       ...(hasLab ? [['Q', 'SQL en vivo: ejecuta los ejemplos de la semana sin salir de las slides']] : []), ['Esc', 'Cerrar paneles']];
     overlay.innerHTML = `<div class="ov-box help"><div class="ov-head"><b>Atajos de teclado</b><span>Esc para cerrar</span></div>
       <table>${keys.map(([k, d]) => `<tr><td><kbd>${k}</kbd></td><td>${d}</td></tr>`).join('')}</table>
@@ -189,8 +203,10 @@
     const body = drawer.querySelector('.dr-body');
     body.innerHTML = '<div></div>';
     window.SQLLab.mount(body.firstChild, { sql: ej.sql, nota: ej.nota });
-    setTimeout(() => body.querySelector('textarea')?.focus(), 50);
+    setTimeout(() => body.querySelector('textarea')?.focus({ preventScroll: true }), 50);
   }
+  // Focusing something inside the off-canvas drawer must never scroll the stage sideways.
+  stage.addEventListener('scroll', () => { if (stage.scrollLeft || stage.scrollTop) stage.scrollTo(0, 0); });
   function closeLab() { drawer?.classList.remove('open'); stage.focus?.(); }
   const labOpen = () => drawer?.classList.contains('open');
 
@@ -213,6 +229,7 @@
     else if (k === 'b' || k === 'B' || k === '.') stage.classList.toggle('blacked');
     else if (k === 'l' || k === 'L') stage.classList.toggle('lasering');
     else if ((k === 'q' || k === 'Q') && hasLab) (labOpen() ? closeLab() : openLab());
+    else if (k === 'a' || k === 'A') togglePlus();
     else if (k === '?' || k === 'h' || k === 'H') openHelp();
   });
   function toggleFs() { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); }
@@ -295,6 +312,7 @@
 
   window.HL?.run(); // colour the code first: prepCode splits the coloured HTML into lines
   prepCode();
+  prepTeach();
   window.Deck = { next, prev, show, goTo, openLab, get index() { return cur; } };
   show((parseInt(location.hash.slice(1), 10) || 1) - 1);
 })();

@@ -48,6 +48,19 @@ SELECT count(*)              AS pedidos,
 FROM pedidos;`,
         },
         {
+          id: 'repaso', titulo: 'Repaso: una consulta, cinco pasos',
+          nota: 'Se escribe empezando por SELECT, pero el motor empieza por FROM. Quita el WHERE y mira cómo cambian las ventas.',
+          sql: `-- Ventas de la web por ciudad.
+-- El número indica en qué orden se ejecuta cada parte.
+SELECT c.ciudad,                     -- 4. mostrar
+       round(sum(p.total), 2) AS ventas
+FROM pedidos p                       -- 1. tablas
+JOIN clientes c USING (cliente_id)
+WHERE p.canal = 'web'                -- 2. filtrar filas
+GROUP BY c.ciudad                    -- 3. agrupar
+ORDER BY ventas DESC;                -- 5. ordenar`,
+        },
+        {
           id: 'groupby', titulo: 'GROUP BY resume: una fila por grupo',
           nota: 'Seis ciudades, seis filas. El detalle de cada pedido desaparece: eso es lo que hace GROUP BY.',
           sql: `-- Ventas por ciudad

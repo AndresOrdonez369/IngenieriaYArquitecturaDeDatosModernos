@@ -4,23 +4,39 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slides · Semana 3 · ¿Quién responde por este dato?</title>
-<link rel="stylesheet" href="../../assets/deck.css?v=20261204">
+<link rel="stylesheet" href="../../assets/deck.css?v=20261205">
 <style>
   .smap .bx { fill: #fffdf8; stroke: #10202f; stroke-width: 1.8; }
   .smap .tx { font: 600 17px Sora, sans-serif; fill: #10202f; text-anchor: middle; }
   .smap .sm { font: 400 14px 'IBM Plex Sans', sans-serif; fill: #5d6a78; text-anchor: middle; }
   .smap .ln { stroke: #33475b; stroke-width: 2; fill: none; marker-end: url(#ar3); }
   .smap .badge circle { fill: #c99209; } .smap .badge text { font: 700 14px Sora, sans-serif; fill: #fff; text-anchor: middle; }
+  .smap .badge.idn circle { fill: #10202f; }
+  .smap.m2 .ln { marker-end: url(#ar3b); } .smap.m3 .ln { marker-end: url(#ar3c); }
+  .words small { display: block; }
+  .tight td { padding: 6px 12px; }
+  /* teaching blocks: spacing used in this deck */
+  .check { margin-top: 12px; }
+  .tlh { font: 700 14px var(--head); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 12px 0 6px !important; }
+  .look { background: rgba(255, 255, 255, .12); border-radius: 16px; padding: 16px 24px; margin-top: 16px; max-width: 1000px; font-size: 21px; line-height: 1.4; }
+  .look > b { font-family: var(--head); letter-spacing: .04em; } .look ul { margin: 6px 0 0; padding-left: 24px; } .look li { margin: 5px 0; }
+  .lbtn { font-family: var(--head); font-weight: 600; font-size: 16px; padding: 9px 16px; border-radius: 10px; border: 1.5px solid var(--teal); background: var(--card); color: var(--teal-d); cursor: pointer; white-space: nowrap; }
+  .lbtn:hover { background: var(--teal-l); }
+  .how3 { display: flex; gap: 10px; align-items: center; font: 600 18px var(--head); margin: 0; }
+  .how3 span { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; white-space: nowrap; }
+  .rules { margin: 14px 0 0; padding-left: 26px; font-size: 20px; } .rules li { margin: 3px 0; }
   /* catalog */
   #ctq { font: inherit; font-size: 20px; padding: 10px 14px; border-radius: 10px; border: 1.5px solid var(--ink); width: 100%; background: #fff; }
-  #ctr tr { transition: opacity .25s; } #ctr tr.off { opacity: .15; } #ctr td { font-size: 14px; padding: 4px 8px; } #ctr th { padding: 5px 8px; }
-  .chip2 { display: inline-block; font-family: var(--mono); font-size: 11.5px; padding: 1px 6px; border-radius: 6px; margin: 1px; background: #ece7db; }
+  #ctr { margin: 10px 0 0; }
+  #ctr tr { transition: opacity .25s; } #ctr tr.off { opacity: .15; } #ctr td { font-size: 15px; padding: 3px 8px; vertical-align: middle; } #ctr th { padding: 4px 8px; }
+  #ctr td b { font-size: 15px !important; }
+  .chip2 { display: inline-block; font-family: var(--mono); font-size: 14px; line-height: 1.3; padding: 1px 6px; border-radius: 6px; margin: 1px; background: #ece7db; }
   .chip2.pii { background: var(--red-l); color: #9f2b3b; font-weight: 600; }
   /* classify */
   .cl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
   .cl .col { background: var(--card); border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; font-family: var(--mono); font-size: 15px; transition: border-color .3s, background .3s; }
   .cl .col h4 { font-family: var(--head); font-size: 15px; margin: 0 0 6px; } .cl .col div { padding: 2px 0; }
-  .cl .col .tagx { display: block; margin-top: 8px; font-family: var(--head); font-weight: 700; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; opacity: 0; transition: opacity .3s; }
+  .cl .col .tagx { display: block; margin-top: 8px; font-family: var(--head); font-weight: 700; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; opacity: 0; transition: opacity .3s; }
   .cl .col.hit { border-color: var(--red); background: var(--red-l); } .cl .col.hit .tagx { opacity: 1; color: #9f2b3b; }
   .cl .col.miss .tagx { opacity: 1; color: var(--teal-d); }
   /* lineage */
@@ -29,30 +45,31 @@
   #lg .n.up text, #lg .n.dn text, #lg .n.me text { fill: #fff; }
   #lg path { stroke: #b9c2cc; stroke-width: 2; fill: none; transition: all .3s; } #lg path.up { stroke: #0d8f8a; stroke-width: 3.5; } #lg path.dn { stroke: #d1495b; stroke-width: 3.5; }
   /* contract */
-  .ck { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; font-size: 17px; padding: 6px 10px; border-bottom: 1px solid var(--line); transition: background .3s; }
+  .ck { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; font-size: 17px; padding: 5px 10px; border-bottom: 1px solid var(--line); transition: background .3s; }
   .ck i { width: 20px; height: 20px; border-radius: 50%; background: var(--teal); display: grid; place-items: center; color: #fff; font-style: normal; font-size: 13px; font-weight: 700; }
   .ck.bad { background: var(--red-l); } .ck.bad i { background: var(--red); } .ck.na i { background: #b9c2cc; } .ck small { font-family: var(--mono); color: var(--muted); font-size: 14px; }
-  #cnum { font-family: var(--mono); font-size: 36px; font-weight: 600; } #cst { font-family: var(--head); font-weight: 700; font-size: 20px; padding: 10px 14px; border-radius: 12px; margin-top: 10px; }
+  #cnum { font-family: var(--mono); font-size: 36px; font-weight: 600; } #cst { font-family: var(--head); font-weight: 700; font-size: 20px; padding: 10px 14px; border-radius: 12px; margin-top: 6px; }
   #cst.ok { background: var(--teal-l); color: var(--teal-d); } #cst.no { background: var(--red-l); color: #9f2b3b; } #cst.err { background: var(--gold-l); color: #7c5a00; }
   /* late */
   input[type=range] { width: 100%; accent-color: var(--teal); height: 26px; }
   .days5 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 10px 0; } .days5 div { text-align: center; padding: 10px 4px; border-radius: 10px; font-family: var(--head); font-size: 14px; font-weight: 600; background: #ece7db; transition: background .3s, color .3s; }
   .days5 .ev { background: var(--gold); color: #fff; } .days5 .open { background: var(--teal-l); color: var(--teal-d); } .days5 .closed { background: var(--ink); color: #fff; }
   /* leak */
-  #lk { position: relative; height: 130px; margin: 8px 0 4px; }
+  #lk { position: relative; height: 124px; margin: 2px 0 4px; }
   #lk .axis { position: absolute; left: 0; right: 0; top: 64px; height: 3px; background: var(--ink-2); }
   #lk .cut { position: absolute; left: 75%; top: 10px; bottom: 6px; width: 3px; background: var(--ink); } #lk .cut b { position: absolute; top: -4px; left: 8px; font-family: var(--head); font-size: 14px; white-space: nowrap; }
   #lk .win { position: absolute; top: 40px; height: 50px; border-radius: 8px; transition: all .6s cubic-bezier(.6, 0, .2, 1); }
   #lk .feat { background: rgba(13, 143, 138, .28); border: 2px solid var(--teal); } #lk .lab { background: rgba(201, 146, 9, .3); border: 2px solid var(--gold); left: 75%; width: 8.3%; }
-  #lk .mo { position: absolute; top: 96px; font-size: 13px; color: var(--muted); transform: translateX(-50%); font-family: var(--head); }
+  #lk .mo { position: absolute; top: 96px; font-size: 14px; color: var(--muted); transform: translateX(-50%); font-family: var(--head); }
   #lk .feat.leak { background: rgba(209, 73, 91, .28); border-color: var(--red); }
-  .hb2 { display: grid; grid-template-columns: 170px 1fr 70px; gap: 10px; align-items: center; margin: 7px 0; font-family: var(--mono); font-size: 16px; }
-  .hb2 i { display: block; height: 22px; border-radius: 5px; background: var(--teal); transition: width .6s; } .hb2 i.r { background: var(--red); }
+  .hb2 { display: grid; grid-template-columns: 170px 1fr 76px; gap: 10px; align-items: center; margin: 7px 0; font-family: var(--mono); font-size: 16px; }
+  .hb2 i { display: block; height: 22px; min-width: 4px; border-radius: 5px; background: var(--teal); transition: width .6s; } .hb2 i.r { background: var(--red); }
 </style>
 </head>
 <body>
 <div id="stage" data-stations="El número|Catálogo|Clasificar|Linaje|Contrato|Fabric y mesh|Flujo|A la fecha">
 
+<!-- ============================ A · APERTURA ============================ -->
 <section class="slide dark center">
   <p class="kicker">Ingeniería y Arquitectura de Datos Modernas · Semana 3 · 19 de diciembre de 2026</p>
   <h1>¿Quién responde<br>por este dato?</h1>
@@ -98,9 +115,31 @@
 </section>
 
 <section class="slide" data-st="0">
+  <p class="kicker">Por qué y para qué</p>
+  <h2>Que el número salga bien ya no alcanza</h2>
+  <div class="cols" style="flex:none">
+    <div class="scard r" style="font-size:23px"><h3>Por qué importa</h3>
+      <p>Un lunes el tablero dice que las ventas bajaron <b>12,9&nbsp;%</b>. Nadie sabe de qué tablas sale el número ni a quién preguntar.</p>
+      <p class="fr"><b>No habían bajado:</b> la fuente dejó de enviar datos.</p></div>
+    <div class="scard t" style="font-size:23px"><h3>Al terminar podrás…</h3>
+      <ol style="margin:0;padding-left:26px">
+        <li class="fr"><b>Rastrear</b> un número hasta su origen y su responsable.</li>
+        <li class="fr"><b>Escribir</b> un contrato que detenga un número malo.</li>
+        <li class="fr"><b>Elegir</b> el flujo de cada consumidor y preparar una tabla correcta a la fecha.</li>
+      </ol></div>
+  </div>
+  <div class="weeks" style="margin-top:auto">
+    <div><b>Semana 1</b>¿De dónde sale?</div>
+    <div><b>Semana 2</b>¿Aguanta cien veces?</div>
+    <div class="now"><b>Semana 3 · hoy</b>¿Quién responde?</div>
+  </div>
+</section>
+
+<section class="slide" data-st="0">
   <p class="kicker">El mapa de hoy</p>
   <h2>El gobierno acompaña todo el camino</h2>
-  <svg class="smap grow" viewBox="0 0 1140 430">
+  <svg class="smap m2 grow" viewBox="0 0 1140 430">
+    <defs><marker id="ar3b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#33475b"/></marker></defs>
     <g><rect x="20" y="20" width="1100" height="92" rx="16" fill="#eae7fb" stroke="#6a5acd" stroke-width="2"/>
       <text x="570" y="48" class="tx" style="fill:#4b3fa3">Tema 1 · Gobierno: saber qué hay, de dónde viene y qué promete</text>
       <rect x="60" y="62" width="230" height="38" rx="10" class="bx"/><text x="175" y="87" class="tx" style="font-size:15px">Catálogo</text>
@@ -125,113 +164,165 @@
       <text x="360" y="356" class="tx">¿Quién hace todo esto? Data fabric (tecnología) y data mesh (responsables)</text>
       <text x="360" y="380" class="sm">no son rivales: responden preguntas distintas</text>
       <g class="badge"><circle cx="700" cy="322" r="13"/><text x="700" y="327">6</text></g></g>
+    <g><circle cx="800" cy="356" r="11" fill="#c99209"/><text x="800" y="361" style="font: 700 13px Sora, sans-serif; fill: #fff; text-anchor: middle">n</text>
+      <text x="822" y="361" class="sm" style="text-anchor:start">= número de parada en la ruta de arriba</text></g>
   </svg>
 </section>
 
 <section class="slide" data-st="0">
-  <p class="kicker">Antes de empezar</p>
-  <h2>¿De dónde partimos?</h2>
-  <div class="cols c46">
-    <div class="scard t"><h3>Pre-quiz · 8 preguntas · 5 minutos</h3><p>No es nota: es tu punto de partida.</p><p><span class="pill p1">Página de la semana → Paso 1</span></p></div>
-    <div><h3>Al final vas a poder explicar estas cinco ideas</h3>
-      <ol style="margin:8px 0 0;padding-left:26px">
-        <li class="fr"><b>Los metadatos son el producto:</b> el catálogo dice qué hay y quién responde.</li>
-        <li class="fr"><b>El linaje sigue el número</b> hasta su origen y dice qué se rompe.</li>
-        <li class="fr"><b>Fabric y mesh</b> responden preguntas distintas.</li>
-        <li class="fr"><b>Un contrato de datos</b> es una promesa que se prueba.</li>
-        <li class="fr"><b>Cada consumidor pide un flujo distinto</b>, y la ciencia de datos, datos correctos a la fecha.</li>
-      </ol></div>
+  <p class="kicker">La sesión, de 08:00 a 11:30</p>
+  <h2>Cómo trabajamos hoy</h2>
+  <p class="tlh">Antes del descanso · Tema 1</p>
+  <div class="tl">
+    <div style="--m:15"><time>08:00</time><b>Apertura</b><small>Pre-quiz</small></div>
+    <div class="t1" style="--m:25"><time>08:15</time><b>Tema 1</b><small>Catálogo, datos personales, linaje</small></div>
+    <div class="pr" style="--m:25"><time>08:40</time><b>Práctica</b><small>NB05, primera parte</small></div>
+    <div class="t1" style="--m:20"><time>09:05</time><b>Tema 1</b><small>Contrato, fabric y mesh</small></div>
+    <div class="pr" style="--m:15"><time>09:25</time><b>Práctica</b><small>NB05, segunda parte</small></div>
+    <div class="br" style="--m:15"><time>09:40</time><b>Descanso</b></div>
+  </div>
+  <p class="tlh">Después del descanso · Tema 2</p>
+  <div class="tl">
+    <div class="t2" style="--m:40"><time>09:55</time><b>Tema 2</b><small>El flujo hacia cada consumidor</small></div>
+    <div class="pr" style="--m:35"><time>10:35</time><b>Práctica</b><small>NB06</small></div>
+    <div style="--m:10"><time>11:10</time><b>Cierre</b><small>Entregable</small></div>
+    <div style="--m:10"><time>11:20</time><b>Quiz final</b></div>
+    <div style="--m:20;visibility:hidden"></div>
+  </div>
+  <div class="cols c46" style="flex:none;margin-top:22px;align-items:center">
+    <div class="scard t" style="padding:14px 20px"><h3>Pre-quiz · 8 preguntas · 5 minutos</h3><p>No es nota: es tu punto de partida. <span class="pill p1">Página de la semana → Paso 1</span></p></div>
+    <div><p class="tlh" style="margin-top:0 !important">Cada idea, en tres pasos</p><p class="how3"><span>1 · la necesidad</span>→<span>2 · verla en vivo</span>→<span>3 · comprobar</span></p></div>
   </div>
 </section>
 
-<section class="slide" data-st="1" id="s-ct">
-  <span class="idea t1">Idea clave 1</span>
-  <h2>Los metadatos son el producto: el catálogo</h2>
-  <div class="cols c46">
-    <div>
-      <div class="analogy" style="font-size:19px;margin-bottom:14px"><b>El catálogo de la biblioteca.</b> Sin él, los libros existen igual, pero nadie los encuentra ni sabe cuál es la edición buena.</div>
-      <input id="ctq" placeholder="Busca: tablero, email, clientes, ventas…" autocomplete="off">
-      <p class="small muted" style="margin-top:10px">El escaneo llenó solo tablas, columnas y filas. El dominio y el responsable los escribió una persona.</p>
-      <p id="ctc" style="font-size:19px;min-height:60px"></p>
-    </div>
-    <table id="ctr"><thead><tr><th>Tabla</th><th>Responsable</th><th>Columnas</th></tr></thead><tbody></tbody></table>
+<section class="slide" data-st="0">
+  <p class="kicker">Lo que ya sabes</p>
+  <h2>Nada de hoy empieza de cero</h2>
+  <table class="know">
+    <tr><th>Ya lo conoces</th><th>Hoy se llama</th><th>Qué le añadimos</th></tr>
+    <tr class="fr"><td>El catálogo de una biblioteca</td><td>Catálogo de datos</td><td>El inventario de las tablas (bronce, plata, oro) y quién responde por cada una</td></tr>
+    <tr class="fr"><td>La etiqueta de un producto: ingredientes y alérgenos</td><td>Clasificación</td><td>Marcar qué columnas tienen datos personales</td></tr>
+    <tr class="fr"><td>La trazabilidad del cacao: del lote en el puerto a la finca</td><td>Linaje</td><td>Seguir un número hasta su origen y ver a quién afecta un cambio</td></tr>
+    <tr class="fr"><td>Las comprobaciones del pipeline (Semana&nbsp;1) y una nota de entrega firmada</td><td>Contrato de datos</td><td>Promesas con responsable, probadas en cada corrida</td></tr>
+    <tr class="fr"><td>La tabla Delta y su viaje en el tiempo (Semana&nbsp;2)</td><td>Tabla versionada</td><td>Repetir el análisis de ayer con los datos de ayer</td></tr>
+  </table>
+</section>
+
+<section class="slide" data-st="0">
+  <p class="kicker">Palabras de hoy</p>
+  <h2>Seis palabras para toda la mañana</h2>
+  <div class="words">
+    <div><b>Metadatos</b>Datos sobre los datos: columnas, filas, responsable. <small>La ficha del libro.</small></div>
+    <div><b>Gobierno de datos</b>Saber qué hay, quién responde y quién puede verlo. <small>El reglamento del edificio.</small></div>
+    <div><b>Dominio</b>El área del negocio que responde por un dato. <small>Comercial, CRM, Marketing.</small></div>
+    <div><b>Dato personal</b>Lo que identifica a una persona. <small>Nombre, cédula, correo, teléfono.</small></div>
+    <div><b>Latencia</b>Lo que tarda un dato en estar disponible. <small>El tiempo de entrega.</small></div>
+    <div><b>Correcto a la fecha</b>Usa solo lo que se sabía ese día. <small>La foto de ese día.</small></div>
   </div>
+  <p class="bridge fr">Primera duda: ¿existe una tabla con esto?</p>
+</section>
+
+<!-- ============================ B · TEMA 1 ============================ -->
+<section class="slide" data-st="1" id="s-ct">
+  <span class="idea t1">Idea clave 1 · los metadatos son el producto</span>
+  <h2>El catálogo dice qué datos hay y quién responde</h2>
+  <div class="cols c46" style="flex:none;align-items:center">
+    <p style="font-size:19px;margin:0">Un analista pregunta: <b>«¿Hay una tabla con esto? ¿Cuál es la buena? ¿A quién le pregunto?»</b> El catálogo responde con <b>metadatos</b>: datos sobre los datos.</p>
+    <div>
+      <div class="wrow" style="flex-wrap:nowrap;margin-bottom:6px"><input id="ctq" placeholder="Busca: tablero, email, clientes, ventas…" autocomplete="off"><button class="lbtn" style="white-space:nowrap" onclick="Deck.openLab('catalogo')">▶ SQL</button></div>
+      <p id="ctc" style="font-size:18px;min-height:52px;margin:0"></p>
+    </div>
+  </div>
+  <table id="ctr"><thead><tr><th>Tabla</th><th>Responsable</th><th>Columnas</th></tr></thead><tbody></tbody></table>
+  <div class="check fr"><b>Comprueba.</b> Tablas, columnas y filas las llenó el escaneo. ¿Qué no puede llenar una máquina? <span class="ans fr">El dominio, el responsable y el significado: los escribe quien conoce el negocio.</span></div>
 </section>
 
 <section class="slide" data-st="2" id="s-cl">
-  <p class="kicker">Clasificar</p>
-  <h2>¿Dónde hay datos personales? Se mira el contenido, no el nombre</h2>
-  <div class="wrow"><button class="wbtn pri" id="clgo">▶ Escanear una muestra de cada columna</button><button class="wbtn" id="clre">Reiniciar</button></div>
+  <p class="kicker">Clasificar: marcar las columnas con datos personales</p>
+  <h2>Se mira el contenido de la columna, no su nombre</h2>
+  <div class="wrow"><button class="wbtn pri" id="clgo">▶ Escanear una muestra de cada columna</button><button class="wbtn" id="clre">Reiniciar</button><button class="lbtn" onclick="Deck.openLab('clasificar')">▶ SQL</button></div>
   <div class="cl" id="clg"></div>
   <div class="cols" style="flex:none;margin-top:16px">
-    <div class="scard fr"><h3>La regla de la cédula tiene dígito verificador</h3><p>De 1 000 números de factura de 10 dígitos, «solo 10 dígitos» los marca a todos como cédulas; con el verificador pasa el <b>1&nbsp;%</b>.</p></div>
-    <div class="scard r fr"><h3>Lo que ninguna regla detecta</h3><p>El nombre de una persona no tiene forma fija. Una persona lo marca <b>una vez en el origen</b> y la etiqueta viaja con el linaje.</p></div>
+    <div class="scard fr"><h3>Una cédula no es «10 dígitos»</h3><p>Su último dígito se calcula con los otros nueve. De 1 000 facturas de 10 dígitos, «solo 10 dígitos» las marca todas; con el verificador pasa el <b>1&nbsp;%</b>.</p></div>
+    <div class="scard r fr"><h3>Lo que ninguna regla detecta</h3><p>Un nombre no tiene forma fija: lo marca una persona, <b>una vez, en el origen</b>.</p></div>
   </div>
+  <p class="bridge fr">Ya sabemos qué columnas son personales. ¿Por qué urge saberlo?</p>
 </section>
 
 <section class="slide" data-st="2">
   <p class="kicker">Por qué ahora</p>
   <h2>En Ecuador ya no es opcional</h2>
-  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:18px">
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:18px">
     <div class="scard"><b style="font-family:var(--head);font-size:26px">Mayo 2021</b><p style="margin-top:6px">Se expide la Ley Orgánica de Protección de Datos Personales.</p></div>
     <div class="scard fr"><b style="font-family:var(--head);font-size:26px">Nov. 2023</b><p style="margin-top:6px">Reglamento general de la ley.</p></div>
-    <div class="scard fr"><b style="font-family:var(--head);font-size:26px">Dic. 2025</b><p style="margin-top:6px">Primeras multas por infracciones graves: LigaPro y la FEF, por no tener medidas técnicas y organizativas suficientes.</p></div>
-    <div class="scard fr"><b style="font-family:var(--head);font-size:26px">Feb. 2026</b><p style="margin-top:6px">La Superintendencia publica una norma para sistemas de inteligencia artificial.</p></div>
+    <div class="scard r fr"><b style="font-family:var(--head);font-size:26px">Dic. 2025</b><p style="margin-top:6px">Primeras multas por infracciones graves: LigaPro y la FEF, por no tener medidas técnicas y organizativas suficientes.</p></div>
   </div>
-  <div class="analogy fr" style="margin-top:22px"><b>«Medidas técnicas» en lenguaje de ingeniería de datos:</b> ¿saben qué columnas tienen datos personales? ¿Pueden decir a qué tablas llegó el dato de una persona? ¿Pueden borrarlo en todas? Sin clasificación y sin linaje, no se puede responder.</div>
-  <p class="small muted fr" style="margin-top:10px">Detalles y fuentes en las lecturas de tendencia de la semana.</p>
+  <div class="analogy fr" style="margin-top:20px"><b>«Medidas técnicas», en ingeniería de datos:</b> ¿qué columnas son personales? ¿A qué tablas llegó el dato de una persona? ¿Se puede borrar en todas?</div>
+  <p class="small muted" style="margin-top:10px">No es asesoría legal. Fuentes: lecturas de tendencia de la semana.</p>
+  <p class="bridge fr">La primera ya tiene respuesta. Las otras dos piden saber por dónde viajó el dato.</p>
+  <details class="plus"><summary>Si ya lo sabías</summary><div><p><b>Febrero de 2026:</b> la Superintendencia publica una norma para sistemas de inteligencia artificial. Los detalles y las fuentes están en las lecturas de tendencia de la semana.</p></div></details>
 </section>
 
 <section class="slide" data-st="3" id="s-lg">
-  <span class="idea t1">Idea clave 2</span>
-  <h2>El linaje: el camino del número en ambos sentidos</h2>
+  <span class="idea t1">Idea clave 2 · el linaje sigue el número</span>
+  <h2>El linaje se recorre hacia atrás y hacia adelante</h2>
   <div class="cols c64">
     <svg id="lg" viewBox="0 0 700 380"></svg>
     <div>
       <p style="font-size:19px"><b>Pulsa una tabla.</b> <span class="pill p1">hacia atrás</span> de dónde viene · <span class="pill p4">hacia adelante</span> qué depende de ella</p>
-      <p id="lgc" style="font-size:20px;min-height:150px"></p>
-      <div class="analogy" style="font-size:18px"><b>La trazabilidad del cacao.</b> Del lote en el puerto se vuelve a la finca; si una finca tuvo un problema, se sabe qué lotes retirar.</div>
+      <p id="lgc" style="font-size:19px;min-height:150px"></p>
+      <div class="wrow" style="margin:0"><button class="lbtn" onclick="Deck.openLab('linaje')">▶ SQL: de dónde viene</button><button class="lbtn" onclick="Deck.openLab('impacto')">▶ SQL: qué se rompe</button></div>
     </div>
   </div>
+  <div class="check fr"><b>Comprueba.</b> CRM va a cambiar <code>crudo_clientes</code>. ¿Se rompe el tablero de gerencia? <span class="ans fr">No: <code>oro_ventas_categoria</code> no depende de clientes. Sí dependen tablas de Analítica y de Marketing.</span></div>
+  <details class="plus"><summary>Si ya lo sabías</summary><div><p>Este linaje es <b>por tabla</b>: dice que <code>oro_clientes_top</code> depende de <code>plata_clientes</code>, pero no de qué columnas. El <b>linaje por columna</b> lo resuelve leyendo el SQL con un analizador completo.</p><p><b>OpenLineage</b> es el estándar abierto: el pipeline informa qué leyó y qué escribió cada vez que corre.</p></div></details>
 </section>
 
 <section class="slide" data-st="3">
-  <p class="kicker">Catálogo + clasificación + linaje</p>
-  <h2>Juntos resuelven problemas que solos no pueden</h2>
+  <p class="kicker">Las tres piezas juntas</p>
+  <h2>Así se protege y se borra un dato personal</h2>
   <div class="cols c3" style="flex:none">
-    <div class="scard r"><h3>Las etiquetas viajan</h3><p>El nombre, marcado a mano en <code>crudo_clientes</code>, llegó solo a <code>plata_clientes</code> y a <code>oro_clientes_top</code>.</p></div>
-    <div class="scard g fr"><h3>Políticas por etiqueta</h3><p>Marketing ve <code>***41299e</code> en lugar del nombre: un seudónimo estable. La regla se aplica a cualquier columna etiquetada.</p></div>
-    <div class="scard v fr"><h3>Derecho a eliminación</h3><p>Un cliente pide que lo borren. Aparecía en <b>3</b> tablas con datos personales. Se borra en el origen, se reconstruye y queda en <b>0</b>.</p></div>
+    <div class="scard r"><h3>La etiqueta viaja sola</h3><p>El nombre se marcó a mano una vez, en <code>crudo_clientes</code>. El linaje lo llevó a <code>plata_clientes</code> y <code>oro_clientes_top</code>.</p></div>
+    <div class="scard g fr"><h3>Una regla para todas</h3><p>Marketing ve <code>***41299e</code> en lugar del nombre: un <b>seudónimo</b>, un código estable.</p><button class="lbtn" onclick="Deck.openLab('proteger')">▶ SQL</button></div>
+    <div class="scard v fr"><h3>Borrar en el origen</h3><p>Un cliente pide que lo eliminen: estaba en <b>3</b> tablas. Se borra en el origen, se reconstruye y queda en <b>0</b>.</p></div>
   </div>
-  <div class="scard fr" style="margin-top:20px"><h3>Una tensión real</h3><p>Si las tablas son Delta, las <b>versiones anteriores</b> todavía tienen los datos del cliente. El viaje en el tiempo de la Semana 2 y el derecho a eliminación tiran en direcciones opuestas: hay que limpiar las versiones viejas (<code>VACUUM</code>).</p></div>
+  <p class="bridge fr">Esto describe los datos de hoy. ¿Y si mañana la fuente cambia sin avisar?</p>
+  <details class="plus"><summary>Si ya lo sabías</summary><div><p><b>Una tensión real.</b> Si las tablas son Delta, las versiones anteriores todavía tienen los datos del cliente: hay que limpiarlas (<code>VACUUM</code>). El viaje en el tiempo de la Semana 2 y el derecho a eliminación tiran en direcciones opuestas.</p><p>Sus pedidos siguen en <code>plata_pedidos</code> con el <code>cliente_id</code>, ya sin nombre ni correo. Si eso basta depende de la evaluación legal de cada caso.</p></div></details>
 </section>
 
 <section class="slide break" data-st="3">
   <p class="kicker">Práctica en clase · 25 minutos</p>
   <h1>NB05 · secciones 1 a 4 y 7</h1>
-  <p class="lead" style="color:#dff3f1">¿De dónde salió este número? Catálogo, clasificación con dígito verificador, linaje extraído del SQL, etiquetas heredadas y el derecho a eliminación.</p>
+  <p class="lead" style="color:#dff3f1">¿De dónde salió este número? Predice antes de ejecutar cada celda.</p>
+  <div class="look"><b>Qué mirar</b><ul>
+    <li>Sección 1: busca «email». ¿En cuántas tablas aparece y en qué capa está la que nadie esperaba?</li>
+    <li>Sección 2: ¿cuántas facturas pasan por cédula con el dígito verificador?</li>
+    <li>Sección 3: ¿de qué tablas depende el número del tablero?</li>
+  </ul></div>
 </section>
 
 <section class="slide" data-st="4" id="s-cn">
   <span class="idea">Idea clave 4</span>
   <h2>Un contrato de datos es una promesa que se prueba</h2>
+  <p style="font-size:19px;margin-bottom:0">Lo que una tabla promete a quienes la usan, verificado en cada corrida antes de publicar.</p>
+  <div class="check"><b>Antes de pulsar.</b> La fuente empieza a enviar el total en centavos; ninguna columna cambia. ¿Fallará el pipeline? <span class="ans fr">No: corre sin un solo error y el número se multiplica por cien. Solo el rango del contrato lo detiene.</span></div>
+  <div class="wrow" style="margin:12px 0 8px"><button class="wbtn" data-m="ok">Día normal</button><button class="wbtn" data-m="cent">Total en centavos</button><button class="wbtn" data-m="ren">Columna renombrada</button><button class="wbtn" data-m="old">Fuente sin datos</button></div>
   <div class="cols c46">
     <div>
-      <div class="wrow"><button class="wbtn" data-m="ok">Día normal</button><button class="wbtn" data-m="cent">Total en centavos</button><button class="wbtn" data-m="ren">Columna renombrada</button><button class="wbtn" data-m="old">Fuente sin datos</button></div>
-      <p style="margin:6px 0 0;font-size:17px">El número del tablero:</p>
+      <p style="margin:0;font-size:17px">El número del tablero:</p>
       <div id="cnum"></div>
       <div id="cst"></div>
-      <p id="cnc" style="font-size:18px;margin-top:10px;min-height:80px"></p>
+      <p id="cnc" style="font-size:18px;margin-top:8px;min-height:78px"></p>
     </div>
-    <div class="scard" style="padding:10px 6px"><h3 style="padding:0 10px">plata_pedidos · contrato 1.0.0 · Equipo Comercial</h3><div id="cks"></div></div>
+    <div class="scard" style="padding:8px 6px"><h3 style="padding:0 10px;font-size:21px;margin-bottom:4px">plata_pedidos · contrato 1.0.0 · Equipo Comercial</h3><div id="cks"></div></div>
   </div>
 </section>
 
 <section class="slide" data-st="4">
   <p class="kicker">Cómo se escribe un contrato</p>
-  <h2>La ficha técnica del lote, comprobada en el puerto</h2>
-  <div class="cols">
-    <pre class="yml" data-lab="contrato" style="font-size:15px">tabla: plata_pedidos
+  <h2>Un archivo corto, con dueño y con versión</h2>
+  <div class="cols c64" style="flex:none">
+    <pre class="yml" id="yc" data-steps="1-4|5-8|9|10" data-lab="contrato" style="font-size:16px">tabla: plata_pedidos
 version: 1.0.0
 dominio: Ventas
 responsable: Equipo Comercial
@@ -241,111 +332,164 @@ esquema:
   total:      {tipo: DOUBLE, rango: [0, 1000]}
 volumen:  {filas_minimas: 40000}
 frescura: {max_horas_desde_ultimo_dato: 36}</pre>
-    <div>
-      <ul style="font-size:20px">
-        <li class="fr">Lo firma <b>quien produce</b>, con lo que necesitan <b>quienes consumen</b>.</li>
-        <li class="fr">Se verifica <b>antes de publicar</b> las tablas que dependen de él.</li>
-        <li class="fr">Un cambio que lo rompe es una <b>versión nueva</b> (2.0.0), anunciada con plazo.</li>
-        <li class="fr">Estructura del <b>Open Data Contract Standard</b> (Linux Foundation AI &amp; Data). Su versión 3.2.0 añade indicaciones para agentes de IA.</li>
-      </ul>
-    </div>
+    <ol class="steplist" data-steps-for="yc">
+      <li><b>Quién promete:</b> tabla, versión, dominio y responsable.</li>
+      <li><b>Esquema:</b> columnas, tipos, valores permitidos y rango.</li>
+      <li><b>Volumen:</b> al menos 40 000 filas.</li>
+      <li><b>Frescura:</b> último dato, hace 36 horas como máximo.</li>
+    </ol>
   </div>
+  <ul class="rules fr">
+    <li>Lo firma <b>quien produce</b>, con lo que piden <b>quienes consumen</b>.</li>
+    <li>Se verifica <b>antes de publicar</b>.</li>
+    <li>Romperlo exige una <b>versión nueva</b> (2.0.0), anunciada con plazo.</li>
+  </ul>
+  <p class="bridge fr">Cuatro piezas ya. ¿Quién las pone: una plataforma o cada equipo?</p>
+  <details class="plus"><summary>Si ya lo sabías</summary><div><p>El archivo sigue, simplificada, la estructura del <b>Open Data Contract Standard</b> (Linux Foundation AI &amp; Data). Su versión 3.2.0 añade indicaciones para agentes de IA.</p></div></details>
 </section>
 
 <section class="slide" data-st="5">
   <span class="idea">Idea clave 3</span>
-  <h2>¿Data fabric o data mesh? Responden preguntas distintas</h2>
-  <div class="cols">
-    <div class="scard v"><span class="pill p3">Data fabric</span><h3 style="margin-top:10px">¿Con qué tecnología conecto y gobierno?</h3><p>Una capa que recorre todas las fuentes, recoge sus metadatos y con ellos integra, clasifica y aplica políticas desde el centro.</p><p class="small muted">Un tejido que conecta lo que ya existe.</p></div>
-    <div class="scard g fr"><span class="pill p2">Data mesh</span><h3 style="margin-top:10px">¿Quién responde por cada dato?</h3><p>Cuatro principios (Dehghani): propiedad por dominios, el dato como producto, plataforma de autoservicio y gobierno federado.</p><p class="small muted">Quien conoce los datos responde por ellos.</p></div>
+  <h2>Fabric y mesh responden preguntas distintas</h2>
+  <div class="cols" style="flex:none">
+    <div class="scard v"><span class="pill p3">Data fabric · la tecnología</span><h3 style="margin-top:10px">¿Con qué conecto y gobierno los datos?</h3><p>Una capa que recorre las fuentes, recoge sus metadatos y con ellos clasifica y aplica reglas desde el centro.</p></div>
+    <div class="scard g fr"><span class="pill p2">Data mesh · los responsables</span><h3 style="margin-top:10px">¿Quién responde por cada dato?</h3><p>Cada dominio responde por sus tablas. Principios (Dehghani): propiedad por dominios, dato como producto, plataforma de autoservicio y gobierno federado.</p></div>
   </div>
-  <table class="fr" style="margin-top:14px;font-size:17px"><tr><th>En el NB05</th><th>Fabric</th><th>Mesh</th></tr>
+  <table class="fr tight" style="margin:12px 0 0;font-size:17px"><tr><th>En Tiendas Killa (NB05)</th><th>Fabric</th><th>Mesh</th></tr>
     <tr><td>Escaneo automático, clasificación y etiquetas heredadas</td><td>✔</td><td></td></tr>
     <tr><td>Dominio y responsable de cada tabla; contrato publicado por Ventas</td><td></td><td>✔</td></tr>
     <tr><td>Política de enmascaramiento común</td><td>✔</td><td>✔</td></tr></table>
+  <p class="bridge fr">No son rivales: muchas organizaciones necesitan las dos. ¿Con qué productos se hace?</p>
 </section>
 
 <section class="slide" data-st="5">
   <p class="kicker">Las herramientas cambian; los conceptos se quedan</p>
-  <h2>Lo que construimos, en las plataformas de la industria</h2>
-  <table style="font-size:18px">
+  <h2>Las mismas piezas, con nombre de producto</h2>
+  <table style="font-size:18px;margin-top:0">
     <tr><th>Pieza</th><th>Microsoft</th><th>Databricks</th><th>Abierto</th></tr>
     <tr><td>Catálogo</td><td>Catálogo de OneLake (Fabric)</td><td>Unity Catalog</td><td>DataHub, OpenMetadata</td></tr>
-    <tr class="fr"><td>Clasificación y políticas</td><td>Purview: clasificación y protección</td><td>Etiquetas, máscaras de columna</td><td></td></tr>
-    <tr class="fr"><td>Linaje</td><td>Linaje de Purview y Fabric</td><td>Linaje de Unity Catalog</td><td>OpenLineage</td></tr>
-    <tr class="fr"><td>Contratos</td><td>Calidad y productos de datos</td><td>Expectativas de calidad</td><td>Open Data Contract Standard</td></tr>
+    <tr><td>Clasificación y políticas</td><td>Purview: clasificación y protección</td><td>Etiquetas, máscaras de columna</td><td></td></tr>
+    <tr><td>Linaje</td><td>Linaje de Purview y Fabric</td><td>Linaje de Unity Catalog</td><td>OpenLineage</td></tr>
+    <tr><td>Contratos</td><td>Calidad y productos de datos</td><td>Expectativas de calidad</td><td>Open Data Contract Standard</td></tr>
   </table>
-  <div class="scard r fr" style="margin-top:14px"><h3>Noticia de noviembre de 2026</h3><p>Microsoft anunció que su solución de gobierno de datos pasa a ser <b>Microsoft Fabric</b>; el gobierno de datos de Purview tiene soporte hasta noviembre de 2027 y Purview sigue para seguridad y cumplimiento. Por eso en clase construimos las piezas sin producto.</p></div>
+  <div class="scard r fr"><h3>Noticia de noviembre de 2026</h3><p>Microsoft anunció que su solución de gobierno de datos pasa a ser <b>Microsoft Fabric</b>; el gobierno de datos de Purview tiene soporte hasta noviembre de 2027 y Purview sigue para seguridad y cumplimiento. Por eso en clase construimos las piezas sin producto.</p></div>
+</section>
+
+<section class="slide" data-st="5">
+  <p class="kicker">Tema 1 · antes de la práctica</p>
+  <h2>Preguntas que siempre salen: gobierno de datos</h2>
+  <div class="faqs">
+    <details class="faq"><summary>¿No basta una hoja de Excel con la lista de tablas?</summary><p>Para empezar, sí. Pero columnas y filas cambian en cada corrida: escritas a mano quedan viejas en una semana. La máquina recoge lo técnico; la persona escribe significado y responsable.</p></details>
+    <details class="faq"><summary>¿Un seudónimo sigue siendo un dato personal?</summary><p>Sí: quien tenga la clave puede rehacerlo. Sirve para trabajar sin ver a la persona, no para dejar de protegerla.</p></details>
+    <details class="faq"><summary>¿En qué se diferencia un contrato de las comprobaciones de la Semana 1?</summary><p>Las comprobaciones son las mismas. El contrato añade un responsable, una versión y un acuerdo con quienes consumen: el cambio se anuncia antes, no se descubre después.</p></details>
+    <details class="faq"><summary>¿Data fabric es lo mismo que Microsoft Fabric?</summary><p>No. Data fabric es un concepto de arquitectura; Microsoft Fabric es un producto.</p></details>
+    <details class="faq"><summary>¿Tengo que elegir entre fabric y mesh?</summary><p>No son rivales. Fabric responde con qué tecnología; mesh, quién responde. Lo usual es una combinación.</p></details>
+    <details class="faq"><summary>Mi proyecto es pequeño: ¿necesito todo esto?</summary><p>Depende del riesgo. Si hay datos personales o más de un consumidor, empieza por lo barato: un responsable por tabla y un contrato para la tabla más usada.</p></details>
+  </div>
 </section>
 
 <section class="slide break" data-st="5">
   <p class="kicker">Práctica en clase · 15 minutos</p>
   <h1>NB05 · secciones 5, 6 y 8</h1>
-  <p class="lead" style="color:#dff3f1">El contrato de datos contra tres cambios en la fuente. El total en centavos multiplicó el número por cien sin un solo error.</p>
+  <p class="lead" style="color:#dff3f1">El contrato de datos contra tres cambios en la fuente.</p>
+  <div class="look"><b>Qué mirar</b><ul>
+    <li>Sección 5: ¿cuál de los tres cambios no dio ningún error? ¿Qué promesa lo detuvo?</li>
+    <li>Sección 5: la fuente deja de enviar. ¿Qué le pasa al número y qué promesa lo delata?</li>
+    <li>Sección 6: ¿qué filas de la tabla son fabric, cuáles mesh y cuál las dos?</li>
+  </ul></div>
   <p style="font-size:24px;margin-top:20px">Después: descanso de 15 minutos.</p>
 </section>
 
+<!-- ============================ B · TEMA 2 ============================ -->
 <section class="slide" data-st="6">
   <span class="idea t1">Idea clave 5 · primera mitad</span>
   <h2>Cada consumidor pide un flujo distinto</h2>
-  <table style="font-size:18px">
-    <tr><th>Consumidor</th><th>Pregunta</th><th>Latencia</th><th>¿Dato completo?</th><th>Arquitectura</th></tr>
+  <p style="font-size:19px;margin-bottom:6px"><span class="pill p1">lote</span> todo junto, cada cierto tiempo · <span class="pill p2">flujo continuo</span> cada dato, al llegar · <span class="pill p3">latencia</span> cuánto puede esperar</p>
+  <table style="font-size:18px;margin:6px 0 0">
+    <tr><th>Consumidor</th><th>Su pregunta</th><th>Latencia</th><th>¿Dato completo?</th><th>Cómo se le entrega</th></tr>
     <tr><td><b>Tablero</b></td><td>¿Cuánto vendimos ayer?</td><td>horas</td><td>sí</td><td>lote diario</td></tr>
     <tr class="fr"><td><b>Operaciones</b></td><td>¿Cuántos pedidos van hoy?</td><td>minutos</td><td>provisional sirve</td><td>micro-lotes o flujo continuo</td></tr>
     <tr class="fr"><td><b>Ciencia de datos</b></td><td>¿Qué clientes dejarán de comprar?</td><td>días</td><td>sí, y tal como era en cada fecha</td><td>tabla correcta a la fecha, versionada</td></tr>
     <tr class="fr"><td><b>Aplicación</b></td><td>¿Qué le muestro a este cliente ahora?</td><td>segundos</td><td>no</td><td>flujo continuo</td></tr>
   </table>
-  <div class="analogy fr" style="margin-top:10px"><b>El hospital.</b> El laboratorio entrega resultados completos al día siguiente; el monitor de cuidados intensivos muestra un dato cada segundo aunque sea provisional. Nadie los diseña igual.</div>
-  <p class="fr" style="font-size:19px;margin-top:12px">Lote completo contra incremental en diciembre (NB06): mismo resultado, <b>671 790</b> filas leídas contra <b>1 414</b>.</p>
+  <div class="analogy fr" style="margin-top:14px;font-size:19px"><b>El hospital.</b> El laboratorio entrega resultados completos al día siguiente; el monitor de cuidados intensivos muestra un dato cada segundo, aunque sea provisional.</div>
+  <p class="bridge fr">El tablero se actualiza cada noche. ¿Hay que recalcular todo el año cada vez?</p>
+</section>
+
+<section class="slide" data-st="6">
+  <p class="kicker">Lote completo o incremental</p>
+  <h2>Procesar solo lo nuevo da el mismo resultado</h2>
+  <div class="cols" style="flex:none">
+    <div class="scard fr" style="order:2"><h3>Filas leídas en las 31 noches de diciembre</h3>
+      <div class="hb2"><span>lote completo</span><i class="r" style="width:100%"></i><span>671 790</span></div>
+      <div class="hb2"><span>incremental</span><i style="width:.3%"></i><span>1 414</span></div>
+      <p style="margin-top:10px"><b>Misma tabla final.</b></p></div>
+    <div style="order:1">
+      <p style="font-size:20px">Cada noche se actualizan las ventas por día.</p>
+      <p style="font-size:20px"><span class="pill">lote completo</span> recalcula todo desde el 1 de enero.</p>
+      <p style="font-size:20px"><span class="pill p1">incremental</span> procesa solo el día nuevo y lo añade.</p>
+      <div class="check"><b>Comprueba.</b> ¿Cuántas veces más filas lee el lote completo: el doble, diez veces, más? <span class="ans fr">Cientos de veces más.</span></div>
+    </div>
+  </div>
+  <p class="bridge fr">El incremental mira la fecha del pedido. ¿Y un pedido del día 3 que llega el día 6?</p>
 </section>
 
 <section class="slide" data-st="6" id="s-lt">
   <p class="kicker">Los datos que llegan tarde</p>
   <h2>¿Cuánto esperar antes de dar un número por cerrado?</h2>
-  <div class="cols c46">
+  <div class="cols c46" style="flex:none">
     <div>
       <p style="font-size:19px">Cada pedido tiene dos fechas: cuándo <b>ocurrió</b> y cuándo <b>llegó</b>. El 3,9&nbsp;% llega con 1 a 5 días de retraso.</p>
-      <p style="font-size:19px;margin-bottom:4px">Días de tolerancia: <b id="ltd">3</b></p>
+      <p style="font-size:19px;margin-bottom:4px"><b>Mueve el deslizador.</b> Días de tolerancia: <b id="ltd">3</b></p>
       <input type="range" id="ltr" min="0" max="5" value="3">
       <div class="days5" id="ltday"></div>
-      <p class="small muted">Día del pedido, días abiertos a correcciones y día del cierre definitivo.</p>
+      <p class="small muted" style="margin:0">Día del pedido, días abiertos a correcciones y día del cierre definitivo.</p>
     </div>
     <div>
       <div class="scard"><h3>Pedidos de diciembre fuera del cierre</h3><div class="big" id="ltn" style="font-size:64px;color:var(--red)"></div><p id="ltp" style="font-size:20px"></p></div>
       <p id="ltc" style="font-size:19px;margin-top:12px;min-height:84px"></p>
     </div>
   </div>
+  <div class="check fr"><b>Comprueba.</b> ¿Quién decide cuántos días esperar? <span class="ans fr">Quien consume el número: operaciones lo quiere ya; contabilidad prefiere esperar.</span></div>
+  <p class="bridge fr">Los pedidos solo se añaden. ¿Y una tabla que cambia, como la de clientes?</p>
+  <details class="plus"><summary>Si ya lo sabías</summary><div><p>En Spark Structured Streaming y Apache Flink ese plazo de tolerancia se llama <b>watermark</b>.</p><p><b>Lambda y kappa:</b> lambda mantiene un camino por lotes y otro en flujo; kappa, solo el flujo.</p></div></details>
 </section>
 
 <section class="slide" data-st="6">
   <p class="kicker">Copiar solo lo que cambió</p>
-  <h2>CDC: captura de cambios</h2>
-  <div class="cols">
+  <h2>CDC: copiar los cambios, no la tabla entera</h2>
+  <div class="cols" style="flex:none">
     <div>
-      <p style="font-size:20px">Copiar el CRM completo cada noche funciona con 2 000 clientes; con 20 millones, no. Y no dice <b>qué cambió</b>.</p>
-      <div class="hb2 fr"><span>copia completa</span><i class="r" style="width:100%"></i><span>2 013</span></div>
-      <div class="hb2 fr"><span>solo cambios</span><i style="width:3.8%"></i><span>77</span></div>
-      <p class="small muted fr">Filas movidas en el NB06. La copia del lago quedó idéntica en los dos casos.</p>
+      <p style="font-size:20px">Copiar el CRM completo cada noche funciona con 2 000 clientes; con 20 millones, no.</p>
+      <p style="font-size:20px"><b>CDC</b> (captura de cambios): copiar solo altas, modificaciones y bajas.</p>
+      <div class="fr">
+        <div class="hb2"><span>copia completa</span><i class="r" style="width:100%"></i><span>2 013</span></div>
+        <div class="hb2"><span>solo cambios</span><i style="width:3.8%"></i><span>77</span></div>
+        <p class="small muted">Filas movidas en el NB06; la copia quedó idéntica.</p>
+      </div>
     </div>
     <div class="scard g fr"><h3>El registro de cambios es el premio</h3>
       <table style="margin:0;font-size:18px"><tr><td>modificaciones</td><td><b>40</b></td></tr><tr><td>altas</td><td><b>25</b></td></tr><tr><td>bajas</td><td><b>12</b></td></tr></table>
-      <p style="margin-top:10px">Es lo que alimenta las dimensiones tipo 2 de la Semana 2 y lo que permite auditar. Las herramientas profesionales (Debezium, conectores de Fivetran o Azure Data Factory) leen el registro interno de la base de origen.</p></div>
+      <p style="margin-top:10px">Alimenta las dimensiones tipo 2 de la Semana 2 y permite auditar.</p></div>
   </div>
+  <p class="bridge fr">Tablero y operaciones ya tienen su flujo. ¿Qué pide de distinto ciencia de datos?</p>
+  <details class="plus"><summary>Si ya lo sabías</summary><div><p>Las herramientas profesionales (Debezium, conectores de Fivetran o Azure Data Factory) leen el registro interno de la base de origen.</p><p>Comparar dos copias exige leer la tabla completa dos veces y pierde los cambios intermedios; el registro tiene cada cambio, en orden.</p></div></details>
 </section>
 
 <section class="slide" data-st="7" id="s-lk">
   <span class="idea t1">Idea clave 5 · segunda mitad</span>
-  <h2>Correcto a la fecha: la fuga temporal</h2>
-  <div class="wrow"><button class="wbtn on" data-m="ok">Correcta a la fecha</button><button class="wbtn" data-m="leak">Con fuga</button></div>
+  <h2>Correcto a la fecha: solo lo que se sabía ese día</h2>
+  <p style="font-size:19px;margin-bottom:10px">Para anticipar quién no comprará en octubre, ingeniería prepara una tabla con <b>características</b> (lo que se sabía de cada cliente). <b>Aquí no se entrena ningún modelo.</b></p>
+  <div class="wrow" style="margin-bottom:6px"><button class="wbtn on" data-m="ok">Correcta a la fecha</button><button class="wbtn" data-m="leak">Con fuga</button><button class="lbtn" onclick="Deck.openLab('fuga')">▶ SQL</button></div>
   <div id="lk">
     <div class="axis"></div><div class="win feat" id="lkf"></div><div class="win lab"></div>
     <div class="cut"><b>1 de octubre · lo que se sabía</b></div>
     <span class="mo" style="left:4%">ene</span><span class="mo" style="left:50%">jul</span><span class="mo" style="left:79%">oct</span><span class="mo" style="left:96%">dic</span>
   </div>
   <div class="cols c46" style="flex:none">
-    <div><p id="lkc" style="font-size:19px;min-height:110px"></p>
-      <div class="analogy" style="font-size:17px"><b>Preparar el examen con las respuestas del examen.</b> La nota sale altísima y no dice nada.</div></div>
-    <div class="scard"><h3>|correlación| con «compró en octubre»</h3>
+    <div><p id="lkc" style="font-size:18px;min-height:78px;margin-bottom:0"></p>
+      <div class="check" style="font-size:18px"><b>Antes de pulsar «Con fuga»:</b> ¿qué tabla tendrá correlaciones más altas? ¿Algún valor imposible? <span class="ans fr">La de la fuga. Y sí: días negativos desde la última compra.</span></div></div>
+    <div class="scard" style="padding:14px 20px"><h3 style="font-size:21px">|correlación| con «compró en octubre» (0 a 1)</h3>
       <div class="hb2"><span>compras_90d</span><i id="lb0"></i><span id="lv0"></span></div>
       <div class="hb2"><span>gasto_90d</span><i id="lb1"></i><span id="lv1"></span></div>
       <div class="hb2"><span>dias_desde_ultima</span><i id="lb2"></i><span id="lv2"></span></div>
@@ -355,36 +499,76 @@ frescura: {max_horas_desde_ultimo_dato: 36}</pre>
 
 <section class="slide" data-st="7">
   <p class="kicker">Reproducir el análisis de ayer</p>
-  <h2>La tabla de ciencia de datos se versiona</h2>
-  <div class="cols">
-    <div class="scard t"><h3>15 de noviembre</h3><p>Se analiza la tabla de características de octubre: versión <b>0</b>, 1 666 clientes.</p></div>
-    <div class="scard r fr"><h3>20 de noviembre</h3><p>Llegan 300 pedidos atrasados de septiembre. La tabla se recalcula: versión <b>1</b>. <b>275</b> clientes cambian y 3 aparecen por primera vez.</p></div>
+  <h2>La tabla se versiona para repetir el análisis</h2>
+  <div class="cols" style="flex:none">
+    <div class="scard t"><h3>15 de noviembre</h3><p>Se analiza la tabla de octubre: versión <b>0</b>, 1 666 clientes.</p></div>
+    <div class="scard r fr"><h3>20 de noviembre</h3><p>Llegan 300 pedidos atrasados de septiembre: versión <b>1</b>. <b>275</b> clientes cambian y 3 aparecen por primera vez.</p></div>
   </div>
-  <div class="scard g fr" style="margin-top:18px"><h3>«¿Con qué datos se hizo el análisis del 15?»</h3><p style="font-family:var(--mono);font-size:19px">DeltaTable('lago/caracteristicas_oct', version=0)  →  idéntica: True</p><p>Basta con registrar la tabla y la versión junto con el análisis.</p></div>
-  <div class="analogy fr" style="margin-top:16px"><b>Registro de decisiones (ADR).</b> Lote o flujo, días de tolerancia, cada cuánto se versiona: se escribe qué se decidió, qué se descartó y con qué cifra. Una decisión sin un número detrás es una opinión.</div>
+  <div class="scard g fr" style="margin-top:16px"><h3>«¿Con qué datos se hizo el análisis del 15?»</h3><p style="font-family:var(--mono);font-size:19px">DeltaTable('lago/caracteristicas_oct', version=0)  →  idéntica: True</p><p>El viaje en el tiempo de la Semana 2: basta registrar tabla y versión.</p></div>
+  <div class="analogy fr" style="margin-top:14px"><b>Registro de decisiones (ADR):</b> qué se decidió, qué se descartó y con qué cifra.</div>
+</section>
+
+<section class="slide" data-st="7">
+  <p class="kicker">Tema 2 · antes de la práctica</p>
+  <h2>Preguntas que siempre salen: el flujo de datos</h2>
+  <div class="faqs">
+    <details class="faq"><summary>¿«Tiempo real» es el dato definitivo al instante?</summary><p>Casi nunca. Se publica un número provisional con muy poca latencia y se corrige cuando llega lo que faltaba.</p></details>
+    <details class="faq"><summary>¿Por qué no hacerlo todo en flujo continuo?</summary><p>Porque es más caro y complejo. Si el tablero se mira cada mañana, un lote diario basta; el flujo se justifica cuando alguien decide en minutos o segundos.</p></details>
+    <details class="faq"><summary>¿Qué pasa con un pedido que llega después del plazo de tolerancia?</summary><p>Se aparta para revisarlo y no entra al cierre. Por eso el plazo se elige con una cifra: cuántos pedidos quedarían fuera.</p></details>
+    <details class="faq"><summary>¿CDC es lo mismo que una carga incremental?</summary><p>Se parecen: los dos mueven solo lo nuevo. La incremental añade filas nuevas; CDC trae además las modificaciones y las bajas de filas que ya existían.</p></details>
+    <details class="faq"><summary>Si las dos tablas se ven iguales, ¿cómo detecto una fuga?</summary><p>Mirando el origen, no los valores: cada característica lleva en el código un filtro <code>fecha &lt; corte</code>. Una columna que acierta «demasiado bien» es señal de alarma.</p></details>
+    <details class="faq"><summary>¿La fuga es un error del modelo o de la tabla?</summary><p>De la tabla, y por eso responde ingeniería de datos. Aquí no entrenamos ningún modelo: preparamos la tabla que otro equipo usará.</p></details>
+  </div>
 </section>
 
 <section class="slide break" data-st="7">
   <p class="kicker">Práctica en clase · 30 minutos</p>
   <h1>NB06 · Datos listos para sistemas inteligentes</h1>
-  <p class="lead" style="color:#dff3f1">Lote e incremental, datos tardíos y tolerancia, CDC, una tabla con fuga temporal y su versión correcta, y el análisis reproducido.</p>
-  <p style="font-size:24px;margin-top:20px">Fíjate en la sección 5: el 58&nbsp;% de los clientes tiene «días desde la última compra» <b>negativos</b>.</p>
+  <p class="lead" style="color:#dff3f1">Lote e incremental, datos tardíos, CDC y una tabla con fuga temporal y sin ella. No se entrena ningún modelo.</p>
+  <div class="look"><b>Qué mirar</b><ul>
+    <li>Sección 2: filas leídas en lote completo y en incremental.</li>
+    <li>Sección 3: ¿cuántos pedidos quedan fuera con 1 día de tolerancia? ¿Y con 3?</li>
+    <li>Sección 5: el 58&nbsp;% de los clientes tiene «días desde la última compra» <b>negativos</b>. ¿Por qué?</li>
+  </ul></div>
 </section>
 
+<!-- ============================ E · CIERRE ============================ -->
 <section class="slide" data-st="7">
   <p class="kicker">Lo que te llevas hoy</p>
   <h2>Quién responde, y con qué evidencia</h2>
-  <div class="cols c46">
-    <ol style="font-size:22px;padding-left:28px;margin:0">
-      <li><b>Catálogo:</b> los metadatos técnicos se recogen solos; los de negocio, los escribe una persona.</li>
+  <div class="cols c46" style="flex:none">
+    <ol style="font-size:21px;padding-left:28px;margin:0">
+      <li><b>Catálogo:</b> lo técnico se recoge solo; el significado y el responsable los escribe una persona.</li>
       <li class="fr"><b>Linaje:</b> hacia atrás para confiar, hacia adelante para avisar.</li>
-      <li class="fr"><b>Fabric y mesh:</b> tecnología y responsables.</li>
-      <li class="fr"><b>Contrato:</b> la promesa que detiene el número en centavos.</li>
-      <li class="fr"><b>Flujo:</b> cada consumidor su latencia; la ciencia de datos, correcta a la fecha.</li>
+      <li class="fr"><b>Fabric y mesh:</b> tecnología y responsables; no son rivales.</li>
+      <li class="fr"><b>Contrato:</b> la promesa que detuvo el número en centavos.</li>
+      <li class="fr"><b>Flujo:</b> a cada consumidor su latencia; a ciencia de datos, la tabla correcta a la fecha.</li>
     </ol>
     <div>
-      <div class="scard g fr"><h3>¿Confiarías en este número?</h3><p>Ahora sí puedes responder con evidencia: de dónde sale, que aguanta, quién responde por él y qué promete.</p></div>
-      <div class="scard t fr" style="margin-top:16px"><h3>Esta semana, en Canvas</h3><p>Dos lecturas de tendencia con su cuestionario · test · entregable práctico. Y después, la entrega final: las tres entregas corregidas.</p></div>
+      <svg class="smap m3" viewBox="0 0 640 250" style="display:block;width:100%">
+        <defs><marker id="ar3c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#33475b"/></marker></defs>
+        <rect x="6" y="6" width="628" height="86" rx="14" fill="#eae7fb" stroke="#6a5acd" stroke-width="2"/>
+        <text x="320" y="28" class="tx" style="fill:#4b3fa3;font-size:15px">Gobierno: qué hay, de dónde viene y qué promete</text>
+        <rect x="20" y="46" width="132" height="36" rx="9" class="bx"/><text x="86" y="69" class="tx" style="font-size:15px">Catálogo</text>
+        <rect x="172" y="46" width="132" height="36" rx="9" class="bx"/><text x="238" y="69" class="tx" style="font-size:15px">Clasificación</text>
+        <rect x="324" y="46" width="132" height="36" rx="9" class="bx"/><text x="390" y="69" class="tx" style="font-size:15px">Linaje</text>
+        <rect x="476" y="46" width="140" height="36" rx="9" class="bx"/><text x="546" y="69" class="tx" style="font-size:15px">Contrato</text>
+        <rect x="6" y="112" width="116" height="56" rx="12" class="bx"/><text x="64" y="145" class="tx" style="font-size:15px">Fuentes</text>
+        <path class="ln" d="M126 140H150"/>
+        <rect x="154" y="112" width="140" height="56" rx="12" fill="#f6e7d8" stroke="#b87333" stroke-width="2"/><text x="224" y="145" class="tx" style="font-size:15px">Bronce y plata</text>
+        <path class="ln" d="M298 140H322"/>
+        <rect x="326" y="112" width="90" height="56" rx="12" fill="#fbf0cc" stroke="#c99209" stroke-width="2"/><text x="371" y="145" class="tx" style="font-size:15px">Oro</text>
+        <path class="ln" d="M420 140H444"/>
+        <rect x="448" y="112" width="186" height="56" rx="12" class="bx"/><text x="541" y="136" class="tx" style="font-size:15px">Cada consumidor,</text><text x="541" y="156" class="tx" style="font-size:15px">su flujo</text>
+        <rect x="6" y="190" width="628" height="52" rx="12" fill="#fffdf8" stroke="#10202f" stroke-width="1.6" stroke-dasharray="6 5"/>
+        <text x="320" y="222" class="tx" style="font-size:15px">Data fabric (tecnología) · data mesh (responsables)</text>
+        <g class="badge idn"><circle cx="152" cy="46" r="12"/><text x="152" y="51">1</text></g>
+        <g class="badge idn"><circle cx="456" cy="46" r="12"/><text x="456" y="51">2</text></g>
+        <g class="badge idn"><circle cx="616" cy="190" r="12"/><text x="616" y="195">3</text></g>
+        <g class="badge idn"><circle cx="616" cy="46" r="12"/><text x="616" y="51">4</text></g>
+        <g class="badge idn"><circle cx="622" cy="112" r="12"/><text x="622" y="117">5</text></g>
+      </svg>
+      <div class="scard t fr" style="margin-top:14px;padding:14px 20px"><h3>Esta semana, en Canvas</h3><p>Dos lecturas de tendencia con su cuestionario · test · entregable práctico. Después, la entrega final: las tres entregas corregidas.</p></div>
     </div>
   </div>
 </section>
@@ -398,11 +582,11 @@ frescura: {max_horas_desde_ultimo_dato: 36}</pre>
 </section>
 </div>
 
-<script src="../../assets/hl.js?v=20261204"></script>
-<script src="../../assets/sqllab.js?v=20261204"></script>
-<script src="../laboratorio/ejemplos.js?v=20261204"></script>
-<script src="notes.js?v=20261204"></script>
-<script src="../../assets/deck.js?v=20261204"></script>
+<script src="../../assets/hl.js?v=20261205"></script>
+<script src="../../assets/sqllab.js?v=20261205"></script>
+<script src="../laboratorio/ejemplos.js?v=20261205"></script>
+<script src="notes.js?v=20261205"></script>
+<script src="../../assets/deck.js?v=20261205"></script>
 <script>
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
