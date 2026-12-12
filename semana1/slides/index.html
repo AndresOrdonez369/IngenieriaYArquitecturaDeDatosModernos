@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slides · Semana 1 · ¿De dónde sale el número?</title>
-<link rel="stylesheet" href="../../assets/deck.css?v=20261205">
+<link rel="stylesheet" href="../../assets/deck.css?v=20261212">
 <style>
   /* Session map */
   .smap .bx { fill: #fffdf8; stroke: #10202f; stroke-width: 1.8; }
@@ -270,7 +270,22 @@ ORDER BY ventas DESC</pre>
 </section>
 
 <!-- 9 -->
-<section class="slide" data-st="0">
+<section class="slide" data-st="0" id="s-mapa1">
+  <p class="kicker">Mapa mental · Tema 1 · pulsa una idea para saltar a ella</p>
+  <h2>Mapa del Tema 1: seis ideas para preguntar bien</h2>
+  <svg class="mmap t1 grow" viewBox="0 0 1140 440">
+    <g class="ctr"><rect x="444" y="160" width="252" height="120" rx="60"/><text x="570" y="200" class="k">Tema 1</text><text x="570" y="230" class="t">Preguntar bien</text><text x="570" y="254" class="s">SQL avanzado</text></g>
+    <g class="fr br" data-go="s-t1i1"><title>Ir a esta idea</title><path d="M444 220C404 220 424 68 386 68"/><rect x="1" y="4" width="382" height="128" rx="18"/><circle cx="34" cy="36" r="16"/><text x="34" y="42" class="n">1</text><text x="34" y="100" class="i">🧾</text><text x="66" y="43" class="t">Dos trabajos</text><text x="66" y="73" class="d">Registrar cada venta o analizarlas todas</text><text x="66" y="105" class="a">≈ La caja registradora y el contador</text></g>
+    <g class="fr br" data-go="s-t1i2"><title>Ir a esta idea</title><path d="M444 220C404 220 424 220 386 220"/><rect x="1" y="156" width="382" height="128" rx="18"/><circle cx="34" cy="188" r="16"/><text x="34" y="194" class="n">2</text><text x="34" y="252" class="i">🍳</text><text x="66" y="195" class="t">CTE</text><text x="66" y="225" class="d">Una consulta larga, por pasos con nombre</text><text x="66" y="257" class="a">≈ Una receta: primero la salsa</text></g>
+    <g class="fr br" data-go="s-gb"><title>Ir a esta idea</title><path d="M444 220C404 220 424 372 386 372"/><rect x="1" y="308" width="382" height="128" rx="18"/><circle cx="34" cy="340" r="16"/><text x="34" y="346" class="n">3</text><text x="34" y="404" class="i">📊</text><text x="66" y="347" class="t">GROUP BY</text><text x="66" y="377" class="d">Resume, pero pierde el detalle</text><text x="66" y="409" class="a">≈ La tabla dinámica de Excel</text></g>
+    <g class="fr br" data-go="s-t1i4"><title>Ir a esta idea</title><path d="M696 220C736 220 716 68 754 68"/><rect x="757" y="4" width="382" height="128" rx="18"/><circle cx="790" cy="36" r="16"/><text x="790" y="42" class="n">4</text><text x="790" y="100" class="i">🏃</text><text x="822" y="43" class="t">Ventanas</text><text x="822" y="73" class="d">Calculan sin colapsar filas</text><text x="822" y="105" class="a">≈ Tu puesto dentro de tu categoría</text></g>
+    <g class="fr br" data-go="s-col"><title>Ir a esta idea</title><path d="M696 220C736 220 716 220 754 220"/><rect x="757" y="156" width="382" height="128" rx="18"/><circle cx="790" cy="188" r="16"/><text x="790" y="194" class="n">5</text><text x="790" y="252" class="i">🛒</text><text x="822" y="195" class="t">Leer menos</text><text x="822" y="225" class="d">Solo las columnas y filas necesarias</text><text x="822" y="257" class="a">≈ Ir directo al pasillo de bebidas</text></g>
+    <g class="fr br" data-go="s-t1i6"><title>Ir a esta idea</title><path d="M696 220C736 220 716 372 754 372"/><rect x="757" y="308" width="382" height="128" rx="18"/><circle cx="790" cy="340" r="16"/><text x="790" y="346" class="n">6</text><text x="790" y="404" class="i">🧭</text><text x="822" y="347" class="t">El plan</text><text x="822" y="377" class="d">Lo que el motor hizo, paso a paso</text><text x="822" y="409" class="a">≈ La ruta que eligió el GPS</text></g>
+  </svg>
+  <p class="small muted" style="margin:6px 0 0">Cada idea viene con su analogía (≈): si recuerdas la analogía, recuerdas la idea.</p>
+</section>
+
+<section class="slide" data-st="0" id="s-t1i1">
   <p class="kicker">Tema 1 · SQL avanzado</p>
   <h2>Una base de datos puede tener dos trabajos distintos</h2>
   <div class="cols" style="flex:none">
@@ -293,7 +308,7 @@ ORDER BY ventas DESC</pre>
 </section>
 
 <!-- 10 -->
-<section class="slide" data-st="1">
+<section class="slide" data-st="1" id="s-t1i2">
   <span class="idea t1">Idea clave 2</span>
   <h2>Una CTE es una consulta por pasos con nombre</h2>
   <div class="cols" style="flex:none">
@@ -341,7 +356,7 @@ WHERE g.gasto > p.promedio</pre>
 </section>
 
 <!-- 12 -->
-<section class="slide" data-st="2">
+<section class="slide" data-st="2" id="s-t1i4">
   <span class="idea t1">Idea clave 1</span>
   <h2>Una ventana calcula sin colapsar filas</h2>
   <pre style="font-size:23px;text-align:center;padding:18px"><span class="f">funcion</span>() <span class="k">OVER</span> ( <span style="color:#7fd6d1">PARTITION BY</span> grupo  <span style="color:#f3c969">ORDER BY</span> orden  <span style="color:#c7b6ff">ROWS BETWEEN</span> … )</pre>
@@ -435,7 +450,7 @@ GROUP BY canal</pre>
 </section>
 
 <!-- 18 -->
-<section class="slide" data-st="3">
+<section class="slide" data-st="3" id="s-t1i6">
   <p class="kicker">Medir antes de optimizar · el plan se pide con EXPLAIN</p>
   <h2 style="font-size:36px">El plan dice qué hizo el motor. Se lee de abajo hacia arriba.</h2>
   <div class="cols">
@@ -467,7 +482,22 @@ GROUP BY canal</pre>
 </section>
 
 <!-- 20 -->
-<section class="slide" data-st="4">
+<section class="slide" data-st="4" id="s-mapa2">
+  <p class="kicker">Mapa mental · Tema 2 · pulsa una idea para saltar a ella</p>
+  <h2>Mapa del Tema 2: seis ideas para construir el camino</h2>
+  <svg class="mmap t2 grow" viewBox="0 0 1140 440">
+    <g class="ctr"><rect x="444" y="160" width="252" height="120" rx="60"/><text x="570" y="200" class="k">Tema 2</text><text x="570" y="230" class="t">Construir el camino</text><text x="570" y="254" class="s">ETL, ELT y pipelines</text></g>
+    <g class="fr br" data-go="s-t2i1"><title>Ir a esta idea</title><path d="M444 220C404 220 424 68 386 68"/><rect x="1" y="4" width="382" height="128" rx="18"/><circle cx="34" cy="36" r="16"/><text x="34" y="42" class="n">1</text><text x="34" y="100" class="i">🚚</text><text x="66" y="43" class="t">Pipeline</text><text x="66" y="73" class="d">El camino diario de la fuente a la tabla</text><text x="66" y="105" class="a">≈ El camión que surte la tienda</text></g>
+    <g class="fr br" data-go="s-t2i2"><title>Ir a esta idea</title><path d="M444 220C404 220 424 220 386 220"/><rect x="1" y="156" width="382" height="128" rx="18"/><circle cx="34" cy="188" r="16"/><text x="34" y="194" class="n">2</text><text x="34" y="252" class="i">🥕</text><text x="66" y="195" class="t">E · T · L</text><text x="66" y="225" class="d">Extraer, transformar y cargar</text><text x="66" y="257" class="a">≈ Comprar, picar y guardar</text></g>
+    <g class="fr br" data-go="s-ee"><title>Ir a esta idea</title><path d="M444 220C404 220 424 372 386 372"/><rect x="1" y="308" width="382" height="128" rx="18"/><circle cx="34" cy="340" r="16"/><text x="34" y="346" class="n">3</text><text x="34" y="404" class="i">🔀</text><text x="66" y="347" class="t">ETL o ELT</text><text x="66" y="377" class="d">Cambia dónde se transforma</text><text x="66" y="409" class="a">≈ Verdura picada o verdura entera</text></g>
+    <g class="fr br" data-go="s-t2i4"><title>Ir a esta idea</title><path d="M696 220C736 220 716 68 754 68"/><rect x="757" y="4" width="382" height="128" rx="18"/><circle cx="790" cy="36" r="16"/><text x="790" y="42" class="n">4</text><text x="790" y="100" class="i">✅</text><text x="822" y="43" class="t">Calidad</text><text x="822" y="73" class="d">Cuatro chequeos y una cuenta que cierra</text><text x="822" y="105" class="a">≈ Cuadrar la caja al final del día</text></g>
+    <g class="fr br" data-go="s-id"><title>Ir a esta idea</title><path d="M696 220C736 220 716 220 754 220"/><rect x="757" y="156" width="382" height="128" rx="18"/><circle cx="790" cy="188" r="16"/><text x="790" y="194" class="n">5</text><text x="790" y="252" class="i">🛗</text><text x="822" y="195" class="t">Idempotencia</text><text x="822" y="225" class="d">Repetirlo deja el mismo resultado</text><text x="822" y="257" class="a">≈ El botón del ascensor</text></g>
+    <g class="fr br" data-go="s-dag"><title>Ir a esta idea</title><path d="M696 220C736 220 716 372 754 372"/><rect x="757" y="308" width="382" height="128" rx="18"/><circle cx="790" cy="340" r="16"/><text x="790" y="346" class="n">6</text><text x="790" y="404" class="i">🎼</text><text x="822" y="347" class="t">Orquestar</text><text x="822" y="377" class="d">Tareas en orden y con reintentos</text><text x="822" y="409" class="a">≈ El director de la orquesta</text></g>
+  </svg>
+  <p class="small muted" style="margin:6px 0 0">Cada idea viene con su analogía (≈): si recuerdas la analogía, recuerdas la idea.</p>
+</section>
+
+<section class="slide" data-st="4" id="s-t2i1">
   <p class="kicker">Tema 2 · ETL, ELT y pipelines de datos</p>
   <h2>Ya sabemos preguntar. ¿Quién trae los datos?</h2>
   <p class="lead">En el NB01 la tabla estaba limpia. Así llegan de verdad:</p>
@@ -480,7 +510,7 @@ GROUP BY canal</pre>
 </section>
 
 <!-- 21 -->
-<section class="slide" data-st="4">
+<section class="slide" data-st="4" id="s-t2i2">
   <p class="kicker">Tres letras</p>
   <h2>Extraer, transformar, cargar</h2>
   <div class="cols c3" style="flex:none">
@@ -510,7 +540,7 @@ GROUP BY canal</pre>
 </section>
 
 <!-- 23 -->
-<section class="slide" data-st="5">
+<section class="slide" data-st="5" id="s-t2i4">
   <p class="kicker">La calidad es un paso del pipeline</p>
   <h2>Cuatro chequeos y una cuenta que debe cerrar</h2>
   <div class="cols c46">
@@ -526,10 +556,11 @@ GROUP BY canal</pre>
       <div class="fr" style="margin-top:18px">
         <h3>Entran 15 300 = salen 14 600 + 300 + 400</h3>
         <div class="bars"><div style="flex:14600;background:var(--teal)">14 600 limpias</div><div style="flex:900;background:var(--gold)" title="300 repetidas"></div><div style="flex:1200;background:var(--red)" title="400 rechazadas"></div></div>
-        <p class="small muted" style="margin-top:8px"><span style="color:var(--gold)">■</span> 300 repetidas · <span style="color:var(--red)">■</span> 400 rechazadas (las franjas están agrandadas para que se vean). Si la cuenta no cierra, el pipeline pierde filas en silencio.</p>
+        <p class="small muted" style="margin-top:8px"><span style="color:var(--gold)">■</span> 300 repetidas · <span style="color:var(--red)">■</span> 400 rechazadas (franjas agrandadas).</p>
       </div>
     </div>
   </div>
+  <div class="analogy" style="font-size:18px;padding:9px 16px;margin-top:12px"><b>Cuadrar la caja.</b> Lo que entra debe ser igual a lo que sale más lo apartado. Si no, se perdieron filas.</div>
   <p class="bridge fr">Los datos ya están limpios. ¿Y si el pipeline corre dos veces?</p>
 </section>
 
@@ -562,9 +593,10 @@ ON CONFLICT (pedido_id) DO UPDATE SET total = excluded.total, ...   -- en otros 
     <div class="day"><h3>3 dic</h3><span class="chip">pedidos_12-03.csv</span></div>
     <div class="day"><h3>4 dic</h3><p class="small muted fr" style="margin-top:8px">Llega <b>pedidos_12-02_tarde.csv</b>. El pipeline procesa <b>1 archivo</b>, no cuatro.</p></div>
   </div>
-  <div class="cols" style="flex:none;margin-top:20px">
+  <div class="analogy" style="font-size:18px;padding:9px 16px;margin-top:14px"><b>El correo de hoy.</b> Abres solo las cartas nuevas; la que llega atrasada se archiva en su día.</div>
+  <div class="cols" style="flex:none;margin-top:14px">
     <div class="scard t fr"><h3>Qué hizo la carga idempotente</h3><p><b>205</b> insertadas · <b>95</b> actualizadas · <b>0</b> duplicadas</p><p class="small muted">Ventas del 2 de diciembre: 165 243,09 → 172 880,81</p></div>
-    <div class="scard g fr"><h3>El número cambió después de publicado</h3><p>No es un defecto: es la realidad. El defecto sería <b>no poder explicarlo</b>. Para eso está la columna <code>cargado_en</code>.</p></div>
+    <div class="scard g fr"><h3>El número cambió después de publicado</h3><p>No es un defecto. El defecto sería <b>no poder explicarlo</b>: para eso está la columna <code>cargado_en</code>.</p></div>
   </div>
 </section>
 
@@ -585,6 +617,7 @@ ON CONFLICT (pedido_id) DO UPDATE SET total = excluded.total, ...   -- en otros 
     <div>
       <p style="font-size:19px;margin-bottom:8px"><b>Tres reglas de todo orquestador</b></p>
       <ol style="font-size:18px;margin:0;padding-left:22px"><li>Una tarea corre cuando sus dependencias terminaron bien.</li><li>Si falla, se reintenta un número limitado de veces.</li><li>Si falla del todo, lo que depende de ella se omite.</li></ol>
+      <p class="ana">≈ El director de la orquesta: no toca ningún instrumento; marca quién entra y cuándo.</p>
     </div>
   </div>
   <details class="plus"><summary>Si ya lo sabías</summary><div><p>Ese grafo se llama <b>DAG</b> (<i>directed acyclic graph</i>): las flechas tienen sentido y nunca forman un ciclo, así siempre hay un orden posible para ejecutar las tareas.</p></div></details>
@@ -680,9 +713,9 @@ def ventas_diarias():
 
 <script src="../../assets/hl.js?v=20261205"></script>
 <script src="../../assets/sqllab.js?v=20261205"></script>
-<script src="../laboratorio/ejemplos.js?v=20261205"></script>
-<script src="notes.js?v=20261205"></script>
-<script src="../../assets/deck.js?v=20261205"></script>
+<script src="../laboratorio/ejemplos.js?v=20261211"></script>
+<script src="notes.js?v=20261212"></script>
+<script src="../../assets/deck.js?v=20261212"></script>
 <script>
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const money = (x) => x.toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\./g, ' ');

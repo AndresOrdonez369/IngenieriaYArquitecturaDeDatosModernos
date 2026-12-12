@@ -15,6 +15,17 @@ La pregunta del curso es **¿confiarías en este número?** Hoy empezamos por el
 
 **El caso.** *Tiendas Killa* es una cadena ficticia de tiendas en seis ciudades del Ecuador. Los datos se generan aquí mismo, solo para el curso.
 
+**Mapa del notebook.** Léelo antes de empezar: cada sección responde una pregunta y tiene su analogía.
+
+| Sección | Qué haces | Es como… |
+|---|---|---|
+| 1 | Miras las tres tablas antes de preguntar | Leer el menú antes de pedir |
+| 2 | Resumes con `GROUP BY` y ves qué se pierde | La tabla dinámica de Excel |
+| 3 | Partes una pregunta larga en pasos (CTE) | Una receta: primero la salsa |
+| 4 a 6 | Ventanas: ranking, mes anterior y acumulados | Tu puesto dentro de tu categoría |
+| 7 | Te quedas con la última compra y quitas duplicados | Quedarte con la última versión de un archivo |
+| 8 | Comparas CSV con Parquet y lees el plan | Ir directo al pasillo de bebidas |
+
 @@md
 ## 0 · Configuración
 

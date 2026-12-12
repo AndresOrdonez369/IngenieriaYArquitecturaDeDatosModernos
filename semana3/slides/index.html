@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slides · Semana 3 · ¿Quién responde por este dato?</title>
-<link rel="stylesheet" href="../../assets/deck.css?v=20261205">
+<link rel="stylesheet" href="../../assets/deck.css?v=20261212">
 <style>
   .smap .bx { fill: #fffdf8; stroke: #10202f; stroke-width: 1.8; }
   .smap .tx { font: 600 17px Sora, sans-serif; fill: #10202f; text-anchor: middle; }
@@ -223,11 +223,26 @@
 </section>
 
 <!-- ============================ B · TEMA 1 ============================ -->
+<section class="slide" data-st="1" id="s-mapa1">
+  <p class="kicker">Mapa mental · Tema 1 · pulsa una idea para saltar a ella</p>
+  <h2>Mapa del Tema 1: seis ideas para saber quién responde</h2>
+  <svg class="mmap t1 grow" viewBox="0 0 1140 440">
+    <g class="ctr"><rect x="444" y="160" width="252" height="120" rx="60"/><text x="570" y="200" class="k">Tema 1</text><text x="570" y="230" class="t">¿Quién responde?</text><text x="570" y="254" class="s">Gobierno de datos</text></g>
+    <g class="fr br" data-go="s-ct"><title>Ir a esta idea</title><path d="M444 220C404 220 424 68 386 68"/><rect x="1" y="4" width="382" height="128" rx="18"/><circle cx="34" cy="36" r="16"/><text x="34" y="42" class="n">1</text><text x="34" y="100" class="i">📚</text><text x="66" y="43" class="t">Catálogo</text><text x="66" y="73" class="d">Qué datos hay y quién responde</text><text x="66" y="105" class="a">≈ El catálogo de la biblioteca</text></g>
+    <g class="fr br" data-go="s-cl"><title>Ir a esta idea</title><path d="M444 220C404 220 424 220 386 220"/><rect x="1" y="156" width="382" height="128" rx="18"/><circle cx="34" cy="188" r="16"/><text x="34" y="194" class="n">2</text><text x="34" y="252" class="i">🏷️</text><text x="66" y="195" class="t">Clasificación</text><text x="66" y="225" class="d">Marcar los datos personales</text><text x="66" y="257" class="a">≈ La etiqueta de alérgenos</text></g>
+    <g class="fr br" data-go="s-lg"><title>Ir a esta idea</title><path d="M444 220C404 220 424 372 386 372"/><rect x="1" y="308" width="382" height="128" rx="18"/><circle cx="34" cy="340" r="16"/><text x="34" y="346" class="n">3</text><text x="34" y="404" class="i">🍫</text><text x="66" y="347" class="t">Linaje</text><text x="66" y="377" class="d">De dónde viene y a quién afecta</text><text x="66" y="409" class="a">≈ La trazabilidad del cacao</text></g>
+    <g class="fr br" data-go="s-cn"><title>Ir a esta idea</title><path d="M696 220C736 220 716 68 754 68"/><rect x="757" y="4" width="382" height="128" rx="18"/><circle cx="790" cy="36" r="16"/><text x="790" y="42" class="n">4</text><text x="790" y="100" class="i">🤝</text><text x="822" y="43" class="t">Contrato</text><text x="822" y="73" class="d">Promesas que se prueban cada corrida</text><text x="822" y="105" class="a">≈ La nota de entrega firmada</text></g>
+    <g class="fr br" data-go="s-t1i5"><title>Ir a esta idea</title><path d="M696 220C736 220 716 220 754 220"/><rect x="757" y="156" width="382" height="128" rx="18"/><circle cx="790" cy="188" r="16"/><text x="790" y="194" class="n">5</text><text x="790" y="252" class="i">🧵</text><text x="822" y="195" class="t">Data fabric</text><text x="822" y="225" class="d">La tecnología que conecta y gobierna</text><text x="822" y="257" class="a">≈ Las tuberías comunes del edificio</text></g>
+    <g class="fr br" data-go="s-t1i5"><title>Ir a esta idea</title><path d="M696 220C736 220 716 372 754 372"/><rect x="757" y="308" width="382" height="128" rx="18"/><circle cx="790" cy="340" r="16"/><text x="790" y="346" class="n">6</text><text x="790" y="404" class="i">🏘️</text><text x="822" y="347" class="t">Data mesh</text><text x="822" y="377" class="d">Cada área responde por sus datos</text><text x="822" y="409" class="a">≈ Cada dueño cuida su apartamento</text></g>
+  </svg>
+  <p class="small muted" style="margin:6px 0 0">Cada idea viene con su analogía (≈): si recuerdas la analogía, recuerdas la idea.</p>
+</section>
+
 <section class="slide" data-st="1" id="s-ct">
   <span class="idea t1">Idea clave 1 · los metadatos son el producto</span>
   <h2>El catálogo dice qué datos hay y quién responde</h2>
   <div class="cols c46" style="flex:none;align-items:center">
-    <p style="font-size:19px;margin:0">Un analista pregunta: <b>«¿Hay una tabla con esto? ¿Cuál es la buena? ¿A quién le pregunto?»</b> El catálogo responde con <b>metadatos</b>: datos sobre los datos.</p>
+    <p style="font-size:19px;margin:0">Un analista pregunta: <b>«¿Hay una tabla con esto? ¿Cuál es la buena? ¿A quién le pregunto?»</b> El catálogo responde con <b>metadatos</b>: datos sobre los datos. <i class="ana">≈ La ficha de la biblioteca: no es el libro, te lleva a él.</i></p>
     <div>
       <div class="wrow" style="flex-wrap:nowrap;margin-bottom:6px"><input id="ctq" placeholder="Busca: tablero, email, clientes, ventas…" autocomplete="off"><button class="lbtn" style="white-space:nowrap" onclick="Deck.openLab('catalogo')">▶ SQL</button></div>
       <p id="ctc" style="font-size:18px;min-height:52px;margin:0"></p>
@@ -270,6 +285,7 @@
     <svg id="lg" viewBox="0 0 700 380"></svg>
     <div>
       <p style="font-size:19px"><b>Pulsa una tabla.</b> <span class="pill p1">hacia atrás</span> de dónde viene · <span class="pill p4">hacia adelante</span> qué depende de ella</p>
+      <p class="ana">≈ La trazabilidad del cacao: de la barra a la finca, y de la finca a cada barra.</p>
       <p id="lgc" style="font-size:19px;min-height:150px"></p>
       <div class="wrow" style="margin:0"><button class="lbtn" onclick="Deck.openLab('linaje')">▶ SQL: de dónde viene</button><button class="lbtn" onclick="Deck.openLab('impacto')">▶ SQL: qué se rompe</button></div>
     </div>
@@ -304,7 +320,7 @@
 <section class="slide" data-st="4" id="s-cn">
   <span class="idea">Idea clave 4</span>
   <h2>Un contrato de datos es una promesa que se prueba</h2>
-  <p style="font-size:19px;margin-bottom:0">Lo que una tabla promete a quienes la usan, verificado en cada corrida antes de publicar.</p>
+  <p style="font-size:19px;margin-bottom:0">Lo que una tabla promete a quienes la usan, verificado en cada corrida antes de publicar. <i class="ana">≈ La nota de entrega: se cuenta antes de firmar.</i></p>
   <div class="check"><b>Antes de pulsar.</b> La fuente empieza a enviar el total en centavos; ninguna columna cambia. ¿Fallará el pipeline? <span class="ans fr">No: corre sin un solo error y el número se multiplica por cien. Solo el rango del contrato lo detiene.</span></div>
   <div class="wrow" style="margin:12px 0 8px"><button class="wbtn" data-m="ok">Día normal</button><button class="wbtn" data-m="cent">Total en centavos</button><button class="wbtn" data-m="ren">Columna renombrada</button><button class="wbtn" data-m="old">Fuente sin datos</button></div>
   <div class="cols c46">
@@ -348,18 +364,19 @@ frescura: {max_horas_desde_ultimo_dato: 36}</pre>
   <details class="plus"><summary>Si ya lo sabías</summary><div><p>El archivo sigue, simplificada, la estructura del <b>Open Data Contract Standard</b> (Linux Foundation AI &amp; Data). Su versión 3.2.0 añade indicaciones para agentes de IA.</p></div></details>
 </section>
 
-<section class="slide" data-st="5">
+<section class="slide" data-st="5" id="s-t1i5">
   <span class="idea">Idea clave 3</span>
   <h2>Fabric y mesh responden preguntas distintas</h2>
   <div class="cols" style="flex:none">
-    <div class="scard v"><span class="pill p3">Data fabric · la tecnología</span><h3 style="margin-top:10px">¿Con qué conecto y gobierno los datos?</h3><p>Una capa que recorre las fuentes, recoge sus metadatos y con ellos clasifica y aplica reglas desde el centro.</p></div>
-    <div class="scard g fr"><span class="pill p2">Data mesh · los responsables</span><h3 style="margin-top:10px">¿Quién responde por cada dato?</h3><p>Cada dominio responde por sus tablas. Principios (Dehghani): propiedad por dominios, dato como producto, plataforma de autoservicio y gobierno federado.</p></div>
+    <div class="scard v"><span class="pill p3">Data fabric · la tecnología</span><h3 style="margin-top:10px">¿Con qué conecto y gobierno los datos?</h3><p>Una capa que recorre las fuentes, recoge sus metadatos y con ellos clasifica y aplica reglas desde el centro.</p><p class="ana">≈ Las tuberías y el medidor comunes del edificio.</p></div>
+    <div class="scard g fr"><span class="pill p2">Data mesh · los responsables</span><h3 style="margin-top:10px">¿Quién responde por cada dato?</h3><p>Cada dominio (un área del negocio) responde por sus tablas y las ofrece a los demás como un producto.</p><p class="ana">≈ Cada dueño cuida su apartamento.</p></div>
   </div>
   <table class="fr tight" style="margin:12px 0 0;font-size:17px"><tr><th>En Tiendas Killa (NB05)</th><th>Fabric</th><th>Mesh</th></tr>
     <tr><td>Escaneo automático, clasificación y etiquetas heredadas</td><td>✔</td><td></td></tr>
     <tr><td>Dominio y responsable de cada tabla; contrato publicado por Ventas</td><td></td><td>✔</td></tr>
     <tr><td>Política de enmascaramiento común</td><td>✔</td><td>✔</td></tr></table>
   <p class="bridge fr">No son rivales: muchas organizaciones necesitan las dos. ¿Con qué productos se hace?</p>
+  <details class="plus"><summary>Si ya lo sabías</summary><div><p>Los cuatro principios del data mesh (Zhamak Dehghani): propiedad por dominios, dato como producto, plataforma de autoservicio y gobierno federado.</p></div></details>
 </section>
 
 <section class="slide" data-st="5">
@@ -401,7 +418,22 @@ frescura: {max_horas_desde_ultimo_dato: 36}</pre>
 </section>
 
 <!-- ============================ B · TEMA 2 ============================ -->
-<section class="slide" data-st="6">
+<section class="slide" data-st="6" id="s-mapa2">
+  <p class="kicker">Mapa mental · Tema 2 · pulsa una idea para saltar a ella</p>
+  <h2>Mapa del Tema 2: seis ideas para entregar a tiempo</h2>
+  <svg class="mmap t2 grow" viewBox="0 0 1140 440">
+    <g class="ctr"><rect x="444" y="160" width="252" height="120" rx="60"/><text x="570" y="200" class="k">Tema 2</text><text x="570" y="230" class="t">Entregar a tiempo</text><text x="570" y="254" class="s">El flujo hacia cada consumidor</text></g>
+    <g class="fr br" data-go="s-t2i1"><title>Ir a esta idea</title><path d="M444 220C404 220 424 68 386 68"/><rect x="1" y="4" width="382" height="128" rx="18"/><circle cx="34" cy="36" r="16"/><text x="34" y="42" class="n">1</text><text x="34" y="100" class="i">⏱️</text><text x="66" y="43" class="t">Latencia</text><text x="66" y="73" class="d">Cuánto puede esperar cada consumidor</text><text x="66" y="105" class="a">≈ El laboratorio o el monitor de la UCI</text></g>
+    <g class="fr br" data-go="s-t2i2"><title>Ir a esta idea</title><path d="M444 220C404 220 424 220 386 220"/><rect x="1" y="156" width="382" height="128" rx="18"/><circle cx="34" cy="188" r="16"/><text x="34" y="194" class="n">2</text><text x="34" y="252" class="i">📬</text><text x="66" y="195" class="t">Incremental</text><text x="66" y="225" class="d">Procesar solo lo nuevo</text><text x="66" y="257" class="a">≈ Abrir solo el correo de hoy</text></g>
+    <g class="fr br" data-go="s-lt"><title>Ir a esta idea</title><path d="M444 220C404 220 424 372 386 372"/><rect x="1" y="308" width="382" height="128" rx="18"/><circle cx="34" cy="340" r="16"/><text x="34" y="346" class="n">3</text><text x="34" y="404" class="i">🐢</text><text x="66" y="347" class="t">Datos tardíos</text><text x="66" y="377" class="d">Esperar unos días antes de cerrar</text><text x="66" y="409" class="a">≈ La factura que llega tras el cierre</text></g>
+    <g class="fr br" data-go="s-t2i4"><title>Ir a esta idea</title><path d="M696 220C736 220 716 68 754 68"/><rect x="757" y="4" width="382" height="128" rx="18"/><circle cx="790" cy="36" r="16"/><text x="790" y="42" class="n">4</text><text x="790" y="100" class="i">📓</text><text x="822" y="43" class="t">CDC</text><text x="822" y="73" class="d">Copiar los cambios, no la tabla entera</text><text x="822" y="105" class="a">≈ El cuaderno de novedades del turno</text></g>
+    <g class="fr br" data-go="s-lk"><title>Ir a esta idea</title><path d="M696 220C736 220 716 220 754 220"/><rect x="757" y="156" width="382" height="128" rx="18"/><circle cx="790" cy="188" r="16"/><text x="790" y="194" class="n">5</text><text x="790" y="252" class="i">📸</text><text x="822" y="195" class="t">Correcto a la fecha</text><text x="822" y="225" class="d">Solo lo que se sabía ese día</text><text x="822" y="257" class="a">≈ Pronosticar sin ver el resultado</text></g>
+    <g class="fr br" data-go="s-t2i6"><title>Ir a esta idea</title><path d="M696 220C736 220 716 372 754 372"/><rect x="757" y="308" width="382" height="128" rx="18"/><circle cx="790" cy="340" r="16"/><text x="790" y="346" class="n">6</text><text x="790" y="404" class="i">🗂️</text><text x="822" y="347" class="t">Versionar</text><text x="822" y="377" class="d">Repetir el análisis con los mismos datos</text><text x="822" y="409" class="a">≈ El historial de un documento</text></g>
+  </svg>
+  <p class="small muted" style="margin:6px 0 0">Cada idea viene con su analogía (≈): si recuerdas la analogía, recuerdas la idea.</p>
+</section>
+
+<section class="slide" data-st="6" id="s-t2i1">
   <span class="idea t1">Idea clave 5 · primera mitad</span>
   <h2>Cada consumidor pide un flujo distinto</h2>
   <p style="font-size:19px;margin-bottom:6px"><span class="pill p1">lote</span> todo junto, cada cierto tiempo · <span class="pill p2">flujo continuo</span> cada dato, al llegar · <span class="pill p3">latencia</span> cuánto puede esperar</p>
@@ -416,7 +448,7 @@ frescura: {max_horas_desde_ultimo_dato: 36}</pre>
   <p class="bridge fr">El tablero se actualiza cada noche. ¿Hay que recalcular todo el año cada vez?</p>
 </section>
 
-<section class="slide" data-st="6">
+<section class="slide" data-st="6" id="s-t2i2">
   <p class="kicker">Lote completo o incremental</p>
   <h2>Procesar solo lo nuevo da el mismo resultado</h2>
   <div class="cols" style="flex:none">
@@ -428,7 +460,8 @@ frescura: {max_horas_desde_ultimo_dato: 36}</pre>
       <p style="font-size:20px">Cada noche se actualizan las ventas por día.</p>
       <p style="font-size:20px"><span class="pill">lote completo</span> recalcula todo desde el 1 de enero.</p>
       <p style="font-size:20px"><span class="pill p1">incremental</span> procesa solo el día nuevo y lo añade.</p>
-      <div class="check"><b>Comprueba.</b> ¿Cuántas veces más filas lee el lote completo: el doble, diez veces, más? <span class="ans fr">Cientos de veces más.</span></div>
+      <p class="ana">≈ Abrir solo el correo de hoy.</p>
+      <div class="check"><b>Comprueba.</b> ¿Cuántas veces más filas lee el lote completo? <span class="ans fr">Cientos de veces más.</span></div>
     </div>
   </div>
   <p class="bridge fr">El incremental mira la fecha del pedido. ¿Y un pedido del día 3 que llega el día 6?</p>
@@ -439,11 +472,11 @@ frescura: {max_horas_desde_ultimo_dato: 36}</pre>
   <h2>¿Cuánto esperar antes de dar un número por cerrado?</h2>
   <div class="cols c46" style="flex:none">
     <div>
-      <p style="font-size:19px">Cada pedido tiene dos fechas: cuándo <b>ocurrió</b> y cuándo <b>llegó</b>. El 3,9&nbsp;% llega con 1 a 5 días de retraso.</p>
+      <p style="font-size:19px">Cada pedido tiene dos fechas: cuándo <b>ocurrió</b> y cuándo <b>llegó</b>. El 3,9&nbsp;% llega con 1 a 5 días de retraso. <i class="ana">≈ El cierre contable.</i></p>
       <p style="font-size:19px;margin-bottom:4px"><b>Mueve el deslizador.</b> Días de tolerancia: <b id="ltd">3</b></p>
       <input type="range" id="ltr" min="0" max="5" value="3">
       <div class="days5" id="ltday"></div>
-      <p class="small muted" style="margin:0">Día del pedido, días abiertos a correcciones y día del cierre definitivo.</p>
+      <p class="small muted" style="margin:0">Día del pedido, días abiertos a correcciones y cierre definitivo.</p>
     </div>
     <div>
       <div class="scard"><h3>Pedidos de diciembre fuera del cierre</h3><div class="big" id="ltn" style="font-size:64px;color:var(--red)"></div><p id="ltp" style="font-size:20px"></p></div>
@@ -455,13 +488,13 @@ frescura: {max_horas_desde_ultimo_dato: 36}</pre>
   <details class="plus"><summary>Si ya lo sabías</summary><div><p>En Spark Structured Streaming y Apache Flink ese plazo de tolerancia se llama <b>watermark</b>.</p><p><b>Lambda y kappa:</b> lambda mantiene un camino por lotes y otro en flujo; kappa, solo el flujo.</p></div></details>
 </section>
 
-<section class="slide" data-st="6">
+<section class="slide" data-st="6" id="s-t2i4">
   <p class="kicker">Copiar solo lo que cambió</p>
   <h2>CDC: copiar los cambios, no la tabla entera</h2>
   <div class="cols" style="flex:none">
     <div>
       <p style="font-size:20px">Copiar el CRM completo cada noche funciona con 2 000 clientes; con 20 millones, no.</p>
-      <p style="font-size:20px"><b>CDC</b> (captura de cambios): copiar solo altas, modificaciones y bajas.</p>
+      <p style="font-size:20px"><b>CDC</b> (captura de cambios): copiar solo altas, modificaciones y bajas. <i class="ana">≈ El cuaderno de novedades del turno.</i></p>
       <div class="fr">
         <div class="hb2"><span>copia completa</span><i class="r" style="width:100%"></i><span>2 013</span></div>
         <div class="hb2"><span>solo cambios</span><i style="width:3.8%"></i><span>77</span></div>
@@ -497,14 +530,14 @@ frescura: {max_horas_desde_ultimo_dato: 36}</pre>
   </div>
 </section>
 
-<section class="slide" data-st="7">
+<section class="slide" data-st="7" id="s-t2i6">
   <p class="kicker">Reproducir el análisis de ayer</p>
   <h2>La tabla se versiona para repetir el análisis</h2>
   <div class="cols" style="flex:none">
     <div class="scard t"><h3>15 de noviembre</h3><p>Se analiza la tabla de octubre: versión <b>0</b>, 1 666 clientes.</p></div>
     <div class="scard r fr"><h3>20 de noviembre</h3><p>Llegan 300 pedidos atrasados de septiembre: versión <b>1</b>. <b>275</b> clientes cambian y 3 aparecen por primera vez.</p></div>
   </div>
-  <div class="scard g fr" style="margin-top:16px"><h3>«¿Con qué datos se hizo el análisis del 15?»</h3><p style="font-family:var(--mono);font-size:19px">DeltaTable('lago/caracteristicas_oct', version=0)  →  idéntica: True</p><p>El viaje en el tiempo de la Semana 2: basta registrar tabla y versión.</p></div>
+  <div class="scard g fr" style="margin-top:16px"><h3>«¿Con qué datos se hizo el análisis del 15?»</h3><p style="font-family:var(--mono);font-size:19px">DeltaTable('lago/caracteristicas_oct', version=0)  →  idéntica: True</p><p>El viaje en el tiempo de la Semana 2: basta registrar tabla y versión. <i class="ana">≈ El historial de versiones de un documento.</i></p></div>
   <div class="analogy fr" style="margin-top:14px"><b>Registro de decisiones (ADR):</b> qué se decidió, qué se descartó y con qué cifra.</div>
 </section>
 
@@ -584,9 +617,9 @@ frescura: {max_horas_desde_ultimo_dato: 36}</pre>
 
 <script src="../../assets/hl.js?v=20261205"></script>
 <script src="../../assets/sqllab.js?v=20261205"></script>
-<script src="../laboratorio/ejemplos.js?v=20261205"></script>
-<script src="notes.js?v=20261205"></script>
-<script src="../../assets/deck.js?v=20261205"></script>
+<script src="../laboratorio/ejemplos.js?v=20261211"></script>
+<script src="notes.js?v=20261212"></script>
+<script src="../../assets/deck.js?v=20261212"></script>
 <script>
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

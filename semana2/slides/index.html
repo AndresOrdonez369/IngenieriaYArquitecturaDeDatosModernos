@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slides · Semana 2 · ¿Aguantaría cien veces más datos?</title>
-<link rel="stylesheet" href="../../assets/deck.css?v=20261205">
+<link rel="stylesheet" href="../../assets/deck.css?v=20261212">
 <style>
   .smap .bx { fill: #fffdf8; stroke: #10202f; stroke-width: 1.8; }
   .smap .tx { font: 600 17px Sora, sans-serif; fill: #10202f; text-anchor: middle; }
@@ -204,6 +204,21 @@
   <p class="bridge">Primera pregunta: ¿quién hace el trabajo?</p>
 </section>
 
+<section class="slide" data-st="0" id="s-mapa1">
+  <p class="kicker">Mapa mental · Tema 1 · pulsa una idea para saltar a ella</p>
+  <h2>Mapa del Tema 1: seis ideas para repartir el trabajo</h2>
+  <svg class="mmap t1 grow" viewBox="0 0 1140 440">
+    <g class="ctr"><rect x="444" y="160" width="252" height="120" rx="60"/><text x="570" y="200" class="k">Tema 1</text><text x="570" y="230" class="t">Repartir el trabajo</text><text x="570" y="254" class="s">Apache Spark</text></g>
+    <g class="fr br" data-go="s-wk"><title>Ir a esta idea</title><path d="M444 220C404 220 424 68 386 68"/><rect x="1" y="4" width="382" height="128" rx="18"/><circle cx="34" cy="36" r="16"/><text x="34" y="42" class="n">1</text><text x="34" y="100" class="i">🧩</text><text x="66" y="43" class="t">Particiones</text><text x="66" y="73" class="d">La tabla, cortada en trozos</text><text x="66" y="105" class="a">≈ Una pila de papeles por persona</text></g>
+    <g class="fr br" data-go="s-t1i2"><title>Ir a esta idea</title><path d="M444 220C404 220 424 220 386 220"/><rect x="1" y="156" width="382" height="128" rx="18"/><circle cx="34" cy="188" r="16"/><text x="34" y="194" class="n">2</text><text x="34" y="252" class="i">🧑‍💼</text><text x="66" y="195" class="t">Driver y ejecutores</text><text x="66" y="225" class="d">Uno planifica, muchos procesan</text><text x="66" y="257" class="a">≈ El supervisor y las cajas</text></g>
+    <g class="fr br" data-go="s-lz"><title>Ir a esta idea</title><path d="M444 220C404 220 424 372 386 372"/><rect x="1" y="308" width="382" height="128" rx="18"/><circle cx="34" cy="340" r="16"/><text x="34" y="346" class="n">3</text><text x="34" y="404" class="i">📝</text><text x="66" y="347" class="t">Pereza</text><text x="66" y="377" class="d">Anota los pasos; trabaja al final</text><text x="66" y="409" class="a">≈ El mesero anota, la cocina cocina</text></g>
+    <g class="fr br" data-go="s-t1i4"><title>Ir a esta idea</title><path d="M696 220C736 220 716 68 754 68"/><rect x="757" y="4" width="382" height="128" rx="18"/><circle cx="790" cy="36" r="16"/><text x="790" y="42" class="n">4</text><text x="790" y="100" class="i">🧠</text><text x="822" y="43" class="t">El plan</text><text x="822" y="73" class="d">Spark reordena para leer menos</text><text x="822" y="105" class="a">≈ La cocina ve el pedido completo</text></g>
+    <g class="fr br" data-go="s-sh"><title>Ir a esta idea</title><path d="M696 220C736 220 716 220 754 220"/><rect x="757" y="156" width="382" height="128" rx="18"/><circle cx="790" cy="188" r="16"/><text x="790" y="194" class="n">5</text><text x="790" y="252" class="i">🃏</text><text x="822" y="195" class="t">Shuffle</text><text x="822" y="225" class="d">Mover filas para juntarlas: lo caro</text><text x="822" y="257" class="a">≈ Barajar y repartir de nuevo</text></g>
+    <g class="fr br" data-go="s-t1i6"><title>Ir a esta idea</title><path d="M696 220C736 220 716 372 754 372"/><rect x="757" y="308" width="382" height="128" rx="18"/><circle cx="790" cy="340" r="16"/><text x="790" y="346" class="n">6</text><text x="790" y="404" class="i">📋</text><text x="822" y="347" class="t">Uniones</text><text x="822" y="377" class="d">Copiar la tabla pequeña; vigilar el sesgo</text><text x="822" y="409" class="a">≈ Una lista de precios en cada caja</text></g>
+  </svg>
+  <p class="small muted" style="margin:6px 0 0">Cada idea viene con su analogía (≈): si recuerdas la analogía, recuerdas la idea.</p>
+</section>
+
 <section class="slide" data-st="0">
   <p class="kicker">Tema 1 · Procesamiento distribuido con Apache Spark</p>
   <h2>Si no cabe en una máquina, se reparte el trabajo</h2>
@@ -236,7 +251,7 @@
   </div>
 </section>
 
-<section class="slide" data-st="0">
+<section class="slide" data-st="0" id="s-t1i2">
   <p class="kicker">Quién es quién</p>
   <h2>Un supervisor y muchas manos</h2>
   <div class="cols c3" style="flex:none">
@@ -269,7 +284,7 @@
   </div>
 </section>
 
-<section class="slide" data-st="1">
+<section class="slide" data-st="1" id="s-t1i4">
   <p class="kicker">Por qué conviene ser perezoso</p>
   <h2>Spark ve el pedido completo y lo reordena</h2>
   <div class="cols" style="flex:none">
@@ -329,25 +344,25 @@
     <div class="hb bad fr"><span>2&nbsp;000</span><i style="--w:100%"></i><span>6&nbsp;092 ms</span></div>
   </div>
   <div class="cols fr" style="flex:none;align-items:stretch">
-    <div class="scard t"><h3>Muy pocas</h3><p>No se aprovechan los ejecutores.</p></div>
-    <div class="scard r"><h3>Demasiadas</h3><p>Miles de tareas diminutas: se gasta más en coordinar que en calcular.</p></div>
+    <div class="scard t"><h3>Muy pocas</h3><p>No se aprovechan los ejecutores.</p><p class="ana">≈ Una sola caja abierta: la fila no avanza.</p></div>
+    <div class="scard r"><h3>Demasiadas</h3><p>Miles de tareas diminutas: se gasta más en coordinar que en calcular.</p><p class="ana">≈ Doscientas cajas para veinte clientes.</p></div>
   </div>
   <p class="bridge fr">Agrupar obliga a barajar. ¿Y unir dos tablas?</p>
   <details class="plus"><summary>Si ya lo sabías</summary><div><p>La perilla es <code>spark.sql.shuffle.partitions</code>; de fábrica vale 200, pensado para clústeres grandes. Guía práctica: que cada partición pese entre 100 y 200 MB. Desde Spark 3, la ejecución adaptativa (AQE) junta sola las particiones pequeñas después del shuffle; en el NB03 se apaga un momento para ver el efecto sin ayuda.</p></div></details>
 </section>
 
-<section class="slide" data-st="3">
+<section class="slide" data-st="3" id="s-t1i6">
   <p class="kicker">Uniones</p>
   <h2>La tabla pequeña y el cliente gigante</h2>
   <div class="cols" style="flex:none;align-items:stretch">
     <div class="scard t"><h3>Broadcast: copiar la tabla pequeña</h3>
-      <p>Spark copia los 20&nbsp;000 clientes a cada ejecutor. Los 3&nbsp;000&nbsp;000 de pedidos no se mueven.</p>
+      <p>Spark copia los 20&nbsp;000 clientes a cada ejecutor. Los 3&nbsp;000&nbsp;000 de pedidos no se mueven.</p><p class="ana">≈ Una lista de precios en cada caja.</p>
       <div class="hb on" style="grid-template-columns:140px 1fr 80px;font-size:16px"><span>con broadcast</span><i style="--w:50%"></i><span>276 ms</span></div>
       <div class="hb bad on" style="grid-template-columns:140px 1fr 80px;font-size:16px"><span>sin broadcast</span><i style="--w:100%"></i><span>548 ms</span></div></div>
     <div class="scard r fr"><h3>Sesgo: un cliente pesa como miles</h3>
-      <p>El cliente 1 tiene la cuarta parte de los pedidos: todo cae en una partición.</p>
+      <p>El cliente 1 tiene la cuarta parte de los pedidos: todo cae en una partición.</p><p class="ana">≈ El cliente con tres carritos.</p>
       <div class="vb"><i style="--h:27%"></i><i style="--h:28%"></i><i style="--h:27%"></i><i class="big" style="--h:100%"></i><i style="--h:28%"></i><i style="--h:27%"></i><i style="--h:28%"></i><i style="--h:27%"></i></div>
-      <p class="small muted" style="margin-top:8px">1&nbsp;032&nbsp;621 filas contra 277&nbsp;228: 3,7 veces más. Las otras barras son ilustrativas.</p></div>
+      <p class="small muted" style="margin-top:8px">1&nbsp;032&nbsp;621 filas contra 277&nbsp;228. Barras ilustrativas.</p></div>
   </div>
   <div class="analogy fr" style="margin-top:16px"><b>La regla:</b> el trabajo tarda lo que tarde la partición más grande.</div>
   <details class="plus"><summary>Si ya lo sabías</summary><div><p>Sin broadcast, Spark usa <code>SortMergeJoin</code>: baraja y ordena las dos tablas. De fábrica difunde solo las tablas de menos de 10 MB (<code>spark.sql.autoBroadcastJoinThreshold</code>). Remedios habituales para el sesgo: broadcast si la otra tabla es pequeña, tratar aparte la clave gigante, o dejar que la ejecución adaptativa parta la partición sesgada.</p></div></details>
@@ -378,7 +393,22 @@
   <p style="font-size:22px;margin-top:18px">Después: descanso de 15 minutos.</p>
 </section>
 
-<section class="slide" data-st="4">
+<section class="slide" data-st="4" id="s-mapa2">
+  <p class="kicker">Mapa mental · Tema 2 · pulsa una idea para saltar a ella</p>
+  <h2>Mapa del Tema 2: seis ideas para guardar ordenado</h2>
+  <svg class="mmap t2 grow" viewBox="0 0 1140 440">
+    <g class="ctr"><rect x="444" y="160" width="252" height="120" rx="60"/><text x="570" y="200" class="k">Tema 2</text><text x="570" y="230" class="t">Guardar ordenado</text><text x="570" y="254" class="s">Lago, almacén y modelo</text></g>
+    <g class="fr br" data-go="s-t2i1"><title>Ir a esta idea</title><path d="M444 220C404 220 424 68 386 68"/><rect x="1" y="4" width="382" height="128" rx="18"/><circle cx="34" cy="36" r="16"/><text x="34" y="42" class="n">1</text><text x="34" y="100" class="i">🚛</text><text x="66" y="43" class="t">Lago y almacén</text><text x="66" y="73" class="d">Archivos como llegan, o tablas ordenadas</text><text x="66" y="105" class="a">≈ La bodega y la despensa</text></g>
+    <g class="fr br" data-go="s-tt"><title>Ir a esta idea</title><path d="M444 220C404 220 424 220 386 220"/><rect x="1" y="156" width="382" height="128" rx="18"/><circle cx="34" cy="188" r="16"/><text x="34" y="194" class="n">2</text><text x="34" y="252" class="i">📒</text><text x="66" y="195" class="t">Tabla Delta</text><text x="66" y="225" class="d">Una carpeta con registro de cambios</text><text x="66" y="257" class="a">≈ El libro del notario</text></g>
+    <g class="fr br" data-go="s-t2i3"><title>Ir a esta idea</title><path d="M444 220C404 220 424 372 386 372"/><rect x="1" y="308" width="382" height="128" rx="18"/><circle cx="34" cy="340" r="16"/><text x="34" y="346" class="n">3</text><text x="34" y="404" class="i">🥉</text><text x="66" y="347" class="t">Capas</text><text x="66" y="377" class="d">Bronce, plata y oro</text><text x="66" y="409" class="a">≈ Ingredientes, picado y plato servido</text></g>
+    <g class="fr br" data-go="s-st"><title>Ir a esta idea</title><path d="M696 220C736 220 716 68 754 68"/><rect x="757" y="4" width="382" height="128" rx="18"/><circle cx="790" cy="36" r="16"/><text x="790" y="42" class="n">4</text><text x="790" y="100" class="i">⭐</text><text x="822" y="43" class="t">Modelo estrella</text><text x="822" y="73" class="d">Hechos al centro, contexto alrededor</text><text x="822" y="105" class="a">≈ La factura: cuánto, quién, qué, cuándo</text></g>
+    <g class="fr br" data-go="s-t2i5"><title>Ir a esta idea</title><path d="M696 220C736 220 716 220 754 220"/><rect x="757" y="156" width="382" height="128" rx="18"/><circle cx="790" cy="188" r="16"/><text x="790" y="194" class="n">5</text><text x="790" y="252" class="i">🔍</text><text x="822" y="195" class="t">Granularidad</text><text x="822" y="225" class="d">Qué representa una fila</text><text x="822" y="257" class="a">≈ Cada recibo o el resumen del mes</text></g>
+    <g class="fr br" data-go="s-t2i6"><title>Ir a esta idea</title><path d="M696 220C736 220 716 372 754 372"/><rect x="757" y="308" width="382" height="128" rx="18"/><circle cx="790" cy="340" r="16"/><text x="790" y="346" class="n">6</text><text x="790" y="404" class="i">📇</text><text x="822" y="347" class="t">Dimensión que cambia</text><text x="822" y="377" class="d">Sobrescribir o guardar versiones</text><text x="822" y="409" class="a">≈ Tachar la dirección o anotar la nueva</text></g>
+  </svg>
+  <p class="small muted" style="margin:6px 0 0">Cada idea viene con su analogía (≈): si recuerdas la analogía, recuerdas la idea.</p>
+</section>
+
+<section class="slide" data-st="4" id="s-t2i1">
   <span class="idea">Idea clave 4 · primera mitad</span>
   <h2>Ya sabemos procesar. ¿Dónde viven los datos?</h2>
   <div class="cols" style="flex:none">
@@ -434,7 +464,7 @@
   <p class="bridge fr">La carpeta ya es tabla. ¿Cómo se ordena por dentro?</p>
 </section>
 
-<section class="slide" data-st="6">
+<section class="slide" data-st="6" id="s-t2i3">
   <span class="idea">Idea clave 5 · primera mitad</span>
   <h2>El lago se organiza por capas</h2>
   <div class="cols c3" style="flex:none;align-items:stretch">
@@ -452,7 +482,7 @@
   <h2>Se modela para la pregunta: el modelo estrella</h2>
   <div class="cols">
     <div>
-      <p style="font-size:19px;margin-bottom:10px"><b>Hechos:</b> lo que pasó y se mide. <b>Dimensiones:</b> el contexto para filtrar y agrupar.</p>
+      <p style="font-size:19px;margin-bottom:10px"><b>Hechos:</b> lo que pasó y se mide. <b>Dimensiones:</b> el contexto para filtrar y agrupar. <i class="ana">≈ Una factura: las cifras, y a quién, qué y cuándo.</i></p>
       <div class="wrow" style="flex-direction:column;align-items:stretch"><button class="wbtn" data-q="0">Ventas por categoría y trimestre</button><button class="wbtn" data-q="1">Ticket promedio en fin de semana, por canal</button><button class="wbtn" data-q="2">Ventas por ciudad y segmento</button></div>
       <pre class="sql" id="stsql" style="font-size:16px;min-height:152px"></pre>
       <p style="font-size:18px;margin:10px 0 0">Siempre la misma forma: hechos + dimensiones + agrupar.</p>
@@ -469,24 +499,24 @@
   <details class="plus"><summary>Si ya lo sabías</summary><div><p>Las columnas <code>_sk</code> son <b>claves sustitutas</b>: números propios del modelo, independientes de los identificadores del sistema de origen. Variante: en el <b>copo de nieve</b> las dimensiones se dividen a su vez en tablas más pequeñas.</p></div></details>
 </section>
 
-<section class="slide" data-st="7">
+<section class="slide" data-st="7" id="s-t2i5">
   <p class="kicker">Primera decisión del modelo</p>
   <h2>La granularidad decide qué se puede preguntar</h2>
   <div class="cols" style="flex:none">
     <div>
-      <p style="font-size:20px"><b>Granularidad:</b> qué representa una fila de hechos. Aquí, una línea de pedido.</p>
-      <p style="font-size:18px;margin-bottom:6px">Resumir por día y producto:</p>
+      <p style="font-size:20px"><b>Granularidad:</b> qué representa una fila de hechos. Aquí, una línea de pedido. <i class="ana">≈ Cada recibo o el total del mes.</i></p>
+      <p style="font-size:18px;margin-bottom:6px">Un resumen por día y producto:</p>
       <pre class="sql" data-lab="grano">CREATE TABLE fact_ventas_diaria AS
 SELECT fecha, producto_id,
        sum(total) AS ventas
 FROM fact_ventas
 GROUP BY ALL;  -- ya no hay canal ni cliente</pre>
-      <p class="small muted" style="margin-top:8px">«▶ En vivo»: los mismos pasos con los datos del laboratorio.</p>
+      <p class="small muted" style="margin-top:8px">«▶ En vivo»: lo mismo en el laboratorio.</p>
     </div>
     <div>
       <div class="hb on"><span>detalle</span><i style="--w:100%"></i><span>241&nbsp;500</span></div>
       <div class="hb on"><span>resumen</span><i style="--w:9%"></i><span>21&nbsp;900</span></div>
-      <p style="font-size:19px;margin:6px 0 14px">11 veces menos filas.</p>
+      <p style="font-size:19px;margin:6px 0 14px">11 veces menos.</p>
       <div class="check fr"><b>Comprueba.</b> Con el resumen, ¿salen las ventas por categoría? ¿Y por canal? <span class="ans fr">Por categoría, sí. Por canal, no: la columna se perdió.</span></div>
       <div class="analogy fr" style="margin-top:14px"><b>Regla clásica:</b> hechos en el grano más fino; los resúmenes van encima.</div>
     </div>
@@ -494,13 +524,13 @@ GROUP BY ALL;  -- ya no hay canal ni cliente</pre>
   <p class="bridge fr">Los hechos no cambian. ¿Y si cambia una dimensión?</p>
 </section>
 
-<section class="slide" data-st="7">
-  <p class="kicker">Segunda decisión · dimensiones que cambian lentamente</p>
+<section class="slide" data-st="7" id="s-t2i6">
+  <p class="kicker">Segunda decisión · dimensiones que cambian</p>
   <h2>Sobrescribir una dimensión reescribe la historia</h2>
   <p class="lead" style="font-size:21px;max-width:none">El 1 de julio, el cliente que más compra se muda de Manta. Ventas de Manta, enero a junio: <b>616&nbsp;712,39</b>.</p>
   <div class="cols" style="flex:none;align-items:stretch">
-    <div class="scard r fr"><h3>Tipo 1 · sobrescribir</h3><p>Se cambia la ciudad. Toda su historia se muda con él.</p><p>Enero a junio: <b style="color:var(--red)">505&nbsp;372,51</b></p></div>
-    <div class="scard t fr"><h3>Tipo 2 · guardar versiones</h3><p>La fila vieja se cierra con fecha y se añade otra.</p><p>Enero a junio: <b>616&nbsp;712,39</b></p></div>
+    <div class="scard r fr"><h3>Tipo 1 · sobrescribir</h3><p>Se cambia la ciudad. Toda su historia se muda con él.</p><p class="ana">≈ Tachar la dirección vieja.</p><p>Enero a junio: <b style="color:var(--red)">505&nbsp;372,51</b></p></div>
+    <div class="scard t fr"><h3>Tipo 2 · guardar versiones</h3><p>Se cierra la fila vieja y se añade otra.</p><p class="ana">≈ Anotar la nueva con su fecha.</p><p>Enero a junio: <b>616&nbsp;712,39</b></p></div>
   </div>
   <pre class="sql fr" data-lab="scd2" style="margin-top:14px">JOIN dim_cliente d
   ON v.cliente_id = d.cliente_id
@@ -586,9 +616,9 @@ GROUP BY ALL;  -- ya no hay canal ni cliente</pre>
 
 <script src="../../assets/hl.js?v=20261205"></script>
 <script src="../../assets/sqllab.js?v=20261205"></script>
-<script src="../laboratorio/ejemplos.js?v=20261205"></script>
-<script src="notes.js?v=20261205"></script>
-<script src="../../assets/deck.js?v=20261205"></script>
+<script src="../laboratorio/ejemplos.js?v=20261211"></script>
+<script src="notes.js?v=20261212"></script>
+<script src="../../assets/deck.js?v=20261212"></script>
 <script>
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -693,7 +723,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (() => {
   const v = [
     ['versión 0 · WRITE', '768 478,43', 'Diciembre tal como se cargó la primera vez: 20 276 filas.'],
-    ['versión 1 · MERGE', '791 630,65', 'Llegó el lote tarde: 500 filas insertadas y 300 actualizadas. Con una línea se puede volver a leer la versión 0.'],
+    ['versión 1 · MERGE', '791 415,92', 'Llegó el lote tarde: 500 filas insertadas y 300 actualizadas. Con una línea se puede volver a leer la versión 0.'],
     ['versión 2 · WRITE (append)', '+ 1 000 filas', 'Llegó un lote con la columna nueva «descuento». Sin pedirlo, la tabla lo rechazó; con evolución de esquema, lo aceptó y las filas anteriores quedan vacías en esa columna.'],
   ];
   function set(i) { $('#tto').textContent = v[i][0]; $('#ttn').textContent = v[i][1]; $('#ttc').textContent = v[i][2]; $$('#s-tt .ver .wbtn').forEach((b) => b.classList.toggle('on', +b.dataset.v === i)); }

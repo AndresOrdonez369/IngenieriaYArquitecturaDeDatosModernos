@@ -15,87 +15,132 @@ En dos semanas construimos el camino de un número y lo hicimos aguantar más da
 
 **Sin productos.** Todo se construye con DuckDB y Python para ver las ideas por dentro. Al final verás a qué corresponde cada pieza en Microsoft Purview, Microsoft Fabric, Unity Catalog y los estándares abiertos.
 
+**Mapa del notebook.** Léelo antes de empezar: cada sección responde una pregunta y tiene su analogía.
+
+| Sección | Qué haces | Es como… |
+|---|---|---|
+| 1 | Armas el catálogo: tablas y responsables | El catálogo de la biblioteca |
+| 2 | Buscas datos personales mirando el contenido | La etiqueta de alérgenos |
+| 3 y 4 | Sigues el número hacia atrás y hacia adelante | La trazabilidad del cacao |
+| 5 | Pruebas el contrato contra tres cambios de la fuente | La nota de entrega firmada |
+| 6 | Separas qué es fabric y qué es mesh | Las tuberías del edificio y cada apartamento |
+| 7 | Borras a un cliente en todas las tablas | Retirar un producto de todas las estanterías |
+
 @@md
 ## 0 · Configuración
 
 Crea el pequeño «data estate» de *Tiendas Killa*: tablas crudas, limpias y de consumo, con datos personales ficticios de clientes (nombre, cédula, correo y teléfono). Los datos son inventados, incluidas las cédulas, que se generan con un dígito verificador válido solo para poder detectarlas.
 
-@@code
-# Configuración: crea un pequeño «data estate» (el conjunto de datos de una organización)
-# con datos personales ficticios. Todo el resto del notebook trabaja sobre estas tablas.
-import re, time                  # re: expresiones regulares, para clasificar valores
-import numpy as np
-import pandas as pd
-import duckdb                    # motor SQL en memoria: hace de «base de datos» de la empresa
-import matplotlib.pyplot as plt  # para dibujar el grafo de linaje
+Son tres celdas. Ejecútalas en orden (Shift + Enter) antes de seguir.
 
-# Semilla fija: los datos aleatorios salen siempre iguales y los resultados se pueden reproducir
-rng = np.random.default_rng(33)
-# Formato de las tablas: separador de miles, 2 decimales y textos largos recortados a 70 caracteres
+### 0.1 Librerías
+
+@@code
+import re                        # expresiones regulares: reconocer la forma de un valor
+import numpy as np               # números al azar
+import pandas as pd              # tablas en memoria
+import duckdb                    # motor SQL en memoria: hace de «base de datos» de la empresa
+import matplotlib.pyplot as plt  # dibujar el grafo de linaje
+
+# Formato de las tablas: separador de miles, 2 decimales y textos recortados a 70 caracteres
 pd.options.display.float_format = '{:,.2f}'.format
 pd.options.display.max_colwidth = 70
 
-def cedula_ficticia():
-    """A fictitious 10-digit Ecuadorian ID with a valid check digit (province, type < 6, mod-10)."""
-    # Cédula ecuatoriana inventada de 10 dígitos, con dígito verificador válido.
-    # Dígitos 1-2: provincia (01-24); dígito 3: tipo (< 6); dígitos 4-9: al azar
-    d = [*map(int, f'{rng.integers(1, 25):02d}'), int(rng.integers(0, 6))] + list(rng.integers(0, 10, 6))
-    # Algoritmo «módulo 10»: coeficientes 2,1,2,1...; si un producto pasa de 9, se le resta 9
-    s = sum((x * c) - 9 if x * c > 9 else x * c for x, c in zip(d, [2, 1, 2, 1, 2, 1, 2, 1, 2]))
-    # El décimo dígito es lo que falta para llegar a la siguiente decena (0 si ya es múltiplo de 10)
-    return ''.join(map(str, d)) + str((10 - s % 10) % 10)
+@@md
+### 0.2 Los datos de Tiendas Killa
 
-# Listas para combinar nombres y apellidos inventados
+Esta celda **inventa** clientes, productos y pedidos. **No hace falta leerla para seguir la clase**, salvo la función `digito_verificador`, que se vuelve a usar en la sección 2. La semilla fija hace que todos obtengamos los mismos datos.
+
+@@code
+rng = np.random.default_rng(33)  # semilla fija: los mismos datos en todas las máquinas
+COEFICIENTES = [2, 1, 2, 1, 2, 1, 2, 1, 2]
+
+
+def digito_verificador(nueve_digitos):
+    """Calcula el décimo dígito de una cédula ecuatoriana (algoritmo «módulo 10»)."""
+    suma = 0
+    for digito, coeficiente in zip(nueve_digitos, COEFICIENTES):
+        producto = digito * coeficiente
+        if producto > 9:                 # si el producto pasa de 9, se le resta 9
+            producto = producto - 9
+        suma = suma + producto
+    return (10 - suma % 10) % 10         # lo que falta para llegar a la siguiente decena
+
+
+def cedula_ficticia():
+    """Inventa una cédula de 10 dígitos con dígito verificador válido."""
+    provincia = rng.integers(1, 25)              # dígitos 1 y 2: provincia, de 01 a 24
+    tipo = int(rng.integers(0, 6))               # dígito 3: menor que 6
+    al_azar = list(rng.integers(0, 10, 6))       # dígitos 4 a 9
+    nueve = [provincia // 10, provincia % 10, tipo] + al_azar
+    texto = ''.join(str(d) for d in nueve)
+    return texto + str(digito_verificador(nueve))
+
+
 nombres = ['Ana', 'Luis', 'María', 'José', 'Carmen', 'Diego', 'Lucía', 'Andrés', 'Paola', 'Jorge', 'Sofía', 'Miguel']
 apellidos = ['Guamán', 'Torres', 'Vera', 'Cevallos', 'Andrade', 'Quishpe', 'Mendoza', 'Salazar', 'Ortiz', 'Paredes']
-N_CLI, N_PED = 3_000, 60_000     # 3 000 clientes y 60 000 líneas de pedido
-# Tabla cruda de clientes, como llegaría del CRM: cuatro de sus columnas son datos personales
+N_CLI = 3_000                    # clientes
+N_PED = 60_000                   # líneas de pedido
+
+# Clientes, como llegarían del CRM: nombre, cédula, correo y teléfono son datos personales
 crudo_clientes = pd.DataFrame({
-    'cliente_id': np.arange(1, N_CLI + 1),               # clave del cliente: 1, 2, ..., 3000
-    # Dato personal: nombre y apellido al azar
+    'cliente_id': np.arange(1, N_CLI + 1),
     'nombre': [f'{rng.choice(nombres)} {rng.choice(apellidos)}' for _ in range(N_CLI)],
-    'cedula': [cedula_ficticia() for _ in range(N_CLI)],  # dato personal: cédula (texto)
-    # Dato personal: correo con un dominio ficticio
+    'cedula': [cedula_ficticia() for _ in range(N_CLI)],
     'email': [f'cliente{i}@correo-ficticio.ec' for i in range(1, N_CLI + 1)],
-    # Dato personal: celular con la forma ecuatoriana, «09» seguido de 8 dígitos
-    'telefono': [f'09{rng.integers(10_000_000, 99_999_999)}' for _ in range(N_CLI)],
+    'telefono': [f'09{rng.integers(10_000_000, 99_999_999)}' for _ in range(N_CLI)],   # «09» + 8 dígitos
     'ciudad': rng.choice(['Quito', 'Guayaquil', 'Cuenca', 'Manta', 'Loja', 'Ambato'], N_CLI),
-    # p=[0.8, 0.2]: el 80 % de los clientes son hogares y el 20 % negocios
     'segmento': rng.choice(['hogar', 'negocio'], N_CLI, p=[0.8, 0.2]),
 })
-# Catálogo de 60 productos: 10 por cada una de las 6 categorías, con precio entre 0,80 y 25
-crudo_productos = pd.DataFrame({'producto_id': np.arange(1, 61),
-                                'categoria': np.repeat(['Abarrotes', 'Bebidas', 'Limpieza', 'Cuidado personal', 'Hogar', 'Mascotas'], 10),
-                                'precio': np.round(rng.uniform(0.8, 25, 60), 2)})
-# Por cada línea de pedido: índice del producto (0-59) y cantidad (1-5), usados para el total
-prod, cant = rng.integers(0, 60, N_PED), rng.integers(1, 6, N_PED)
-# Tabla cruda de pedidos: una fila por línea de pedido, durante todo diciembre de 2025
+
+# Catálogo: 60 productos, 10 por categoría, con precio entre 0,80 y 25
+categorias = ['Abarrotes', 'Bebidas', 'Limpieza', 'Cuidado personal', 'Hogar', 'Mascotas']
+crudo_productos = pd.DataFrame({
+    'producto_id': np.arange(1, 61),
+    'categoria': np.repeat(categorias, 10),
+    'precio': np.round(rng.uniform(0.8, 25, 60), 2),
+})
+precio = crudo_productos['precio'].to_numpy()
+
+# Pedidos: una fila por línea de pedido, durante todo diciembre de 2025
+producto = rng.integers(0, 60, N_PED)            # posición del producto: 0 a 59
+cantidad = rng.integers(1, 6, N_PED)             # de 1 a 5 unidades
 crudo_pedidos = pd.DataFrame({
     'pedido_id': np.arange(1, N_PED + 1),
-    'cliente_id': rng.integers(1, N_CLI + 1, N_PED),     # cada pedido es de un cliente al azar
-    'producto_id': prod + 1,                             # +1: los id de producto empiezan en 1
-    # Un instante al azar dentro de los 31 días de diciembre (31 × 24 × 3600 segundos)
+    'cliente_id': rng.integers(1, N_CLI + 1, N_PED),
+    'producto_id': producto + 1,
+    # un instante al azar dentro de los 31 días de diciembre (en segundos)
     'fecha': pd.Timestamp('2025-12-01') + pd.to_timedelta(rng.integers(0, 31 * 24 * 3600, N_PED), unit='s'),
-    # Canal de venta con probabilidades distintas: tienda 55 %, app 30 %, web 15 %
     'canal': rng.choice(['tienda', 'app', 'web'], N_PED, p=[0.55, 0.30, 0.15]),
-    'cantidad': cant,
-    # total = precio del producto × cantidad, redondeado a centavos (en dólares)
-    'total': np.round(crudo_productos['precio'].to_numpy()[prod] * cant, 2),
+    'cantidad': cantidad,
+    'total': np.round(precio[producto] * cantidad, 2),
 })
 
-# Base DuckDB en memoria. Cada DataFrame se copia a una tabla del mismo nombre:
-# DuckDB puede leer un DataFrame de Python usando el nombre de la variable en el FROM
+@@md
+### 0.3 La base de datos y dos atajos
+
+@@code
+# Base DuckDB en memoria. DuckDB puede leer una tabla de pandas por el nombre de la variable:
+# cada una se copia a una tabla de la base con el mismo nombre.
 con = duckdb.connect()
-for nombre in ['crudo_clientes', 'crudo_productos', 'crudo_pedidos']:
-    con.execute(f'CREATE TABLE {nombre} AS SELECT * FROM {nombre}')
+con.execute('CREATE TABLE crudo_clientes  AS SELECT * FROM crudo_clientes')
+con.execute('CREATE TABLE crudo_productos AS SELECT * FROM crudo_productos')
+con.execute('CREATE TABLE crudo_pedidos   AS SELECT * FROM crudo_pedidos')
+
 
 def q(sql):
-    """Run SQL with DuckDB and return a DataFrame."""
-    # Atajo: ejecuta SQL en DuckDB y devuelve el resultado como DataFrame de pandas
+    """Ejecuta SQL en DuckDB y devuelve el resultado como tabla de pandas."""
     return con.sql(sql).df()
 
-# SHOW TABLES lista las tablas que existen en la base: por ahora, solo las tres crudas
-print('Tablas crudas creadas:', [t[0] for t in con.execute('SHOW TABLES').fetchall()])
+
+def valor(sql):
+    """Ejecuta una consulta que devuelve un solo valor (una fila, una columna) y lo devuelve."""
+    filas = con.execute(sql).fetchall()
+    return filas[0][0]
+
+
+# SHOW TABLES lista las tablas de la base: por ahora, solo las tres crudas
+print('Tablas crudas creadas:', q('SHOW TABLES')['name'].tolist())
 
 @@md
 ### El pipeline, declarado como pasos
@@ -104,47 +149,59 @@ Esta vez no escribimos el pipeline como celdas sueltas: lo **declaramos** como u
 
 @@code
 # El pipeline declarado como datos: una lista de pasos (tabla de salida, SQL que la produce).
-# Al estar declarado, se puede ejecutar y también LEER, para extraer el linaje en la sección 3.
-# Ojo: los comentarios SQL de abajo no nombran tablas, porque el linaje busca nombres en este texto.
+# Al estar declarado se puede ejecutar y también LEER: de aquí sale el linaje en la sección 3.
+# Ojo: los comentarios del SQL no nombran tablas, porque el linaje busca nombres en este texto.
 PASOS = [
     # Plata: clientes con el correo normalizado; conserva todos los datos personales
     ('plata_clientes', """
-        -- lower(email): correo en minúsculas, para que el mismo correo se escriba siempre igual
-        SELECT cliente_id, nombre, cedula, lower(email) AS email, telefono, ciudad, segmento
+        SELECT cliente_id, nombre, cedula,
+               lower(email) AS email,      -- el mismo correo, escrito siempre igual
+               telefono, ciudad, segmento
         FROM crudo_clientes"""),
-    # Plata: cada línea de pedido enriquecida con la categoría de su producto
+    # Plata: cada línea de pedido, con la categoría de su producto
     ('plata_pedidos', """
-        SELECT p.pedido_id, p.cliente_id, p.producto_id, p.fecha, p.canal, p.cantidad, p.total, pr.categoria
-        -- USING (producto_id): une por la columna que se llama igual en las dos tablas
-        FROM crudo_pedidos p JOIN crudo_productos pr USING (producto_id)"""),
-    # Oro: ventas por categoría y mes; de aquí sale el número del tablero de gerencia
+        SELECT p.pedido_id, p.cliente_id, p.producto_id, p.fecha,
+               p.canal, p.cantidad, p.total, pr.categoria
+        FROM crudo_pedidos p
+        JOIN crudo_productos pr USING (producto_id)"""),
+    # Oro: ventas por categoría y mes. De aquí sale el número del tablero de gerencia.
     ('oro_ventas_categoria', """
-        -- date_trunc('month', ...) lleva cada fecha al día 1 de su mes; ::DATE quita la hora
-        SELECT categoria, date_trunc('month', fecha)::DATE AS mes, round(sum(total), 2) AS ventas, count(*) AS lineas
-        -- GROUP BY ALL: agrupa por todas las columnas que no son agregados (categoria y mes)
-        FROM plata_pedidos GROUP BY ALL"""),
+        SELECT categoria,
+               date_trunc('month', fecha)::DATE AS mes,   -- el día 1 de su mes, sin hora
+               round(sum(total), 2) AS ventas,
+               count(*) AS lineas
+        FROM plata_pedidos
+        GROUP BY categoria, mes"""),
     # Oro: ventas por ciudad; hay que unir pedidos con clientes para conocer la ciudad
     ('oro_ventas_ciudad', """
         SELECT c.ciudad, round(sum(p.total), 2) AS ventas
-        FROM plata_pedidos p JOIN plata_clientes c USING (cliente_id) GROUP BY ALL"""),
-    # Oro: los 100 clientes de mayor gasto, con nombre y correo: datos personales en la capa oro
+        FROM plata_pedidos p
+        JOIN plata_clientes c USING (cliente_id)
+        GROUP BY c.ciudad"""),
+    # Oro: los 100 clientes de mayor gasto, con nombre y correo: datos personales en oro
     ('oro_clientes_top', """
-        SELECT c.cliente_id, c.nombre, c.email, c.ciudad, round(sum(p.total), 2) AS gasto
-        FROM plata_pedidos p JOIN plata_clientes c USING (cliente_id)
-        -- ordena de mayor a menor gasto y se queda con los 100 primeros
-        GROUP BY ALL ORDER BY gasto DESC LIMIT 100"""),
+        SELECT c.cliente_id, c.nombre, c.email, c.ciudad,
+               round(sum(p.total), 2) AS gasto
+        FROM plata_pedidos p
+        JOIN plata_clientes c USING (cliente_id)
+        GROUP BY c.cliente_id, c.nombre, c.email, c.ciudad
+        ORDER BY gasto DESC
+        LIMIT 100"""),
 ]
 
+@@md
+Ejecutar el pipeline es recorrer la lista: cada paso crea (o reemplaza) su tabla de salida.
+
+@@code
 def ejecutar_pipeline():
-    # Ejecuta los pasos en orden. CREATE OR REPLACE reconstruye cada tabla desde cero, así que
-    # correr el pipeline otra vez no falla y deja siempre el mismo resultado
+    """Ejecuta los pasos en orden. CREATE OR REPLACE reconstruye cada tabla desde cero."""
     for salida, sql in PASOS:
         con.execute(f'CREATE OR REPLACE TABLE {salida} AS {sql}')
 
+
 ejecutar_pipeline()
-# «El número»: las ventas de diciembre que muestra el tablero. Es el dato cuyo origen se rastrea
-# en todo el notebook. fetchall()[0][0] saca el único valor (primera fila, primera columna)
-EL_NUMERO = con.execute("SELECT sum(ventas) FROM oro_ventas_categoria WHERE mes = '2025-12-01'").fetchall()[0][0]
+# «El número»: las ventas de diciembre que muestra el tablero. Todo el notebook rastrea su origen.
+EL_NUMERO = valor("SELECT sum(ventas) FROM oro_ventas_categoria WHERE mes = '2025-12-01'")
 print(f'El número del tablero: ventas de diciembre = {EL_NUMERO:,.2f}')
 
 @@md
@@ -159,22 +216,29 @@ La mitad del catálogo **se puede recoger sola**, leyendo los metadatos técnico
 🔮 **Antes de ejecutar.** ¿Cuántas tablas y cuántas columnas tiene en total este data estate?
 
 @@code
+# El escaneo de un catálogo: metadatos técnicos que se recogen solos, preguntándole al motor
 def escanear():
-    """Technical metadata harvested automatically from the engine: the 'scan' of a data catalog."""
-    # Metadatos técnicos recogidos automáticamente del motor: el «escaneo» de un catálogo.
-    # information_schema es el catálogo interno estándar de SQL: describe tablas y columnas
-    cols = q("""SELECT table_name AS tabla, count(*) AS columnas, string_agg(column_name, ', ' ORDER BY ordinal_position) AS nombres
-                -- information_schema.columns tiene una fila por columna; se agrupa por tabla.
-                -- string_agg une los nombres de columna, en su orden original, en un solo texto
-                FROM information_schema.columns GROUP BY table_name""")
+    """Devuelve una fila por tabla: capa, nombre, filas, número y nombres de columnas."""
+    # information_schema.columns es el catálogo interno estándar de SQL: una fila por columna.
+    # string_agg une los nombres de las columnas, en su orden original, en un solo texto.
+    tablas = q("""
+        SELECT table_name AS tabla,
+               count(*) AS columnas,
+               string_agg(column_name, ', ' ORDER BY ordinal_position) AS nombres
+        FROM information_schema.columns
+        GROUP BY table_name
+    """)
     # El número de filas no está en information_schema: se cuenta tabla por tabla
-    cols['filas'] = [con.execute(f'SELECT count(*) FROM {t}').fetchall()[0][0] for t in cols['tabla']]
-    # La capa (crudo, plata, oro) se deduce del prefijo del nombre: por eso importa una convención
-    cols['capa'] = cols['tabla'].str.split('_').str[0]
-    return cols.sort_values(['capa', 'tabla']).reset_index(drop=True)
+    filas = []
+    for tabla in tablas['tabla']:
+        filas.append(valor(f'SELECT count(*) FROM {tabla}'))
+    tablas['filas'] = filas
+    # La capa (crudo, plata, oro) es el prefijo del nombre: por eso importa una convención
+    tablas['capa'] = tablas['tabla'].str.split('_').str[0]
+    return tablas.sort_values(['capa', 'tabla']).reset_index(drop=True)
+
 
 catalogo = escanear()
-# Resumen del inventario y la tabla del catálogo (por ahora, solo la mitad técnica)
 print(f"{len(catalogo)} tablas · {catalogo['columnas'].sum()} columnas · {catalogo['filas'].sum():,} filas")
 catalogo[['capa', 'tabla', 'filas', 'columnas', 'nombres']]
 
@@ -194,21 +258,29 @@ NEGOCIO = {
     'oro_ventas_ciudad':    ('Ventas',   'Equipo Analítica',  'Ventas por ciudad del cliente.'),
     'oro_clientes_top':     ('Clientes', 'Equipo Marketing',  'Los 100 clientes de mayor gasto, para campañas.'),
 }
-# Se agregan como tres columnas nuevas del catálogo, buscando cada tabla en el diccionario
-catalogo[['dominio', 'responsable', 'descripcion']] = [NEGOCIO[t] for t in catalogo['tabla']]
+# Tres columnas nuevas en el catálogo: para cada tabla se busca su tupla en NEGOCIO
+catalogo[['dominio', 'responsable', 'descripcion']] = [NEGOCIO[tabla] for tabla in catalogo['tabla']]
+catalogo[['tabla', 'dominio', 'responsable']]
 
+@@md
+Con las dos mitades juntas, el catálogo ya se puede **buscar**, como lo haría un analista.
+
+@@code
 def buscar(texto):
-    """Search the catalog by name, column or description."""
-    # Busca en el catálogo por nombre de tabla, nombre de columna o descripción
-    t = texto.lower()                    # búsqueda sin distinguir mayúsculas de minúsculas
-    # Para cada fila (axis=1) une los tres textos y comprueba si contiene lo buscado: True/False
-    m = catalogo.apply(lambda r: t in (r['tabla'] + ' ' + r['nombres'] + ' ' + r['descripcion']).lower(), axis=1)
-    # Devuelve solo las filas que coinciden, con las columnas útiles para un analista
-    return catalogo.loc[m, ['tabla', 'dominio', 'responsable', 'filas', 'descripcion']]
+    """Busca un texto en el nombre de la tabla, en sus columnas o en su descripción."""
+    texto = texto.lower()                        # sin distinguir mayúsculas de minúsculas
+    coincide = []                                # True o False para cada fila del catálogo
+    for _, fila in catalogo.iterrows():
+        donde_buscar = fila['tabla'] + ' ' + fila['nombres'] + ' ' + fila['descripcion']
+        coincide.append(texto in donde_buscar.lower())
+    return catalogo.loc[coincide, ['tabla', 'dominio', 'responsable', 'filas', 'descripcion']]
 
-# Dos búsquedas típicas: ¿de qué tabla sale el tablero? ¿dónde hay correos de clientes?
-print('Buscar «tablero»:'); display(buscar('tablero'))
-print('Buscar «email»:');   display(buscar('email'))
+
+# Dos búsquedas típicas: ¿de qué tabla sale el tablero? ¿Dónde hay correos de clientes?
+print('Buscar «tablero»:')
+display(buscar('tablero'))
+print('Buscar «email»:')
+display(buscar('email'))
 
 @@md
 **Qué deberías ver.** Ocho tablas en tres capas. La búsqueda de «tablero» lleva directo a la tabla de la que sale el número y a su responsable. La búsqueda de «email» muestra **tres** tablas con correos de clientes: dos se esperaban (cruda y plata), pero la tercera está en la capa oro y la usa Marketing. Nadie lo decidió en una reunión: el correo **viajó** por el pipeline. Eso lleva a las dos secciones siguientes.
@@ -228,51 +300,59 @@ Porque cambian a ritmos distintos y los produce gente distinta. Las columnas y l
 🔮 **Antes de ejecutar.** ¿En cuántas columnas del data estate esperas encontrar cédulas? ¿Habrá columnas que se parezcan pero no lo sean?
 
 @@code
-# Clasificación automática: revisa una muestra de los VALORES de cada columna de texto y
-# etiqueta las que parecen datos personales. No se fía del nombre de la columna.
-def es_cedula(v):
-    """Ecuadorian ID check: 10 digits, province 01-24, third digit < 6, mod-10 check digit."""
-    # Valida una cédula ecuatoriana: 10 dígitos, provincia 01-24, tercer dígito < 6 y
-    # dígito verificador módulo 10 (el mismo algoritmo con el que se generaron)
-    v = str(v)
-    # Descarta lo que no tiene la forma básica. Las condiciones se evalúan en orden: si la
-    # expresión regular falla, ya no se intenta convertir el texto a número
-    if not re.fullmatch(r'\d{10}', v) or not 1 <= int(v[:2]) <= 24 or int(v[2]) >= 6:
+# ¿Es este texto una cédula ecuatoriana? Se comprueba la forma Y el dígito verificador.
+def es_cedula(valor_texto):
+    """10 dígitos, provincia 01-24, tercer dígito menor que 6 y dígito verificador correcto."""
+    texto = str(valor_texto)
+    if not re.fullmatch(r'\d{10}', texto):       # exactamente 10 dígitos
         return False
-    # Suma ponderada de los 9 primeros dígitos (coeficientes 2,1,2,1...; restar 9 si pasa de 9)
-    s = sum((int(x) * c) - 9 if int(x) * c > 9 else int(x) * c for x, c in zip(v[:9], [2, 1, 2, 1, 2, 1, 2, 1, 2]))
-    # Es válida solo si el décimo dígito coincide con el verificador calculado
-    return (10 - s % 10) % 10 == int(v[9])
+    if not 1 <= int(texto[:2]) <= 24:            # provincia
+        return False
+    if int(texto[2]) >= 6:                       # tercer dígito
+        return False
+    nueve = [int(d) for d in texto[:9]]
+    # La misma función con la que se generaron las cédulas (Configuración, 0.2)
+    return digito_verificador(nueve) == int(texto[9])
 
-# Reglas de clasificación: etiqueta → función que dice si UN valor parece de ese tipo.
+
+def es_correo(valor_texto):
+    """algo@dominio.ext: sin espacios ni arrobas de más, con extensión de 2 letras o más."""
+    return bool(re.fullmatch(r'[^@\s]+@[^@\s]+\.[a-z]{2,}', str(valor_texto)))
+
+
+def es_celular(valor_texto):
+    """Celular ecuatoriano: «09» seguido de exactamente 8 dígitos."""
+    return bool(re.fullmatch(r'09\d{8}', str(valor_texto)))
+
+
 # re.fullmatch exige que TODO el texto cumpla el patrón, no solo una parte
-REGLAS = {
-    'cédula':   es_cedula,
-    # Correo: algo@dominio.ext, sin espacios ni arrobas de más, con extensión de 2 letras o más
-    'correo':   lambda v: bool(re.fullmatch(r'[^@\s]+@[^@\s]+\.[a-z]{2,}', str(v))),
-    # Celular ecuatoriano: «09» seguido de exactamente 8 dígitos
-    'celular':  lambda v: bool(re.fullmatch(r'09\d{8}', str(v))),
-}
+print(es_cedula(crudo_clientes.loc[0, 'cedula']), es_correo('ana@correo.ec'), es_celular('0991234567'))
+
+@@md
+Ahora el escaneo: una muestra de **valores** de cada columna de texto, sin fiarse del nombre de la columna.
+
+@@code
+# Clasificación automática: etiqueta las columnas de texto cuyos valores parecen datos personales
+REGLAS = {'cédula': es_cedula, 'correo': es_correo, 'celular': es_celular}
+
 
 def clasificar(muestra=200, umbral=0.8):
-    """Scan a sample of every text column and tag it when most values match a rule."""
-    # Revisa una muestra de cada columna de texto y la etiqueta si la mayoría cumple una regla.
-    # muestra=200: una muestra basta para decidir, sin leer millones de filas.
-    # umbral=0.8: tolera algunos valores mal escritos sin dejar de etiquetar la columna
+    """Revisa una muestra de cada columna de texto y la etiqueta si la mayoría cumple una regla."""
+    # muestra=200: basta para decidir, sin leer millones de filas.
+    # umbral=0.8: tolera algunos valores mal escritos sin dejar de etiquetar la columna.
     hallazgos = []
     # Solo columnas VARCHAR (texto): cédulas y teléfonos se guardan como texto, no como número
-    for tabla, columna in con.execute("SELECT table_name, column_name FROM information_schema.columns WHERE data_type = 'VARCHAR'").fetchall():
-        # USING SAMPLE 200 ROWS: DuckDB devuelve 200 filas al azar; las comillas dobles
-        # protegen el nombre de la columna
-        valores = [r[0] for r in con.execute(f'SELECT "{columna}" FROM {tabla} USING SAMPLE {muestra} ROWS').fetchall()]
+    columnas_texto = q("SELECT table_name, column_name FROM information_schema.columns WHERE data_type = 'VARCHAR'")
+    for tabla, columna in columnas_texto.itertuples(index=False):
+        # USING SAMPLE: DuckDB devuelve filas al azar. Las comillas dobles protegen el nombre.
+        valores = q(f'SELECT "{columna}" FROM {tabla} USING SAMPLE {muestra} ROWS')[columna]
         for etiqueta, regla in REGLAS.items():
-            # Proporción de la muestra que cumple la regla (la media de True/False)
-            proporcion = np.mean([regla(v) for v in valores])
+            proporcion = valores.apply(regla).mean()     # la parte de la muestra que cumple la regla
             if proporcion >= umbral:
-                # La columna se etiqueta y se guarda qué porcentaje de la muestra coincidió
-                hallazgos.append({'tabla': tabla, 'columna': columna, 'clasificacion': etiqueta, 'coincide': f'{proporcion:.0%}'})
-    # Tabla de hallazgos ordenada por tipo de dato sensible
+                hallazgos.append({'tabla': tabla, 'columna': columna,
+                                  'clasificacion': etiqueta, 'coincide': f'{proporcion:.0%}'})
     return pd.DataFrame(hallazgos).sort_values(['clasificacion', 'tabla']).reset_index(drop=True)
+
 
 sensibles = clasificar()
 sensibles
@@ -280,17 +360,20 @@ sensibles
 @@code
 # Un caso parecido: números de 10 dígitos que NO son cédulas (por ejemplo, números de factura).
 # Sirve para medir los falsos positivos de una regla demasiado simple.
-# 1 000 números entre 10^9 y 10^10 - 1: todos tienen exactamente 10 dígitos
-facturas = [f'{rng.integers(10**9, 10**10)}' for _ in range(1_000)]
-# Regla ingenua, «son 10 dígitos»: por construcción la cumplen todos
-solo_digitos = np.mean([bool(re.fullmatch(r'\d{10}', f)) for f in facturas])
-# Regla completa (provincia, tercer dígito y verificador): solo una pequeña fracción pasa por azar
-con_verificador = np.mean([es_cedula(f) for f in facturas])
+facturas = [f'{rng.integers(10**9, 10**10)}' for _ in range(1_000)]   # todos con 10 dígitos
+
+# Regla ingenua, «son 10 dígitos»: por construcción la cumplen todas
+pasan_ingenua = sum(bool(re.fullmatch(r'\d{10}', f)) for f in facturas)
+# Regla completa (provincia, tercer dígito y verificador): solo unas pocas pasan por azar
+pasan_completa = sum(es_cedula(f) for f in facturas)
+
+solo_digitos = pasan_ingenua / len(facturas)
+con_verificador = pasan_completa / len(facturas)
 print(f'Números de factura de 10 dígitos que pasan la regla «solo 10 dígitos»: {solo_digitos:.0%}')
 print(f'Números de factura que pasan la regla con dígito verificador:          {con_verificador:.0%}')
 
 @@md
-**Qué deberías ver.** Las columnas `cedula`, `email` y `telefono` de las tablas de clientes, y el correo también en `oro_clientes_top`. La segunda celda muestra por qué la regla de la cédula comprueba el dígito verificador: con «10 dígitos» bastaría para que todos los números de factura parecieran cédulas; con la verificación, solo una pequeña fracción pasa por azar.
+**Qué deberías ver.** Las columnas `cedula`, `email` y `telefono` de las tablas de clientes, y el correo también en `oro_clientes_top`. La celda de los números de factura muestra por qué la regla de la cédula comprueba el dígito verificador: con «10 dígitos» bastaría para que todos los números de factura parecieran cédulas; con la verificación, solo una pequeña fracción pasa por azar.
 
 Eso es exactamente lo que hacen las herramientas de gobierno al **escanear y clasificar**: muestras, reglas, un umbral, y una etiqueta que alguien revisa.
 
@@ -314,63 +397,89 @@ No lo dibujamos a mano: lo **extraemos del SQL** de cada paso del pipeline. Ese 
 @@code
 # Linaje a nivel de tabla, extraído del SQL de cada paso: no se dibuja a mano, se deduce del
 # código del pipeline (la misma idea de estándares como OpenLineage).
-TABLAS = set(catalogo['tabla'])      # nombres de las tablas conocidas, tomados del catálogo
+TABLAS = set(catalogo['tabla'])      # los nombres de tabla conocidos, tomados del catálogo
+
 
 def lineaje(pasos):
-    """Table-level lineage extracted from the SQL of each step: which known tables does it read?"""
-    # Linaje por tabla: ¿qué tablas conocidas lee el SQL de cada paso? Cada una es una arista
-    # (entrada, salida) del grafo
+    """Devuelve las aristas (tabla que se lee, tabla que se escribe) de cada paso."""
     aristas = []
     for salida, sql in pasos:
-        # \b[a-z_]+\b extrae cada palabra del SQL; se quedan las que son nombres de tabla, salvo
-        # la propia salida. Es un análisis simple: no entiende SQL, solo reconoce nombres
-        for entrada in sorted({t for t in re.findall(r'\b[a-z_]+\b', sql) if t in TABLAS and t != salida}):
+        # Todas las palabras del SQL; se quedan las que son nombres de tabla (salvo la salida).
+        # Es un análisis simple: no entiende SQL, solo reconoce nombres.
+        palabras = re.findall(r'\b[a-z_]+\b', sql)
+        entradas = set()
+        for palabra in palabras:
+            if palabra in TABLAS and palabra != salida:
+                entradas.add(palabra)
+        for entrada in sorted(entradas):
             aristas.append((entrada, salida))
     return aristas
 
-ARISTAS = lineaje(PASOS)             # lista de pares (tabla de origen, tabla de destino)
 
+ARISTAS = lineaje(PASOS)
+print(len(ARISTAS), 'relaciones extraídas del SQL:')
+print(ARISTAS)
+
+@@md
+Con las aristas se puede recorrer el grafo en los dos sentidos. Cada función se llama a sí misma para subir (o bajar) un nivel más.
+
+@@code
 def hacia_atras(tabla):
-    # Recorrido recursivo hacia atrás: los padres directos, más los padres de los padres, etc.
-    padres = {a for a, b in ARISTAS if b == tabla}
-    # Una tabla sin padres (una tabla cruda) termina la recursión con el conjunto vacío
-    return padres | set().union(*[hacia_atras(p) for p in padres]) if padres else set()
+    """Todas las tablas de las que depende `tabla`: sus padres, los padres de sus padres…"""
+    origenes = set()
+    for entrada, salida in ARISTAS:
+        if salida == tabla:
+            origenes.add(entrada)
+            origenes = origenes | hacia_atras(entrada)    # y los orígenes de ese padre
+    return origenes
+
 
 def hacia_adelante(tabla):
-    # Lo mismo hacia adelante (análisis de impacto): los hijos y todos sus descendientes
-    hijos = {b for a, b in ARISTAS if a == tabla}
-    return hijos | set().union(*[hacia_adelante(h) for h in hijos]) if hijos else set()
+    """Todas las tablas que dependen de `tabla` (análisis de impacto): hijos, nietos…"""
+    destinos = set()
+    for entrada, salida in ARISTAS:
+        if entrada == tabla:
+            destinos.add(salida)
+            destinos = destinos | hacia_adelante(salida)  # y lo que depende de ese hijo
+    return destinos
 
+@@md
+Esta función solo **dibuja** el grafo, en tres columnas. No hace falta leerla.
+
+@@code
 def dibujar(resaltar=(), color='#c99209', titulo=''):
-    """Lineage graph laid out by layer (raw, silver, gold)."""
-    # Dibuja el grafo de linaje en tres columnas (crudo, plata, oro) y resalta las tablas pedidas
-    capas = {'crudo': 0, 'plata': 1, 'oro': 2}       # capa → posición horizontal (x)
-    pos = {}
-    for c, x in capas.items():
-        ts = sorted(t for t in TABLAS if t.startswith(c))
-        # Reparte en vertical las tablas de cada capa, centradas alrededor de y = 0
-        for i, t in enumerate(ts):
-            pos[t] = (x, -(i - (len(ts) - 1) / 2))
+    """Dibuja el linaje en tres columnas (crudo, plata, oro) y resalta las tablas pedidas."""
+    capas = {'crudo': 0, 'plata': 1, 'oro': 2}       # capa → posición horizontal
+    posicion = {}
+    for capa, x in capas.items():
+        de_la_capa = sorted(t for t in TABLAS if t.startswith(capa))
+        for i, tabla in enumerate(de_la_capa):       # en vertical, centradas alrededor de 0
+            posicion[tabla] = (x, -(i - (len(de_la_capa) - 1) / 2))
     fig, ax = plt.subplots(figsize=(11, 3.8))
-    # Una flecha por arista; se resalta solo si sus dos extremos están en el conjunto resaltado.
-    # El ±0.2 en x hace que la flecha empiece y termine fuera de las cajas
-    for a, b in ARISTAS:
-        on = a in resaltar and b in resaltar
-        ax.annotate('', xy=(pos[b][0] - 0.2, pos[b][1]), xytext=(pos[a][0] + 0.2, pos[a][1]),
-                    arrowprops=dict(arrowstyle='->', color=color if on else '#b9c2cc', lw=2.4 if on else 1.2))
-    # Una caja con el nombre de cada tabla, rellena de color si está resaltada
-    for t, (x, y) in pos.items():
-        on = t in resaltar
-        ax.text(x, y, t, ha='center', va='center', fontsize=9, fontweight='bold', color='white' if on else '#10202f',
-                bbox=dict(boxstyle='round,pad=0.45', fc=color if on else '#fffdf8', ec=color if on else '#10202f'))
-    # Límites fijos y sin ejes: es un diagrama, no un gráfico con escala
-    ax.set_xlim(-0.45, 2.45); ax.set_ylim(-1.6, 1.6); ax.axis('off')
-    # Título de cada columna: CRUDO, PLATA, ORO
-    for c, x in capas.items():
-        ax.text(x, 1.5, c.upper(), ha='center', fontsize=9, color='#5d6a78', fontweight='bold')
-    ax.set_title(titulo, fontsize=10); plt.show()
 
-print(len(ARISTAS), 'relaciones extraídas del SQL:'); print(ARISTAS)
+    # Una flecha por arista, resaltada si sus dos extremos están resaltados
+    for entrada, salida in ARISTAS:
+        resaltada = entrada in resaltar and salida in resaltar
+        ax.annotate('', xy=(posicion[salida][0] - 0.2, posicion[salida][1]),
+                    xytext=(posicion[entrada][0] + 0.2, posicion[entrada][1]),
+                    arrowprops=dict(arrowstyle='->', color=color if resaltada else '#b9c2cc',
+                                    lw=2.4 if resaltada else 1.2))
+
+    # Una caja por tabla, rellena de color si está resaltada
+    for tabla, (x, y) in posicion.items():
+        resaltada = tabla in resaltar
+        ax.text(x, y, tabla, ha='center', va='center', fontsize=9, fontweight='bold',
+                color='white' if resaltada else '#10202f',
+                bbox=dict(boxstyle='round,pad=0.45', fc=color if resaltada else '#fffdf8',
+                          ec=color if resaltada else '#10202f'))
+
+    for capa, x in capas.items():                    # el título de cada columna
+        ax.text(x, 1.5, capa.upper(), ha='center', fontsize=9, color='#5d6a78', fontweight='bold')
+    ax.set_xlim(-0.45, 2.45)
+    ax.set_ylim(-1.6, 1.6)
+    ax.axis('off')
+    ax.set_title(titulo, fontsize=10)
+    plt.show()
 
 @@md
 ### Hacia atrás: ¿de dónde sale el número del tablero?
@@ -394,14 +503,15 @@ El equipo de CRM anuncia que va a cambiar el sistema de clientes.
 🔮 **Antes de ejecutar.** ¿Qué tablas de consumo (oro) se verían afectadas? ¿El tablero de gerencia?
 
 @@code
-# Hacia adelante (análisis de impacto): todo lo que depende, directa o indirectamente, de la
-# fuente de clientes
+# Hacia adelante (análisis de impacto): todo lo que depende de la fuente de clientes
 impacto = hacia_adelante('crudo_clientes')
 # En rojo: lo que podría romperse si cambia la fuente
 dibujar(impacto | {'crudo_clientes'}, '#d1495b', 'Hacia adelante: qué depende de crudo_clientes')
-# Linaje + catálogo: de cada tabla afectada se obtiene su responsable, es decir, a quién avisar
+
+# Linaje + catálogo: el responsable de cada tabla afectada es a quién hay que avisar
 afectados = catalogo[catalogo['tabla'].isin(impacto)][['tabla', 'responsable']]
-print('A quién hay que avisar:'); afectados
+print('A quién hay que avisar:')
+afectados
 
 @@md
 **Qué deberías ver.** Tres tablas afectadas, y con el catálogo, **a quién avisar**: Analítica y Marketing. El tablero de gerencia no está en la lista. Esa respuesta, que sin linaje toma días de preguntar, aquí toma una línea.
@@ -424,27 +534,28 @@ Dice que `oro_clientes_top` depende de `plata_clientes`, pero no **qué columnas
 # Las etiquetas viajan con el linaje: si una columna sensible pasa a otra tabla con el mismo
 # nombre, la tabla de destino hereda la etiqueta sin volver a escanearla.
 def columnas(tabla):
-    # Conjunto con los nombres de columna de una tabla, leído de information_schema
-    return {r[0] for r in con.execute(f"SELECT column_name FROM information_schema.columns WHERE table_name = '{tabla}'").fetchall()}
+    """Los nombres de las columnas de una tabla."""
+    return set(q(f"SELECT column_name FROM information_schema.columns WHERE table_name = '{tabla}'")['column_name'])
 
-# Punto de partida: las etiquetas del escaneo automático, como {(tabla, columna): etiqueta}
-ETIQUETAS = {(r.tabla, r.columna): r.clasificacion for r in sensibles.itertuples()}
-# El escaneo automático no detectó los nombres de persona: una persona confirma
-# que 'nombre' es dato personal
+
+# Punto de partida: las etiquetas del escaneo, como {(tabla, columna): etiqueta}
+ETIQUETAS = {}
+for fila in sensibles.itertuples():
+    ETIQUETAS[(fila.tabla, fila.columna)] = fila.clasificacion
+# El escaneo no reconoce nombres de persona: una persona confirma que 'nombre' es dato personal
 ETIQUETAS[('crudo_clientes', 'nombre')] = 'nombre de persona'
 
-heredadas = []                                     # registro de cada etiqueta heredada
-# ARISTAS va en el orden del pipeline, así que las etiquetas fluyen hacia abajo: lo que plata
-# hereda de crudo ya está disponible cuando se procesan las aristas de plata hacia oro
+heredadas = []                       # registro de cada etiqueta heredada, para auditarlo
+# ARISTAS va en el orden del pipeline: lo que plata hereda de crudo ya está cuando se mira oro
 for entrada, salida in ARISTAS:
-    # list(...) hace una copia: no se puede modificar un diccionario mientras se recorre
-    for (t, c), etiqueta in list(ETIQUETAS.items()):
-        # Hereda si la columna etiquetada es de la tabla de entrada, existe con el mismo nombre en
-        # la de salida y todavía no tiene etiqueta (simplificación: mismo nombre = misma columna)
-        if t == entrada and c in columnas(salida) and (salida, c) not in ETIQUETAS:
-            ETIQUETAS[(salida, c)] = etiqueta
-            # Se anota de dónde vino la etiqueta, para poder auditarlo
-            heredadas.append({'tabla': salida, 'columna': c, 'clasificacion': etiqueta, 'heredada_de': entrada})
+    # list(...) es una copia: un diccionario no se puede modificar mientras se recorre
+    for (tabla, columna), etiqueta in list(ETIQUETAS.items()):
+        # Hereda si es de la tabla de entrada, existe con el mismo nombre en la de salida y
+        # todavía no tiene etiqueta (simplificación: mismo nombre = misma columna)
+        if tabla == entrada and columna in columnas(salida) and (salida, columna) not in ETIQUETAS:
+            ETIQUETAS[(salida, columna)] = etiqueta
+            heredadas.append({'tabla': salida, 'columna': columna,
+                              'clasificacion': etiqueta, 'heredada_de': entrada})
 pd.DataFrame(heredadas)
 
 @@md
@@ -455,28 +566,31 @@ pd.DataFrame(heredadas)
 Con las columnas etiquetadas se puede aplicar una **política de acceso**: Marketing ve la tabla de clientes top, pero los datos personales llegan enmascarados salvo para quien tenga una razón aprobada.
 
 @@code
-# Política de acceso basada en etiquetas: se aplica a cualquier columna etiquetada, sin
-# escribir reglas tabla por tabla.
+# Política de acceso basada en etiquetas: vale para cualquier columna etiquetada, sin escribir
+# reglas tabla por tabla.
 def vista_para(tabla, rol):
-    """Build a view that masks every labelled column unless the role is allowed to see personal data."""
-    # Arma una consulta que enmascara toda columna etiquetada, salvo para los roles autorizados
-    ve_datos_personales = rol in {'oficial_de_proteccion_de_datos'}   # único rol con permiso
-    partes = []                          # una expresión del SELECT por cada columna
-    # Recorre las columnas de la tabla en su orden original (ordinal_position)
-    for c in [r[0] for r in con.execute(f"SELECT column_name FROM information_schema.columns WHERE table_name = '{tabla}' ORDER BY ordinal_position").fetchall()]:
-        if (tabla, c) in ETIQUETAS and not ve_datos_personales:
+    """Las 4 filas de mayor gasto, con las columnas etiquetadas enmascaradas salvo para el rol autorizado."""
+    ve_datos_personales = (rol == 'oficial_de_proteccion_de_datos')   # el único rol con permiso
+    orden = q(f"""SELECT column_name FROM information_schema.columns
+                  WHERE table_name = '{tabla}' ORDER BY ordinal_position""")['column_name']
+    partes = []                          # una expresión del SELECT por columna
+    for columna in orden:
+        if (tabla, columna) in ETIQUETAS and not ve_datos_personales:
             # Seudónimo: '***' + los últimos 6 caracteres del hash md5 del valor. Mismo valor,
-            # misma máscara: se puede agrupar y unir tablas sin ver el dato real
-            partes.append(f"'***' || right(CAST(md5(CAST({c} AS VARCHAR)) AS VARCHAR), 6) AS {c}")
+            # misma máscara: se puede agrupar y unir tablas sin ver el dato real.
+            partes.append(f"'***' || right(CAST(md5(CAST({columna} AS VARCHAR)) AS VARCHAR), 6) AS {columna}")
         else:
-            partes.append(c)             # sin etiqueta o rol autorizado: tal cual
-    # Une las expresiones en un SELECT y muestra las 4 filas de mayor gasto
-    # (ORDER BY gasto: la función está pensada para oro_clientes_top)
-    return q(f"SELECT {', '.join(partes)} FROM {tabla} ORDER BY gasto DESC LIMIT 4")
+            partes.append(columna)       # sin etiqueta, o rol autorizado: tal cual
+    select = ', '.join(partes)
+    # ORDER BY gasto: la función está pensada para oro_clientes_top
+    return q(f"SELECT {select} FROM {tabla} ORDER BY gasto DESC LIMIT 4")
 
-# La misma tabla vista por dos roles: Marketing ve seudónimos; el oficial de protección, los datos
-print('Lo que ve Marketing:');                       display(vista_para('oro_clientes_top', 'marketing'))
-print('Lo que ve el oficial de protección de datos:'); display(vista_para('oro_clientes_top', 'oficial_de_proteccion_de_datos'))
+
+# La misma tabla vista por dos roles
+print('Lo que ve Marketing:')
+display(vista_para('oro_clientes_top', 'marketing'))
+print('Lo que ve el oficial de protección de datos:')
+display(vista_para('oro_clientes_top', 'oficial_de_proteccion_de_datos'))
 
 @@md
 **Qué deberías ver.** Marketing puede seguir trabajando (agrupar, contar, medir gasto) con un **seudónimo** estable en lugar del nombre y el correo. El mismo cliente tiene siempre la misma máscara, así que se pueden unir tablas sin ver a la persona. La política no se escribió tabla por tabla: se aplica a cualquier columna etiquetada.
@@ -502,8 +616,7 @@ CONTRATO = {
     # Esquema: columna → tipo esperado y reglas. requerido = sin vacíos (NULL), unico = sin
     # repetidos, valores = lista permitida, rango = [mínimo, máximo]
     'esquema': {
-        # pedido_id es la clave: obligatoria y sin repetidos
-        'pedido_id':   {'tipo': 'BIGINT',    'requerido': True, 'unico': True},
+        'pedido_id':   {'tipo': 'BIGINT',    'requerido': True, 'unico': True},   # la clave
         'cliente_id':  {'tipo': 'BIGINT',    'requerido': True},
         'producto_id': {'tipo': 'BIGINT',    'requerido': True},
         'fecha':       {'tipo': 'TIMESTAMP', 'requerido': True},
@@ -513,66 +626,76 @@ CONTRATO = {
         'total':       {'tipo': 'DOUBLE',    'rango': [0, 1_000]},
         'categoria':   {'tipo': 'VARCHAR',   'requerido': True},
     },
-    # Volumen: normalmente hay 60 000 filas; el mínimo de 40 000 deja margen y detecta cargas
-    # muy incompletas, no pequeñas caídas
+    # Volumen: normalmente hay 60 000 filas; el mínimo de 40 000 detecta cargas muy incompletas
     'volumen': {'filas_minimas': 40_000},
-    # Frescura: el pipeline corre una vez al día; 36 h dan un día más un margen para retrasos
+    # Frescura: el pipeline corre una vez al día; 36 h son un día más un margen para retrasos
     'frescura': {'max_horas_desde_ultimo_dato': 36},
 }
 
+@@md
+Verificar el contrato es convertir cada promesa en una consulta que cuenta las filas que la incumplen. Primero, las promesas de **una columna**:
+
+@@code
+def revisar_columna(tabla, columna, regla, tipo_real):
+    """Comprueba las promesas de una columna. Devuelve filas (tipo, columna, promesa, cumple, detalle)."""
+    filas = [('esquema', columna, f"tipo {regla['tipo']}", tipo_real == regla['tipo'], tipo_real)]
+    if regla.get('requerido'):                   # sin vacíos
+        n = valor(f'SELECT count(*) FROM {tabla} WHERE {columna} IS NULL')
+        filas.append(('calidad', columna, 'sin vacíos', n == 0, f'{n} vacíos'))
+    if regla.get('unico'):                       # repetidos = filas menos valores distintos
+        n = valor(f'SELECT count(*) - count(DISTINCT {columna}) FROM {tabla}')
+        filas.append(('calidad', columna, 'único', n == 0, f'{n} repetidos'))
+    if 'valores' in regla:                       # valores fuera de la lista permitida
+        lista = ', '.join(f"'{v}'" for v in regla['valores'])      # 'tienda', 'app', 'web'
+        n = valor(f'SELECT count(*) FROM {tabla} WHERE {columna} NOT IN ({lista})')
+        filas.append(('calidad', columna, 'valores permitidos', n == 0, f'{n} fuera de la lista'))
+    if 'rango' in regla:                         # fuera de [minimo, maximo], y el máximo real
+        minimo, maximo = regla['rango']
+        fuera_de_rango = f'{columna} < {minimo} OR {columna} > {maximo}'
+        n, mayor = con.execute(f'SELECT count(*) FILTER (WHERE {fuera_de_rango}), max({columna}) FROM {tabla}').fetchall()[0]
+        filas.append(('calidad', columna, f'entre {minimo} y {maximo}', n == 0, f'{n} fuera · máximo {mayor:,.2f}'))
+    return filas
+
+@@md
+Y después, las promesas de **la tabla completa**: columnas inesperadas, volumen y frescura.
+
+@@code
 def verificar(contrato, ahora):
-    """Check every promise of the contract against the current table and return one row per check."""
-    # Comprueba cada promesa del contrato contra la tabla actual y devuelve una fila por
-    # comprobación: (tipo, columna, promesa, cumple, detalle). «ahora» es el momento de la corrida
-    t, r = contrato['tabla'], []
-    # Esquema real de la tabla según el motor, como diccionario {columna: tipo}
-    reales = dict(con.execute(f"SELECT column_name, data_type FROM information_schema.columns WHERE table_name = '{t}'").fetchall())
-    for col, regla in contrato['esquema'].items():
-        # Si la columna prometida no existe, se anota la falla y se pasa a la siguiente (continue)
-        if col not in reales:
-            r.append(('esquema', col, 'existe', False, 'la columna no está')); continue
-        # Tipo: el tipo real debe coincidir con el prometido
-        r.append(('esquema', col, f"tipo {regla['tipo']}", reales[col] == regla['tipo'], reales[col]))
-        # requerido → contar valores vacíos (IS NULL); debe haber 0
-        if regla.get('requerido'):
-            n = con.execute(f'SELECT count(*) FROM {t} WHERE {col} IS NULL').fetchall()[0][0]
-            r.append(('calidad', col, 'sin vacíos', n == 0, f'{n} vacíos'))
-        # unico → filas con valor menos valores distintos = cantidad de repetidos
-        if regla.get('unico'):
-            n = con.execute(f'SELECT count(*) - count(DISTINCT {col}) FROM {t}').fetchall()[0][0]
-            r.append(('calidad', col, 'único', n == 0, f'{n} repetidos'))
-        # valores → contar filas con un valor fuera de la lista permitida
-        if 'valores' in regla:
-            lista = ', '.join(f"'{v}'" for v in regla['valores'])   # 'tienda', 'app', 'web'
-            n = con.execute(f'SELECT count(*) FROM {t} WHERE {col} NOT IN ({lista})').fetchall()[0][0]
-            r.append(('calidad', col, 'valores permitidos', n == 0, f'{n} fuera de la lista'))
-        # rango → contar valores fuera de [lo, hi] y traer el máximo, que ayuda a entender la falla.
-        # count(*) FILTER (WHERE ...) cuenta solo las filas que cumplen la condición
-        if 'rango' in regla:
-            lo, hi = regla['rango']
-            n, mx = con.execute(f'SELECT count(*) FILTER (WHERE {col} < {lo} OR {col} > {hi}), max({col}) FROM {t}').fetchall()[0]
-            r.append(('calidad', col, f'entre {lo} y {hi}', n == 0, f'{n} fuera · máximo {mx:,.2f}'))
+    """Comprueba cada promesa del contrato contra la tabla actual: una fila por promesa."""
+    tabla = contrato['tabla']
+    # El esquema real de la tabla según el motor: {columna: tipo}
+    reales = dict(con.execute(f"SELECT column_name, data_type FROM information_schema.columns WHERE table_name = '{tabla}'").fetchall())
+    filas = []
+    for columna, regla in contrato['esquema'].items():
+        if columna in reales:
+            filas = filas + revisar_columna(tabla, columna, regla, reales[columna])
+        else:
+            filas.append(('esquema', columna, 'existe', False, 'la columna no está'))
+
     # Columnas que existen pero el contrato no menciona: también rompen el esquema prometido
     extra = set(reales) - set(contrato['esquema'])
-    r.append(('esquema', '(tabla)', 'sin columnas inesperadas', not extra, ', '.join(sorted(extra)) or '—'))
-    # Volumen: número mínimo de filas
-    filas = con.execute(f'SELECT count(*) FROM {t}').fetchall()[0][0]
-    r.append(('volumen', '(tabla)', f"al menos {contrato['volumen']['filas_minimas']:,} filas", filas >= contrato['volumen']['filas_minimas'], f'{filas:,} filas'))
-    # Frescura: horas entre el dato más reciente y el momento de la corrida
-    if 'fecha' in reales:
-        ultimo = con.execute(f'SELECT max(fecha) FROM {t}').fetchall()[0][0]
-        horas = (pd.Timestamp(ahora) - pd.Timestamp(ultimo)).total_seconds() / 3600   # en horas
-        r.append(('frescura', 'fecha', f"último dato hace ≤ {contrato['frescura']['max_horas_desde_ultimo_dato']} h",
-                  horas <= contrato['frescura']['max_horas_desde_ultimo_dato'], f'hace {horas:.0f} h'))
-    return pd.DataFrame(r, columns=['tipo', 'columna', 'promesa', 'cumple', 'detalle'])
+    filas.append(('esquema', '(tabla)', 'sin columnas inesperadas', not extra, ', '.join(sorted(extra)) or '—'))
 
-def resumen(v):
-    # Imprime el balance y devuelve solo las promesas incumplidas (o una tabla vacía si no hay)
-    fallas = v[~v['cumple']]             # ~ niega la columna booleana: las que NO cumplen
-    print(f"{len(v)} promesas · {int(v['cumple'].sum())} cumplidas · {len(fallas)} incumplidas")
-    return fallas if len(fallas) else v.head(0)
+    minimo = contrato['volumen']['filas_minimas']
+    n = valor(f'SELECT count(*) FROM {tabla}')
+    filas.append(('volumen', '(tabla)', f'al menos {minimo:,} filas', n >= minimo, f'{n:,} filas'))
 
-AHORA = '2026-01-01 08:00'            # el pipeline corre el 1 de enero a las 08:00
+    if 'fecha' in reales:                        # horas entre el último dato y la corrida
+        limite = contrato['frescura']['max_horas_desde_ultimo_dato']
+        ultimo = valor(f'SELECT max(fecha) FROM {tabla}')
+        horas = (pd.Timestamp(ahora) - pd.Timestamp(ultimo)).total_seconds() / 3600
+        filas.append(('frescura', 'fecha', f'último dato hace ≤ {limite} h', horas <= limite, f'hace {horas:.0f} h'))
+    return pd.DataFrame(filas, columns=['tipo', 'columna', 'promesa', 'cumple', 'detalle'])
+
+
+def resumen(verificacion):
+    """Imprime el balance y devuelve solo las promesas incumplidas."""
+    fallas = verificacion[verificacion['cumple'] == False]
+    print(f"{len(verificacion)} promesas · {int(verificacion['cumple'].sum())} cumplidas · {len(fallas)} incumplidas")
+    return fallas
+
+
+AHORA = '2026-01-01 08:00'           # el pipeline corre el 1 de enero a las 08:00
 # Línea base: con la tabla tal como está hoy, todas las promesas deberían cumplirse
 resumen(verificar(CONTRATO, AHORA))
 
@@ -586,34 +709,31 @@ Simulamos tres cosas que pasan en la vida real. Después de cada una, el pipelin
 🔮 **Antes de ejecutar.** El sistema de ventas empieza a enviar el total **en centavos**. Ninguna columna cambia de nombre ni de tipo. ¿Fallará el pipeline? ¿Lo detectará el contrato? ¿En cuánto cambiaría el número del tablero?
 
 @@code
-# Simula un cambio en la fuente: lo aplica, vuelve a correr el pipeline, verifica el contrato y
-# restaura los datos, para que cada experimento parta de la misma situación.
+# Simular un cambio en la fuente: aplicarlo, volver a correr el pipeline, verificar el contrato
+# y restaurar los datos, para que cada experimento parta de la misma situación.
 def con_fuente(cambio):
-    """Apply a change to the raw orders, rerun the pipeline and verify the contract; then restore."""
-    # Respaldo de los pedidos crudos antes de tocarlos
+    """Aplica un cambio (SQL) a los pedidos crudos, corre el pipeline y verifica. Después restaura."""
     con.execute('CREATE OR REPLACE TABLE respaldo AS SELECT * FROM crudo_pedidos')
-    con.execute(cambio)                  # el cambio llega como una sentencia SQL
-    error = None
+    con.execute(cambio)
+    nuevo, error, verificacion = None, None, None
     try:
         ejecutar_pipeline()
-        # Si el pipeline corre, se recalcula el número del tablero con la fuente cambiada
-        nuevo = con.execute("SELECT sum(ventas) FROM oro_ventas_categoria WHERE mes = '2025-12-01'").fetchall()[0][0]
+        nuevo = valor("SELECT sum(ventas) FROM oro_ventas_categoria WHERE mes = '2025-12-01'")
+        verificacion = verificar(CONTRATO, AHORA)  # solo si el pipeline produjo las tablas
     except Exception as e:
-        # Si falla, se guarda solo la primera línea del mensaje de error (máximo 110 caracteres)
-        nuevo, error = None, str(e).split('\n')[0][:110]
-    # El contrato solo se verifica si el pipeline llegó a producir las tablas
-    v = verificar(CONTRATO, AHORA) if error is None else None
-    # Restaura la fuente desde el respaldo y reconstruye todo el pipeline
-    con.execute('CREATE OR REPLACE TABLE crudo_pedidos AS SELECT * FROM respaldo'); ejecutar_pipeline()
-    return nuevo, error, v
+        error = str(e).split('\n')[0][:110]      # la primera línea del mensaje
+    # Restaurar la fuente desde el respaldo y reconstruir todo
+    con.execute('CREATE OR REPLACE TABLE crudo_pedidos AS SELECT * FROM respaldo')
+    ejecutar_pipeline()
+    return nuevo, error, verificacion
 
-# Primer cambio: el sistema de ventas envía el total en centavos (× 100). Ninguna columna cambia
-# de nombre ni de tipo, así que nada «se rompe» a simple vista
+
+# Primer cambio: la fuente envía el total en centavos (× 100). Ninguna columna cambia de nombre
+# ni de tipo: nada «se rompe» a simple vista.
 nuevo, error, v = con_fuente('UPDATE crudo_pedidos SET total = total * 100')
 print(f'¿El pipeline dio error? {"sí: " + error if error else "no"}')
 print(f'Número del tablero: {EL_NUMERO:,.2f} → {nuevo:,.2f} ({nuevo / EL_NUMERO:.0f} veces)')
-# ¿Qué promesa del contrato lo detecta?
-resumen(v)
+resumen(v)                               # ¿qué promesa del contrato lo detecta?
 
 @@md
 **Qué deberías ver.** El pipeline **corrió sin ningún error** y el número del tablero se multiplicó por cien. Sin contrato, ese número habría llegado a la gerencia. El contrato lo detiene con una sola promesa incumplida: el total salió de su rango.
@@ -622,21 +742,20 @@ resumen(v)
 
 @@code
 # Otros dos cambios típicos de la fuente: uno «ruidoso» (rompe el pipeline) y uno silencioso
-for titulo, cambio in [
-    # La columna canal pasa a llamarse canal_venta: el SQL del paso de plata ya no la encuentra
+cambios = [
+    # canal pasa a llamarse canal_venta: el SQL del paso de plata ya no la encuentra
     ('La fuente renombra una columna', 'ALTER TABLE crudo_pedidos RENAME COLUMN canal TO canal_venta'),
-    # La fuente deja de enviar pedidos desde el 28 de diciembre: se simula borrándolos
+    # la fuente deja de enviar pedidos desde el 28 de diciembre (se simula borrándolos)
     ('La fuente deja de enviar datos', "DELETE FROM crudo_pedidos WHERE fecha >= '2025-12-28'"),
-]:
+]
+for titulo, cambio in cambios:
     nuevo, error, v = con_fuente(cambio)
     print(f'\n■ {titulo}')
     if error:
-        # Caso ruidoso: el pipeline se detiene con un error técnico
         print('  El pipeline falló al ejecutarse:', error)
     else:
-        # Caso silencioso: el pipeline corre; se muestra cuánto cambió el número (en %) y qué
-        # promesas del contrato fallan
-        print(f'  El pipeline corrió. Número del tablero: {nuevo:,.2f} ({nuevo / EL_NUMERO - 1:+.1%})')
+        variacion = nuevo / EL_NUMERO - 1
+        print(f'  El pipeline corrió. Número del tablero: {nuevo:,.2f} ({variacion:+.1%})')
         display(resumen(v))
 
 @@md
@@ -673,21 +792,28 @@ Lo que hicimos en este notebook se puede leer con las dos ideas de la lectura de
 🔮 **Antes de ejecutar.** El cliente con más gasto pide su eliminación. ¿En cuántas tablas aparece con datos personales?
 
 @@code
-# Derecho a eliminación: borrar los datos personales de un cliente de todas las tablas.
-# El cliente elegido es el de mayor gasto; int() lo convierte en un entero de Python para el SQL
-cliente = int(q('SELECT cliente_id FROM oro_clientes_top ORDER BY gasto DESC LIMIT 1').iloc[0, 0])
-# Tablas con alguna columna etiquetada como personal (las claves de ETIQUETAS son (tabla, columna))
-tablas_personales = sorted({t for t, c in ETIQUETAS})
-# Filas del cliente en cada una de esas tablas, antes de borrar
-antes = {t: con.execute(f'SELECT count(*) FROM {t} WHERE cliente_id = {cliente}').fetchall()[0][0] for t in tablas_personales}
+# Derecho a eliminación: borrar los datos personales de un cliente en todas las tablas.
+# El cliente elegido es el de mayor gasto.
+cliente = valor('SELECT cliente_id FROM oro_clientes_top ORDER BY gasto DESC LIMIT 1')
+# Las tablas con alguna columna etiquetada como personal (las claves de ETIQUETAS son (tabla, columna))
+tablas_personales = sorted({tabla for tabla, columna in ETIQUETAS})
 
-# Se borra en el origen... y se reconstruye con el pipeline todo lo que depende de él
+
+def filas_del_cliente(cliente):
+    """Cuántas filas tiene el cliente en cada tabla con datos personales."""
+    filas = {}
+    for tabla in tablas_personales:
+        filas[tabla] = valor(f'SELECT count(*) FROM {tabla} WHERE cliente_id = {cliente}')
+    return filas
+
+
+antes = filas_del_cliente(cliente)
+# Se borra en el origen… y el pipeline reconstruye todo lo que depende de él
 con.execute(f'DELETE FROM crudo_clientes WHERE cliente_id = {cliente}')
 ejecutar_pipeline()
-# Filas del cliente después de reconstruir: deberían ser 0 en todas
-despues = {t: con.execute(f'SELECT count(*) FROM {t} WHERE cliente_id = {cliente}').fetchall()[0][0] for t in tablas_personales}
+despues = filas_del_cliente(cliente)
 
-# Tabla comparativa antes / después; rename_axis usa el id del cliente como título del índice
+# rename_axis pone el id del cliente como título de la tabla
 pd.DataFrame({'filas antes': antes, 'filas después': despues}).rename_axis(f'cliente {cliente}')
 
 @@md
@@ -745,3 +871,4 @@ Añade a `PASOS` una tabla nueva, `oro_contactos_quito`, con el teléfono de los
 
 - **`Catalog Error: Table … does not exist`**: ejecuta todo desde la Configuración (*Entorno de ejecución → Ejecutar todo*).
 - **Los números no coinciden con los del notebook original**: la sección 7 borra un cliente. Si la ejecutaste antes que otras, vuelve a empezar desde la Configuración.
+

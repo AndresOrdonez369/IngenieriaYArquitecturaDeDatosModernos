@@ -170,7 +170,7 @@ FROM pedidos</pre>
   <tr><td>Quito</td><td>mar</td><td>120</td><td>2</td><td>90</td><td>310</td><td>105</td></tr>
   <tr><td>Quito</td><td>abr</td><td>150</td><td>1</td><td>120</td><td>460</td><td>135</td></tr>
 </table>
-<p>Todas tienen <code>PARTITION BY ciudad</code>: por eso en enero de Quito el acumulado vuelve a empezar y el <code>lag</code> es <code>NULL</code>. En las <a href="../slides/index.html#9">slides</a> puedes ver cada ventana moverse fila por fila.</p>
+<p>Todas tienen <code>PARTITION BY ciudad</code>: por eso en enero de Quito el acumulado vuelve a empezar y el <code>lag</code> es <code>NULL</code>. En las <a href="../slides/index.html#14">slides</a> puedes ver cada ventana moverse fila por fila.</p>
 <table>
   <tr><th>Función</th><th>Para qué</th></tr>
   <tr><td><code>row_number()</code></td><td>Numerar sin repetir: top N por grupo, deduplicar, último estado.</td></tr>

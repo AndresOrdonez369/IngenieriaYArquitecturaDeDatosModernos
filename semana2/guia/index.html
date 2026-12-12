@@ -166,7 +166,7 @@ pedidos.coalesce(2)                   # merge neighbouring partitions (no full s
   <tr><th>Situación</th><th>Carpeta de Parquet</th><th>Tabla Delta</th></tr>
   <tr><td>Escritura que se cae a la mitad</td><td>El lector ve la mitad de diciembre</td><td>Nada cambia: 20 276 filas (leer la carpeta a ciegas daría 40 552)</td></tr>
   <tr><td>Lote tarde: 500 nuevos y 300 correcciones</td><td>Hay que reescribir archivos a mano</td><td><code>MERGE</code>: 500 insertadas, 300 actualizadas</td></tr>
-  <tr><td>«¿Qué decía el informe del lunes?»</td><td>No se puede saber</td><td>Versión 0: 768 478,43 · versión 1: 791 630,65</td></tr>
+  <tr><td>«¿Qué decía el informe del lunes?»</td><td>No se puede saber</td><td>Versión 0: 768 478,43 · versión 1: 791 415,92</td></tr>
   <tr><td>Llega una columna nueva</td><td>Se mezcla sin avisar</td><td>Se rechaza; se acepta solo si se pide evolucionar el esquema</td></tr>
 </table>
 <h3>En código</h3>

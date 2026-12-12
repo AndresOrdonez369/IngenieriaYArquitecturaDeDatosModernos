@@ -15,6 +15,18 @@ En el NB01 las tablas estaban limpias. En la vida real llegan **archivos sucios,
 
 **El caso.** *Tiendas Killa* recibe cada día un archivo CSV con los pedidos del día anterior. Los datos son ficticios y se generan aquí mismo.
 
+**Mapa del notebook.** Léelo antes de empezar: cada sección responde una pregunta y tiene su analogía.
+
+| Sección | Qué haces | Es como… |
+|---|---|---|
+| 1 | Extraes: copias los archivos sin tocarlos | Comprar los ingredientes |
+| 2 | Mides la calidad: repetidos, vacíos, inválidos | Revisar la compra antes de cocinar |
+| 3 | Transformas: reparas, quitas repetidos, apartas lo inválido | Lavar, pelar y picar |
+| 4 | Cargas dos veces y comparas el número | El botón del ascensor |
+| 5 | Procesas solo el archivo nuevo, aunque llegue tarde | Abrir solo el correo de hoy |
+| 6 | Haces la misma transformación dentro del destino (ELT) | Verdura picada o verdura entera |
+| 7 y 8 | Orquestas: tareas en orden y con reintentos | El director de la orquesta |
+
 @@md
 ## 0 · Configuración
 
@@ -152,8 +164,8 @@ def q(sql):
 
 def contar(tabla, condicion='true'):
     """Cuenta las filas de una tabla que cumplen una condición (todas, si no se indica ninguna)."""
-    fila = con.execute(f"SELECT count(*) FROM {tabla} WHERE {condicion}").fetchone()
-    return fila[0]                   # la consulta devuelve una sola fila con un solo número
+    filas = con.execute(f"SELECT count(*) FROM {tabla} WHERE {condicion}").fetchall()
+    return filas[0][0]               # una sola fila con un solo número: el conteo
 
 
 def archivos_de_pedidos():
@@ -409,11 +421,12 @@ def ventas_del_dia(tabla, dia='2025-12-01'):
     """Devuelve (número de pedidos, suma de ventas) de un día."""
     # fecha::DATE quita la hora. El SQL se arma con f-string porque los valores los pone el
     # propio notebook; con datos que escribe un usuario habría riesgo de inyección SQL.
-    return con.execute(f"""
+    filas = con.execute(f"""
         SELECT count(*), round(sum(total), 2)
         FROM {tabla}
         WHERE fecha::DATE = '{dia}'
-    """).fetchone()
+    """).fetchall()
+    return filas[0]                  # la única fila: (pedidos, ventas)
 
 
 cargar_ingenua()
@@ -522,7 +535,8 @@ Ahora juntamos las piezas en una sola función `pipeline()`: E, T y L **solo sob
 def total_ventas():
     """Devuelve (filas, suma de ventas) de toda la tabla ventas."""
     # coalesce(…, 0): con la tabla vacía la suma es NULL, y se cambia por 0
-    return con.execute("SELECT count(*), coalesce(round(sum(total), 2), 0) FROM ventas").fetchone()
+    filas = con.execute("SELECT count(*), coalesce(round(sum(total), 2), 0) FROM ventas").fetchall()
+    return filas[0]                  # la única fila: (filas, ventas)
 
 
 def pipeline():

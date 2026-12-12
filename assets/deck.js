@@ -313,6 +313,12 @@
   window.HL?.run(); // colour the code first: prepCode splits the coloured HTML into lines
   prepCode();
   prepTeach();
+  // Anything with data-go="slide-id" jumps to that slide (the branches of the topic mind maps).
+  document.addEventListener('click', (e) => {
+    const g = e.target.closest && e.target.closest('[data-go]');
+    const i = g ? slides.indexOf(document.getElementById(g.dataset.go)) : -1;
+    if (i >= 0) show(i);
+  });
   window.Deck = { next, prev, show, goTo, openLab, get index() { return cur; } };
   show((parseInt(location.hash.slice(1), 10) || 1) - 1);
 })();
