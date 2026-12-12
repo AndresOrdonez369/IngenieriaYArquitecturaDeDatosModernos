@@ -226,3 +226,24 @@ details.plus > div > :last-child { margin-bottom: 0; }
 /* Short everyday analogy next to an idea: «≈ El botón del ascensor.» */
 .ana { font-size: 18px; font-style: italic; font-weight: 600; color: #7c5a00; }
 p.ana { margin: 6px 0 0; }
+
+/* ---- Teacher notes in the same window (key N or the «Notas» button) ---- */
+#ctl #bnt { width: auto; padding: 0 10px; font: 700 12px var(--head); color: #7c5a00; background: var(--gold-l); border-color: var(--gold); }
+#ctl #bnt.on { background: var(--gold); color: #fff; }
+#npanel { position: fixed; top: 0; right: 0; bottom: 0; width: min(430px, 38vw); z-index: 40; background: #10202f; color: #e6edf3; padding: 18px 22px 14px; display: flex; flex-direction: column; box-shadow: -12px 0 40px rgba(0, 0, 0, .35); font-family: 'IBM Plex Sans', sans-serif; }
+#npanel[hidden] { display: none; }
+#npanel .np-head { display: flex; align-items: center; gap: 10px; font-family: Sora, sans-serif; }
+#npanel .np-head b { font-size: 14px; letter-spacing: .1em; text-transform: uppercase; color: #f3c969; }
+#npanel .np-head span { font-size: 13px; color: #8ea2b5; margin-right: auto; }
+#npanel .np-head button { width: 32px; height: 32px; border-radius: 8px; border: 1px solid #33475b; background: transparent; color: #e6edf3; cursor: pointer; font-size: 15px; }
+#npanel #np-title { margin: 12px 0 10px; font: 700 20px/1.25 Sora, sans-serif; color: #fff; }
+#npanel #np-body { flex: 1; overflow: auto; font-size: 17px; line-height: 1.5; padding-right: 6px; }
+#npanel #np-body p { margin: 0 0 .7em; } #npanel #np-body ul { margin: 0 0 .7em; padding-left: 1.2em; } #npanel #np-body li { margin-bottom: .45em; } #npanel #np-body b { color: #f3c969; }
+#npanel .np-foot { margin: 10px 0 0; font-size: 13px; color: #8ea2b5; }
+#npanel kbd, #ntip kbd { font: 700 12px Sora, sans-serif; background: rgba(255, 255, 255, .14); border-radius: 5px; padding: 2px 7px; color: #fff; }
+#ntip { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 39; background: #10202f; color: #e6edf3; font: 500 15px 'IBM Plex Sans', sans-serif; padding: 10px 18px; border-radius: 999px; box-shadow: 0 8px 28px rgba(0, 0, 0, .3); transition: opacity .8s; white-space: nowrap; }
+#ntip.out { opacity: 0; }
+/* «Dilo así»: the idea of the slide in plain words, first thing in the notes */
+.say { background: rgba(243, 201, 105, .14); border-left: 4px solid #f3c969; border-radius: 10px; padding: 10px 14px 12px; margin: 0 0 14px; font-size: 1.06em; line-height: 1.5; color: #fff; }
+.say span, .say-lbl { display: block; font: 700 12px Sora, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #f3c969; margin-bottom: 5px; }
+.say-lbl { color: #8ea2b5; }

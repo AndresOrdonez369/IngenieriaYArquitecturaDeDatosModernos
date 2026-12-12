@@ -36,6 +36,7 @@
     <a href="../index.html">← Semana</a><span id="cnt"></span>
     <button id="bo" title="Vista general (O)" aria-label="Vista general">▦</button>
     ${hasLab ? '<button id="bq" title="SQL en vivo (Q)" aria-label="SQL en vivo">SQL</button>' : ''}
+    ${PRESENTER ? '' : '<button id="bnt" title="Notas del docente (N). Con P se abren en otra ventana." aria-label="Notas del docente">Notas</button>'}
     <button id="bh" title="Atajos de teclado (?)" aria-label="Ayuda">?</button>
     <button id="bp" aria-label="Anterior">‹</button><button id="bn" aria-label="Siguiente">›</button>
     <button id="bf" title="Pantalla completa (F)" aria-label="Pantalla completa">⛶</button></div>`);
@@ -142,12 +143,12 @@
       else if (k >= f) x.classList.remove('on');
     });
     syncSteps(s);
-    if (PRESENTER) updatePresenter();
+    if (PRESENTER) updatePresenter(); else updateNotes();
     remote = false;
   }
   function changed() {
     if (!remote && chan) chan.postMessage({ i: cur, f: shownCount() });
-    if (PRESENTER) updatePresenter();
+    if (PRESENTER) updatePresenter(); else updateNotes();
   }
   chan && (chan.onmessage = (e) => { if (e.data && typeof e.data.i === 'number') goTo(e.data.i, e.data.f); });
 
@@ -166,7 +167,8 @@
   }
   function openHelp() {
     const keys = [['→ · Espacio', 'Siguiente paso o diapositiva'], ['←', 'Paso anterior'], ['Inicio · Fin', 'Primera · última'],
-      ['O', 'Vista general de todas las diapositivas'], ['P', 'Vista del presentador (notas, cronómetro y siguiente) en otra ventana'],
+      ['O', 'Vista general de todas las diapositivas'], ['N', 'Notas del docente de esta diapositiva, aquí mismo (si compartes esta ventana, la clase también las ve)'],
+      ['P', 'Notas del docente en otra ventana, con cronómetro y siguiente: compartes la de las slides y lees la otra'],
       ['A', 'Abrir «Si ya lo sabías»: el dato extra de la diapositiva, cuando lo tiene'], ['F', 'Pantalla completa'], ['B', 'Pantalla en negro (para hablar sin distraer)'], ['L', 'Puntero láser'],
       ...(hasLab ? [['Q', 'SQL en vivo: ejecuta los ejemplos de la semana sin salir de las slides']] : []), ['Esc', 'Cerrar paneles']];
     overlay.innerHTML = `<div class="ov-box help"><div class="ov-head"><b>Atajos de teclado</b><span>Esc para cerrar</span></div>
@@ -214,7 +216,7 @@
   document.addEventListener('keydown', (e) => {
     const t = e.target;
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable;
-    if (e.key === 'Escape') { if (!overlay.hidden) closeOverlay(); else if (labOpen()) closeLab(); else stage.classList.remove('lasering'); return; }
+    if (e.key === 'Escape') { if (!overlay.hidden) closeOverlay(); else if (labOpen()) closeLab(); else if (notesOpen()) toggleNotes(); else stage.classList.remove('lasering'); return; }
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (!overlay.hidden) return;
     const k = e.key;
@@ -226,6 +228,7 @@
     else if (k === 'f' || k === 'F') toggleFs();
     else if (k === 'o' || k === 'O') openOverview();
     else if (k === 'p' || k === 'P') openPresenter();
+    else if ((k === 'n' || k === 'N') && !PRESENTER) toggleNotes();
     else if (k === 'b' || k === 'B' || k === '.') stage.classList.toggle('blacked');
     else if (k === 'l' || k === 'L') stage.classList.toggle('lasering');
     else if ((k === 'q' || k === 'Q') && hasLab) (labOpen() ? closeLab() : openLab());
@@ -266,8 +269,39 @@
     const aside = slides[k].querySelector('aside.notes');
     if (aside) return aside.innerHTML;
     const n = (window.DECK_NOTES || [])[k];
-    return n ? n.n : '';
+    if (!n) return '';
+    // d: the idea in plain words («Dilo así») · n: the step-by-step script
+    return (n.d ? `<div class="say"><span>Dilo así</span>${n.d}</div><span class="say-lbl">Paso a paso</span>` : '') + n.n;
   };
+  // ---- Teacher notes in this same window (key N or the «Notas» button) ----------------------
+  const npanel = $(`<aside id="npanel" hidden>
+    <div class="np-head"><b>Notas del docente</b><span id="np-n"></span><button id="np-x" title="Cerrar (N o Esc)" aria-label="Cerrar las notas">✕</button></div>
+    <p id="np-title"></p><div id="np-body"></div>
+    <p class="np-foot"><kbd>N</kbd> cierra · <kbd>P</kbd> las abre en otra ventana, para que la clase no las vea</p></aside>`);
+  const notesOpen = () => !npanel.hidden;
+  function updateNotes() {
+    if (npanel.hidden) return;
+    document.getElementById('np-n').textContent = `${cur + 1} / ${slides.length}`;
+    document.getElementById('np-title').textContent = titleOf(slides[cur]);
+    document.getElementById('np-body').innerHTML = notesFor(cur) || '<p>Sin notas para esta diapositiva.</p>';
+    document.getElementById('np-body').scrollTop = 0;
+  }
+  function toggleNotes() {
+    npanel.hidden = !npanel.hidden;
+    document.getElementById('bnt')?.classList.toggle('on', !npanel.hidden);
+    updateNotes();
+    fit();
+  }
+  if (!PRESENTER) {
+    document.body.appendChild(npanel);
+    document.getElementById('np-x').onclick = toggleNotes;
+    document.getElementById('bnt').onclick = toggleNotes;
+    // One-time reminder when the deck opens, so the keys do not have to be remembered.
+    const tip = $('<div id="ntip"><kbd>N</kbd> notas del docente · <kbd>P</kbd> notas en otra ventana · <kbd>?</kbd> todos los atajos</div>');
+    document.body.appendChild(tip);
+    setTimeout(() => tip.classList.add('out'), 7000);
+    setTimeout(() => tip.remove(), 8000);
+  }
   let pres = null, t0 = null;
   if (PRESENTER) {
     document.body.classList.add('presenter');
@@ -303,9 +337,11 @@
 
   // ---- Scale the fixed-size stage to the window --------------------------------------------
   function fit() {
-    const w = PRESENTER ? innerWidth * 0.64 : innerWidth;
+    // With the notes panel open the slide shrinks into the free space: the notes never cover it.
+    const side = !PRESENTER && notesOpen() ? npanel.offsetWidth : 0;
+    const w = PRESENTER ? innerWidth * 0.64 : innerWidth - side;
     const k = Math.min((w - (PRESENTER ? 32 : 0)) / 1280, (innerHeight - (PRESENTER ? 32 : 0)) / 720);
-    stage.style.left = PRESENTER ? `${w / 2}px` : '50%';
+    stage.style.left = PRESENTER || side ? `${w / 2}px` : '50%';
     stage.style.transform = `translate(-50%, -50%) scale(${k})`;
   }
   addEventListener('resize', fit); fit();
